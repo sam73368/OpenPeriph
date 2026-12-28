@@ -1,4 +1,3 @@
-Target amd64-unicode
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 Name "OpenPeriph"
