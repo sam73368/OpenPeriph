@@ -1,0 +1,4 @@
+# Intègre la bibliothèque C de Microsoft : l'exe s'ouvre sur un Windows neuf, sans
+# « Visual C++ Redistributable ».
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
