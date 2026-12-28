@@ -1,0 +1,1804 @@
+# Cooler Master : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Cooler Master MasterKeys Pro S"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow"]
+modele = [
+  { vid = 0x2516, pid = 0x003C, interface = 1, page = 0xFF00, usage = 0x0001 },
+  { vid = 0x2516, pid = 0x0047, nom = "Cooler Master MasterKeys Pro L White", interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 01 02"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 02"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 2C 00 00 02 00 00 FF FF FF 00 00 00 00 00 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 02"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02"
+couleurs = [{ octet = 5, lampes = "16,17,33,34,50,51,63,64,18,19,35,36,52,53,65,66" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 02"
+couleurs = [{ octet = 5, lampes = "20,21,37,38,54,55,67,68,22,23,39,40,56,57,69,70" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 04"
+couleurs = [{ octet = 5, lampes = "24,25,41,42,58,59,71,72,26,27,43,44,60,61,73,74" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 06"
+couleurs = [
+  { octet = 5, lampes = "28,29,45,46,62" },
+  { octet = 23, pas = 6, lampes = "83,30" },
+  { octet = 32, lampes = "31,47,48,81,75,85,84" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 08"
+couleurs = [
+  { octet = 5, pas = 6, lampes = "32,49" },
+  { octet = 14, lampes = "10-12,86" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 0A"
+couleurs = [{ octet = 35, lampes = "77,76,78-80,82" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 0C"
+couleurs = [
+  { octet = 5, lampes = "0-3" },
+  { octet = 23, lampes = "13,14,4-6,15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 0E"
+couleurs = [{ octet = 5, lampes = "7-9" }]
+
+[[appareil]]
+nom = "Cooler Master MasterKeys Pro L"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: P1", "Key: P2", "Key: P3", "Key: P4", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad ."]
+modele = [
+  { vid = 0x2516, pid = 0x003B, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 01 02"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 02"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 2C 00 00 02 00 00 FF FF FF 00 00 00 00 00 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 02"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02"
+couleurs = [
+  { octet = 5, lampes = "15,35,36,34,102,105,95,5,42,41,63,0,79" },
+  { octet = 47, lampes = "20,21" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 02"
+couleurs = [
+  { octet = 5, lampes = "43,62,64" },
+  { octet = 17, pas = 6, lampes = "80,1" },
+  { octet = 26, lampes = "22,44,3,65,4,81" },
+  { octet = 47, lampes = "2,23" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 04"
+couleurs = [{ octet = 5, lampes = "45,46,66,67,82,83,25,24,48,47,69,68,85,84,26,27" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 06"
+couleurs = [
+  { octet = 5, lampes = "49,53,70,6,86" },
+  { octet = 23, lampes = "32,28,50,7,71" },
+  { octet = 41, lampes = "87,101,8,29" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 08"
+couleurs = [
+  { octet = 5, lampes = "51,52,72,73" },
+  { octet = 20, lampes = "88,31,30,14,78,89,97" },
+  { octet = 44, lampes = "99,100,13" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 0A"
+couleurs = [
+  { octet = 5, lampes = "90,33,54,11,74,12,9,10,57" },
+  { octet = 35, lampes = "96,98,56,104,55,103" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 0C"
+couleurs = [
+  { octet = 5, lampes = "58,75,91" },
+  { octet = 17, lampes = "37,16" },
+  { octet = 29, lampes = "59,76,92,106,38,17,61,94" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 C0 02 0E"
+couleurs = [{ octet = 5, lampes = "60,77,93,107,39,18,40,19" }]
+
+[[appareil]]
+nom = "Cooler Master SK622 White"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Light: Top 1", "Light: Top 2", "Light: Top 3", "Light: Top 4", "Light: Top 5", "Light: Top 6", "Light: Top 7", "Light: Top 8", "Light: Top 9", "Light: Top 10", "Light: Top 11", "Light: Top 12", "Light: Top 13", "Light: Top 14", "Light: Top 14", "Light: Left 1", "Key: Escape", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Light: Right 1", "Light: Left 2", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Light: Right 2", "Light: Left 3", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Light: Right 3", "Light: Left 4", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Light: Right 4", "Light: Left 5", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Light: Right 5", "Light: Bottom 2", "Light: Bottom 3", "Light: Bottom 4", "Light: Bottom 5", "Light: Bottom 6", "Light: Bottom 7", "Light: Bottom 8", "Light: Bottom 9", "Light: Bottom 10", "Light: Bottom 11", "Light: Bottom 12", "Light: Bottom 13", "Light: Bottom 14", "Light: Bottom 16", "Light: Bottom 15"]
+modele = [
+  { vid = 0x2516, pid = 0x014B, interface = 1, page = 0xFF00, usage = 0x0001 },
+  { vid = 0x2516, pid = 0x0149, nom = "Cooler Master SK622 Black", interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 22"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 42 00 00 00 01 00 00 01 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 43 00 00 00 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 09 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 25, lampes = "16,31,47,62,76" },
+  { octet = 46, pas = 6, lampes = "0,32" },
+  { octet = 55, lampes = "45,60,78" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 7, lampes = "1,17" },
+  { octet = 19, lampes = "63,79,86,2,18,33,48" },
+  { octet = 43, lampes = "80,87,3,19,34,49,64" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 7, lampes = "88,4,20,35,50,65" },
+  { octet = 28, lampes = "89,5,21,36,51,66" },
+  { octet = 49, lampes = "90,6,22,37,52" },
+  { octet = 64, ordre = "R", lampes = "67" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "67" },
+  { octet = 7, lampes = "81,91,7,23,38,53,68" },
+  { octet = 31, lampes = "92,8,24,39,54,69" },
+  { octet = 52, lampes = "93,9,25,40" },
+  { octet = 64, ordre = "R", lampes = "55" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "55" },
+  { octet = 7, pas = 6, lampes = "70,94" },
+  { octet = 16, lampes = "10,26,41,56,71,82,95,11,27,42,57,72,83,96,12,28" },
+  { octet = 64, ordre = "R", lampes = "43" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "43" },
+  { octet = 7, lampes = "58,73,84,97,13" },
+  { octet = 25, lampes = "44,59,74" },
+  { octet = 37, lampes = "98,14,29" },
+  { octet = 52, pas = 6, lampes = "77,100" },
+  { octet = 61, lampes = "30" },
+  { octet = 64, ordre = "R", lampes = "46" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "46" },
+  { octet = 7, lampes = "61,75,85" },
+  { octet = 19, lampes = "99" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master SK630"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow"]
+modele = [
+  { vid = 0x2516, pid = 0x0089, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 00 00 00 0C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 52, lampes = "0,16,33,50" },
+  { octet = 64, ordre = "R", lampes = "63" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "63" },
+  { octet = 7, pas = 24, lampes = "76,77" },
+  { octet = 43, lampes = "17,34,51,64,78" },
+  { octet = 64, ordre = "R", lampes = "1" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "1" },
+  { octet = 7, lampes = "18,35,52,65" },
+  { octet = 28, lampes = "2,19,36,53,66" },
+  { octet = 52, lampes = "3,20,37,54" },
+  { octet = 64, ordre = "R", lampes = "67" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "67" },
+  { octet = 16, lampes = "4,21,38,55,68,79" },
+  { octet = 43, lampes = "22,39,56,69" },
+  { octet = 64, ordre = "R", lampes = "5" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "5" },
+  { octet = 7, lampes = "23,40,57,70" },
+  { octet = 28, lampes = "6,24,41,58,71" },
+  { octet = 52, lampes = "7,25,42,59" },
+  { octet = 64, ordre = "R", lampes = "72" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "72" },
+  { octet = 7, pas = 9, lampes = "80,8" },
+  { octet = 19, lampes = "26,43,60,73,81" },
+  { octet = 40, lampes = "9,27,44,61" },
+  { octet = 55, lampes = "82" },
+  { octet = 64, ordre = "R", lampes = "10" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "10" },
+  { octet = 7, lampes = "28,45" },
+  { octet = 28, pas = 24, lampes = "11,12" },
+  { octet = 55, lampes = "29,46,62" },
+  { octet = 64, ordre = "R", lampes = "74" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "74" },
+  { octet = 7, pas = 9, lampes = "83,13" },
+  { octet = 19, lampes = "30,47" },
+  { octet = 31, pas = 9, lampes = "84,14" },
+  { octet = 43, lampes = "31,48" },
+  { octet = 52, lampes = "75,85" },
+  { octet = 64, ordre = "R", lampes = "15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "15" },
+  { octet = 7, lampes = "32,49" },
+  { octet = 19, lampes = "86" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master SK650"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad ."]
+modele = [
+  { vid = 0x2516, pid = 0x008D, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 00 00 00 0C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 25, lampes = "0,16,37,58,74,91" },
+  { octet = 64, ordre = "R", lampes = "92" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "92" },
+  { octet = 16, lampes = "17,38,59" },
+  { octet = 28, pas = 9, lampes = "93,1" },
+  { octet = 40, lampes = "18,39,60,75" },
+  { octet = 61, lampes = "2" },
+  { octet = 64, ordre = "R", lampes = "19" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "19" },
+  { octet = 7, lampes = "40,61,76" },
+  { octet = 25, lampes = "3,20,41,62,77" },
+  { octet = 49, lampes = "4,21,42,63,78" },
+  { octet = 64, ordre = "R", lampes = "94" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "94" },
+  { octet = 16, lampes = "22,43,64,79" },
+  { octet = 37, lampes = "5,23,44,65,80" },
+  { octet = 61, lampes = "6" },
+  { octet = 64, ordre = "R", lampes = "24" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "24" },
+  { octet = 7, lampes = "45,66,81" },
+  { octet = 25, lampes = "7,25,46,67,82,95" },
+  { octet = 49, lampes = "8,26,47,68,83" },
+  { octet = 64, ordre = "R", lampes = "96" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "96" },
+  { octet = 13, lampes = "9,27,48,69,84,97" },
+  { octet = 37, lampes = "10,28,49" },
+  { octet = 61, lampes = "11" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 25, lampes = "12,29,50,70,85,98" },
+  { octet = 49, lampes = "13,30,51" },
+  { octet = 64, ordre = "R", lampes = "99" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "99" },
+  { octet = 13, lampes = "14,31,52" },
+  { octet = 25, lampes = "86,100" },
+  { octet = 37, lampes = "15,32,53" },
+  { octet = 52, lampes = "101" },
+  { octet = 64, ordre = "R", lampes = "33" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "33" },
+  { octet = 7, lampes = "54,71,87" },
+  { octet = 28, lampes = "34,55,72,88,102" },
+  { octet = 52, lampes = "35,56,73,89" },
+  { octet = 64, ordre = "R", lampes = "103" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "103" },
+  { octet = 16, lampes = "36,57" },
+  { octet = 25, lampes = "90" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master SK652"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad ."]
+modele = [
+  { vid = 0x2516, pid = 0x015D, interface = 1, page = 0xFF00, usage = 0x0001 },
+  { vid = 0x2516, pid = 0x01AB, nom = "Cooler Master SK653", interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 22"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 42 00 00 00 01 00 00 01 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 43 00 00 00 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 0C 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 52, lampes = "0,16,37,58" },
+  { octet = 64, ordre = "R", lampes = "74" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "74" },
+  { octet = 7, pas = 24, lampes = "91,92" },
+  { octet = 43, lampes = "17,38,59,75,93" },
+  { octet = 64, ordre = "R", lampes = "1" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "1" },
+  { octet = 7, lampes = "18,39,60,76" },
+  { octet = 28, lampes = "2,19,40,61,77" },
+  { octet = 52, lampes = "3,20,41,62" },
+  { octet = 64, ordre = "R", lampes = "78" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "78" },
+  { octet = 16, lampes = "4,21,42,63,79,94" },
+  { octet = 43, lampes = "22,43,64,80" },
+  { octet = 64, ordre = "R", lampes = "5" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "5" },
+  { octet = 7, lampes = "23,44,65,81" },
+  { octet = 28, lampes = "6,24,45,66,82" },
+  { octet = 52, lampes = "7,25,46,67" },
+  { octet = 64, ordre = "R", lampes = "83" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "83" },
+  { octet = 7, pas = 9, lampes = "95,8" },
+  { octet = 19, lampes = "26,47,68,84,96" },
+  { octet = 40, lampes = "9,27,48,69" },
+  { octet = 55, lampes = "97" },
+  { octet = 64, ordre = "R", lampes = "10" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "10" },
+  { octet = 7, lampes = "28,49" },
+  { octet = 28, pas = 24, lampes = "11,12" },
+  { octet = 55, lampes = "29,50,70" },
+  { octet = 64, ordre = "R", lampes = "85" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "85" },
+  { octet = 7, pas = 9, lampes = "98,13" },
+  { octet = 19, lampes = "30,51" },
+  { octet = 31, pas = 9, lampes = "99,14" },
+  { octet = 43, lampes = "31,52" },
+  { octet = 52, lampes = "86,100" },
+  { octet = 64, ordre = "R", lampes = "15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "15" },
+  { octet = 7, lampes = "32,53" },
+  { octet = 19, pas = 12, lampes = "101,33" },
+  { octet = 34, lampes = "54,71,87" },
+  { octet = 55, lampes = "34,55,72" },
+  { octet = 64, ordre = "R", lampes = "88" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "88" },
+  { octet = 7, pas = 12, lampes = "102,35" },
+  { octet = 22, lampes = "56,73,89,103" },
+  { octet = 43, lampes = "36,57" },
+  { octet = 52, lampes = "90" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master MK730"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Light: Left 1", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Light: Right 1", "Light: Left 2", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Light: Right 2", "Light: Left 3", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Light: Right 3", "Light: Left 4", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Light: Right 4", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Light: Bottom 2", "Light: Bottom 3", "Light: Bottom 4", "Light: Bottom 5", "Light: Bottom 6", "Light: Bottom 7", "Light: Logo", "Light: Bottom 8", "Light: Bottom 9", "Light: Bottom 10", "Light: Bottom 11", "Light: Bottom 12", "Light: Bottom 13"]
+modele = [
+  { vid = 0x2516, pid = 0x008F, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 00 00 00 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 0A 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 28, lampes = "16,35,54,69" },
+  { octet = 46, lampes = "0,17,36,55,70,84" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 22, lampes = "85,95" },
+  { octet = 31, lampes = "18,37,56,71,86,96,1,19,38,57,72" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 7, lampes = "97,2,20,39,58,73" },
+  { octet = 28, lampes = "98,3,21,40,59,74" },
+  { octet = 52, lampes = "4,22,41,60" },
+  { octet = 64, ordre = "R", lampes = "75" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "75" },
+  { octet = 7, lampes = "87,99" },
+  { octet = 16, lampes = "23,42,61,76" },
+  { octet = 31, lampes = "100,5,24,43,62,77" },
+  { octet = 52, lampes = "101,6,25,44" },
+  { octet = 64, ordre = "R", lampes = "63" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "63" },
+  { octet = 7, pas = 6, lampes = "78,102" },
+  { octet = 16, lampes = "7,26,45,64,79,88" },
+  { octet = 37, lampes = "8,27,46,65,80,89,103,9,28" },
+  { octet = 64, ordre = "R", lampes = "47" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "47" },
+  { octet = 7, pas = 6, lampes = "66,90,10" },
+  { octet = 22, lampes = "29,48" },
+  { octet = 37, lampes = "104,11" },
+  { octet = 58, lampes = "105,12" },
+  { octet = 64, ordre = "R", lampes = "30" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "30" },
+  { octet = 7, lampes = "49,67,81,91,106,13,31,50" },
+  { octet = 37, lampes = "92,107,14,32,51" },
+  { octet = 55, lampes = "82,93" },
+  { octet = 64, ordre = "R", lampes = "15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "15" },
+  { octet = 7, lampes = "33,52" },
+  { octet = 19, pas = 9, lampes = "94,34" },
+  { octet = 31, lampes = "53,68,83" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master MK750"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Media Mute", "Key: Media Play/Pause", "Key: Media Previous", "Key: Media Next", "Light: Left 1", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Light: Right 1", "Light: Left 2", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Light: Right 2", "Light: Left 3", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Light: Right 3", "Light: Left 4", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Light: Right 4", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad .", "Light: Bottom 2", "Light: Bottom 3", "Light: Bottom 4", "Light: Bottom 5", "Light: Bottom 6", "Light: Bottom 7", "Light: Bottom 8", "Light: Bottom 9", "Light: Bottom 10", "Light: Bottom 11", "Light: Bottom 12", "Light: Bottom 13", "Light: Bottom 14", "Light: Bottom 15", "Light: Bottom 16", "Light: Bottom 17", "Light: Bottom 18"]
+modele = [
+  { vid = 0x2516, pid = 0x0067, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 0A 00 00 00 BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 25, lampes = "38,20,43,66,84" },
+  { octet = 46, lampes = "0,21,44,67,85,103" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 22, pas = 9, lampes = "104,22" },
+  { octet = 34, lampes = "45,68,86,105,116,1,23,46,69,87" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 7, lampes = "117,2,24,47,70,88" },
+  { octet = 28, lampes = "118,3,25,48,71,89" },
+  { octet = 52, lampes = "4,26,49,72" },
+  { octet = 64, ordre = "R", lampes = "90" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "90" },
+  { octet = 7, lampes = "106,119" },
+  { octet = 16, lampes = "27,50,73,91" },
+  { octet = 31, lampes = "120,5,28,51,74,92" },
+  { octet = 52, lampes = "121,6,29,52" },
+  { octet = 64, ordre = "R", lampes = "75" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "75" },
+  { octet = 7, pas = 6, lampes = "93,122" },
+  { octet = 16, lampes = "7,30,53,76,94,107,123,8,31,54,77,95,108,124,9,32" },
+  { octet = 64, ordre = "R", lampes = "55" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "55" },
+  { octet = 7, pas = 6, lampes = "78,109,10" },
+  { octet = 22, lampes = "33,56" },
+  { octet = 37, lampes = "125,11" },
+  { octet = 58, lampes = "126,12" },
+  { octet = 64, ordre = "R", lampes = "34" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "34" },
+  { octet = 7, lampes = "57,79,96,110,127,13,35,58" },
+  { octet = 37, lampes = "111,128" },
+  { octet = 46, lampes = "36,59" },
+  { octet = 55, lampes = "97,112,129" },
+  { octet = 64, ordre = "R", lampes = "15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "15" },
+  { octet = 7, lampes = "37,60,14" },
+  { octet = 19, pas = 6, lampes = "113,16,61" },
+  { octet = 34, lampes = "80,98" },
+  { octet = 43, lampes = "130,17,39,62,81,99,114" },
+  { octet = 64, ordre = "R", lampes = "131" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "131" },
+  { octet = 7, lampes = "18,40,63,82,100,115,132,19,41,64" },
+  { octet = 40, pas = 15, lampes = "101,42" },
+  { octet = 58, lampes = "65,83" },
+  { octet = 64, ordre = "R", lampes = "102" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+couleurs = [{ octet = 5, ordre = "GB", lampes = "102" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master CK530"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow"]
+modele = [
+  { vid = 0x2516, pid = 0x009F, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 00 00 00 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 0A 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [{ octet = 43, lampes = "0,16,33,50,63,76,77" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 10, lampes = "17,34,51" },
+  { octet = 22, pas = 6, lampes = "78,1" },
+  { octet = 31, lampes = "18,35,52,64" },
+  { octet = 46, lampes = "2,19,36,53,65" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 7, lampes = "3,20,37,54,66" },
+  { octet = 28, lampes = "4,21,38,55,67,79" },
+  { octet = 52, lampes = "22,39,56,68" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 10, lampes = "5,23,40,57,69" },
+  { octet = 31, lampes = "6,24,41,58,70" },
+  { octet = 52, lampes = "7,25,42,59" },
+  { octet = 64, ordre = "R", lampes = "71" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "71" },
+  { octet = 7, pas = 6, lampes = "80,8" },
+  { octet = 16, lampes = "26,43,60,72,81" },
+  { octet = 34, lampes = "9,27,44,61,73,82" },
+  { octet = 55, lampes = "10,28,45" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 16, pas = 21, lampes = "11,12" },
+  { octet = 40, lampes = "29,46,62,74,83" },
+  { octet = 58, lampes = "13,30" },
+  { octet = 64, ordre = "R", lampes = "47" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "47" },
+  { octet = 13, pas = 6, lampes = "84,14" },
+  { octet = 22, lampes = "31,48" },
+  { octet = 31, lampes = "75,85" },
+  { octet = 40, lampes = "15,32,49" },
+  { octet = 55, lampes = "86" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master CK530 V2"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow"]
+modele = [
+  { vid = 0x2516, pid = 0x0147, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 00 00 00 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 0A 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [{ octet = 46, lampes = "0,16,33,50,63,76" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 22, pas = 9, lampes = "77,17" },
+  { octet = 34, lampes = "34,51,64,78" },
+  { octet = 49, lampes = "1,18,35,52,65" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 10, lampes = "2,19,36,53,66" },
+  { octet = 31, lampes = "3,20,37,54,67" },
+  { octet = 52, lampes = "4,21,38,55" },
+  { octet = 64, ordre = "R", lampes = "68" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "68" },
+  { octet = 7, pas = 9, lampes = "79,22" },
+  { octet = 19, lampes = "39,56,69" },
+  { octet = 34, lampes = "5,23,40,57,70" },
+  { octet = 55, lampes = "6,24,41" },
+  { octet = 64, ordre = "R", lampes = "58" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "58" },
+  { octet = 7, pas = 9, lampes = "71,7" },
+  { octet = 19, lampes = "25,42,59,73,80" },
+  { octet = 37, lampes = "8,26,43,60,72,81" },
+  { octet = 58, lampes = "9,27" },
+  { octet = 64, ordre = "R", lampes = "44" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "44" },
+  { octet = 7, pas = 6, lampes = "61,82,10" },
+  { octet = 22, lampes = "28,45" },
+  { octet = 40, pas = 21, lampes = "11,12" },
+  { octet = 64, ordre = "R", lampes = "29" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "29" },
+  { octet = 7, lampes = "46,62,74,83" },
+  { octet = 22, lampes = "13,30,47" },
+  { octet = 37, pas = 6, lampes = "84,14" },
+  { octet = 46, lampes = "31,48" },
+  { octet = 55, lampes = "75,85" },
+  { octet = 64, ordre = "R", lampes = "15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "15" },
+  { octet = 7, lampes = "32,49" },
+  { octet = 19, lampes = "86" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master CK550 V2"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Indicator: N", "Indicator: C", "Indicator: S", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad ."]
+modele = [
+  { vid = 0x2516, pid = 0x0145, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 00 00 00 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 09 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 25, lampes = "0,19,40,61,77,94" },
+  { octet = 58, lampes = "95" },
+  { octet = 64, ordre = "R", lampes = "20" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "20" },
+  { octet = 7, lampes = "41,62,78,96,1,21,42,63,79" },
+  { octet = 37, lampes = "2,22,43,64,80" },
+  { octet = 55, lampes = "3,23,44" },
+  { octet = 64, ordre = "R", lampes = "65" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "65" },
+  { octet = 7, pas = 6, lampes = "81,4" },
+  { octet = 16, lampes = "24,45,66,82,97" },
+  { octet = 34, lampes = "25,46,67,83" },
+  { octet = 49, lampes = "5,26,47,68,84" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 7, lampes = "6,27,48,69,85" },
+  { octet = 25, lampes = "7,28,49,70,86,98,8,29,50,71,87,99,9" },
+  { octet = 64, ordre = "R", lampes = "30" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "30" },
+  { octet = 7, lampes = "51,72" },
+  { octet = 16, lampes = "100,10,31,52" },
+  { octet = 37, pas = 18, lampes = "11,12" },
+  { octet = 58, lampes = "32,53" },
+  { octet = 64, ordre = "R", lampes = "73" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "73" },
+  { octet = 7, lampes = "88,101,13,33,54" },
+  { octet = 28, lampes = "102,14,34,55" },
+  { octet = 43, lampes = "89,103,15,35,56" },
+  { octet = 64, ordre = "R", lampes = "104" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "104" },
+  { octet = 10, lampes = "36,57,74,90" },
+  { octet = 25, lampes = "16,37,58,75,91,105,17,38,59,76,92,106,18" },
+  { octet = 64, ordre = "R", lampes = "39" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "39" },
+  { octet = 7, pas = 6, lampes = "60,93" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master CK550 V1 / CK552"
+marque = "Cooler Master"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad ."]
+modele = [
+  { vid = 0x2516, pid = 0x007F, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 12 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 88 88 88 88"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 81 00 00 01 00 00 00 01 00 00 00 BB BB BB BB"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 00 00 01 00 00 00 80 01 00 C1 00 00 00 00 FF FF FF FF"
+couleurs = [
+  { octet = 25, lampes = "0,16,37,58,74,91" },
+  { octet = 58, lampes = "92" },
+  { octet = 64, ordre = "R", lampes = "17" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 01"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "17" },
+  { octet = 7, lampes = "38,59,75,93,1,18,39,60,76" },
+  { octet = 37, lampes = "2,19,40,61,77" },
+  { octet = 55, lampes = "3,20,41" },
+  { octet = 64, ordre = "R", lampes = "62" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 02"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "62" },
+  { octet = 7, pas = 6, lampes = "78,4" },
+  { octet = 16, lampes = "21,42,63,79,94" },
+  { octet = 34, lampes = "22,43,64,80" },
+  { octet = 49, lampes = "5,23,44,65,81" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 03"
+couleurs = [
+  { octet = 7, lampes = "6,24,45,66,82" },
+  { octet = 25, lampes = "7,25,46,67,83,95,8,26,47,68,84,96,9" },
+  { octet = 64, ordre = "R", lampes = "27" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 04"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "27" },
+  { octet = 7, lampes = "48,69" },
+  { octet = 16, lampes = "97,10,28,49" },
+  { octet = 37, pas = 18, lampes = "11,12" },
+  { octet = 58, lampes = "29,50" },
+  { octet = 64, ordre = "R", lampes = "70" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 05"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "70" },
+  { octet = 7, lampes = "85,98,13,30,51" },
+  { octet = 28, lampes = "99,14,31,52" },
+  { octet = 43, lampes = "86,100,15,32,53" },
+  { octet = 64, ordre = "R", lampes = "101" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 06"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "101" },
+  { octet = 10, lampes = "33,54,71,87" },
+  { octet = 28, lampes = "34,55,72,88,102" },
+  { octet = 46, lampes = "35,56,73,89,103" },
+  { octet = 64, ordre = "R", lampes = "36" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 07"
+couleurs = [
+  { octet = 5, ordre = "GB", lampes = "36" },
+  { octet = 7, pas = 6, lampes = "57,90" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 56 83 09"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 FF"
+
+[[appareil]]
+nom = "Cooler Master MM530"
+marque = "Cooler Master"
+type = "souris"
+lumieres = ["Molette", "Buttons", "Logo"]
+modele = [
+  { vid = 0x2516, pid = 0x0065, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 A8"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 28"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 30"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 2C 00 00 B0 00 20 FF FF FF 00 00 00 00 00 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 B0"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 A8"
+couleurs = [{ octet = 5, lampes = "1,2,0" }]
+
+[[appareil]]
+nom = "Cooler Master MM711"
+marque = "Cooler Master"
+type = "souris"
+lumieres = ["Scroll Wheel LED", "Logo LED"]
+modele = [
+  { vid = 0x2516, pid = 0x0101, interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 2B"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 A8"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 28"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 A8"
+couleurs = [{ octet = 5, lampes = "0,1" }]
+
+[[appareil]]
+nom = "Cooler Master MM720"
+marque = "Cooler Master"
+type = "souris"
+lumieres = ["Molette", "Logo"]
+modele = [
+  { vid = 0x2516, pid = 0x0141, interface = 1, page = 0xFF00, usage = 0x0001 },
+  { vid = 0x2516, pid = 0x0165, nom = "Cooler Master MM730", interface = 1, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41 80"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 2B"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 A8"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 52 28"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 30"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 2B 00 00 B0 00 20 FF FF FF 00 00 00 00 00 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 28 00 00 B0"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 51 A8"
+couleurs = [{ octet = 5, lampes = "0,1" }]

@@ -1,0 +1,858 @@
+# SteelSeries : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "SteelSeries Rival 100"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Logo"]
+modele = [
+  { vid = 0x1038, pid = 0x1702, interface = 0 },
+  { vid = 0x1038, pid = 0x170C, nom = "SteelSeries Rival 100 DotA 2 Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1814, nom = "SteelSeries Rival 105", interface = 0 },
+  { vid = 0x1038, pid = 0x1816, nom = "SteelSeries Rival 106", interface = 0 },
+  { vid = 0x1038, pid = 0x1729, nom = "SteelSeries Rival 110", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 07 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 05"
+[[appareil.image]]
+envoi = "sortie"
+taille = 10
+octets = "00 05"
+couleurs = [{ octet = 3, lampes = "0" }]
+
+[[appareil]]
+nom = "SteelSeries Rival 300"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Logo", "Molette"]
+modele = [
+  { vid = 0x1038, pid = 0x1710, interface = 0 },
+  { vid = 0x1038, pid = 0x1714, nom = "Acer Predator Gaming Mouse (Rival 300)", interface = 0 },
+  { vid = 0x1038, pid = 0x1394, nom = "SteelSeries Rival 300 CS:GO Fade Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1716, nom = "SteelSeries Rival 300 CS:GO Fade Edition (stm32)", interface = 0 },
+  { vid = 0x1038, pid = 0x171A, nom = "SteelSeries Rival 300 CS:GO Hyperbeast Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1392, nom = "SteelSeries Rival 300 Dota 2 Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1718, nom = "SteelSeries Rival 300 HP Omen Edition", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 3
+octets = "00 10"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 07 01 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 07 02 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 08 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 08 02"
+[[appareil.image]]
+envoi = "sortie"
+taille = 10
+octets = "00 08 01"
+couleurs = [{ octet = 3, lampes = "0" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 10
+octets = "00 08 02"
+couleurs = [{ octet = 3, lampes = "1" }]
+
+[[appareil]]
+nom = "SteelSeries Rival 310"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Logo", "Molette"]
+modele = [
+  { vid = 0x1038, pid = 0x1720, interface = 0 },
+  { vid = 0x1038, pid = 0x171E, nom = "SteelSeries Rival 310 CS:GO Howl Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1736, nom = "SteelSeries Rival 310 PUBG Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1832, nom = "SteelSeries Sensei TEN", interface = 0 },
+  { vid = 0x1038, pid = 0x1834, nom = "SteelSeries Sensei TEN CS:GO Neon Rider Edition", interface = 0 },
+  { vid = 0x1038, pid = 0x1722, nom = "SteelSeries Sensei 310", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 66
+octets = "00 5B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 66
+octets = "00 5B 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 66
+octets = "00 5B 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 29, lampes = "0,0" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 66
+octets = "00 5B 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 29, lampes = "1,1" }]
+
+[[appareil]]
+nom = "SteelSeries Rival 600"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Logo", "Molette", "Left top", "Left mid", "Left bottom", "Right top", "Right mid", "Right bottom"]
+modele = [
+  { vid = 0x1038, pid = 0x1724, interface = 0 },
+  { vid = 0x1038, pid = 0x172E, nom = "SteelSeries Rival 600 Dota 2 Edition", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 02"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 04"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 10"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 40"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 08"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 20"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 80"
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 02"
+couleurs = [{ octet = 4, lampes = "0" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 01"
+couleurs = [{ octet = 4, lampes = "1" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 04"
+couleurs = [{ octet = 4, lampes = "2" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 10"
+couleurs = [{ octet = 4, lampes = "3" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 40"
+couleurs = [{ octet = 4, lampes = "4" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 08"
+couleurs = [{ octet = 4, lampes = "5" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 20"
+couleurs = [{ octet = 4, lampes = "6" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 7
+octets = "1C 27 00 80"
+couleurs = [{ octet = 4, lampes = "7" }]
+
+[[appareil]]
+nom = "SteelSeries Rival 650"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Logo", "Molette", "Left 1", "Left 2", "Left 3", "Right 1", "Right 2", "Right 3"]
+modele = [
+  { vid = 0x1038, pid = 0x172B, interface = 0 },
+  { vid = 0x1038, pid = 0x1726, nom = "SteelSeries Rival 650 Wireless", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 10
+octets = "00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 11 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 10 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 12 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 14 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 16 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 13 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 15 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 17 FF 00 00 00 00 5C"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "0,0" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 11 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "1,1" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 10 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "2,2" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 12 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "3,3" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 14 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "4,4" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 16 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "5,5" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 13 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "6,6" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 15 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 00 00 30 00 10 27 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 04 00 00 00 FF 00 00 00 00 FF 00 54 00 00 FF 54 00 00 00 56"
+couleurs = [{ octet = 32, pas = 15, lampes = "7,7" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 03 00 30 00 2C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 05 00 17 FF 00 00 00 00 5C"
+[[appareil.image]]
+envoi = "sortie"
+taille = 61
+octets = "00 1C 00 55 00 46"
+
+[[appareil]]
+nom = "SteelSeries Rival 700"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Logo", "Molette"]
+modele = [
+  { vid = 0x1038, pid = 0x1700, interface = 0 },
+  { vid = 0x1038, pid = 0x1730, nom = "SteelSeries Rival 710", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 3
+octets = "00 10"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 579
+octets = "00 05 00 00 00 00 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 579
+octets = "00 05 00 01 00 00 00 00 00 00 00 00 01 01"
+[[appareil.image]]
+envoi = "reglage"
+taille = 579
+octets = "00 05 00 00 00 00 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 4, lampes = "0" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 579
+octets = "00 05 00 01 00 00 00 00 00 00 00 00 01 01"
+couleurs = [{ octet = 4, lampes = "1" }]
+
+[[appareil]]
+nom = "SteelSeries Rival 3 (Old Firmware)"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Front", "Middle", "Rear", "Logo"]
+modele = [
+  { vid = 0x1038, pid = 0x1824, interface = 3 },
+  { vid = 0x1038, pid = 0x184C, nom = "SteelSeries Rival 3", interface = 3 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 3
+octets = "00 10"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 4
+octets = "00 06 00 04"
+[[appareil.image]]
+envoi = "sortie"
+taille = 8
+octets = "00 05 00 01 00 00 00 64"
+couleurs = [{ octet = 4, lampes = "0" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 8
+octets = "00 05 00 02 00 00 00 64"
+couleurs = [{ octet = 4, lampes = "1" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 8
+octets = "00 05 00 03 00 00 00 64"
+couleurs = [{ octet = 4, lampes = "2" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 8
+octets = "00 05 00 04 00 00 00 64"
+couleurs = [{ octet = 4, lampes = "3" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 4
+octets = "00 06 00 04"
+
+[[appareil]]
+nom = "SteelSeries Rival 5"
+marque = "SteelSeries"
+type = "souris"
+lumieres = ["Molette", "Body Left 1", "Body Right 1", "Body Left 2", "Body Right 2", "Body Left 3", "Body Right 3", "Body Left 4", "Body Right 4", "Logo"]
+modele = [
+  { vid = 0x1038, pid = 0x183C, interface = 0, page = 0xFFC0, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 64
+octets = "00 26"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 64
+octets = "00 23 64"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 64
+octets = "00 21 FF 03"
+[[appareil.image]]
+envoi = "reglage"
+taille = 64
+octets = "00 21 FF 03"
+couleurs = [{ octet = 4, lampes = "0-9" }]
+
+[[appareil]]
+nom = "SteelSeries Apex 3"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Lumière 0", "Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7", "Lumière 8", "Lumière 9"]
+modele = [
+  { vid = 0x1038, pid = 0x161A, interface = 3 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 33
+octets = "00 0A 00 64"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 33
+octets = "00 0B 00 64"
+[[appareil.image]]
+envoi = "sortie"
+taille = 33
+octets = "00 0A 00 64"
+[[appareil.image]]
+envoi = "sortie"
+taille = 33
+octets = "00 0B"
+couleurs = [{ octet = 3, lampes = "0-9" }]
+
+[[appareil]]
+nom = "SteelSeries Apex 3 TKL"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Lumière 0", "Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7"]
+modele = [
+  { vid = 0x1038, pid = 0x1622, interface = 1, page = 0xFFC0, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 21 FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 23 10"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 21 FF"
+couleurs = [{ octet = 3, lampes = "0-7" }]
+
+[[appareil]]
+nom = "SteelSeries Apex 9 TKL"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Key: A", "Key: B", "Key: C", "Key: D", "Key: E", "Key: F", "Key: G", "Key: H", "Key: I", "Key: J", "Key: K", "Key: L", "Key: M", "Key: N", "Key: O", "Key: P", "Key: Q", "Key: R", "Key: S", "Key: T", "Key: U", "Key: V", "Key: W", "Key: X", "Key: Y", "Key: Z", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: Enter", "Key: Escape", "Key: Backspace", "Key: Tab", "Key: Space", "Key: -", "Key: =", "Key: [", "Key: ]", "Key: #", "Key: ;", "Key: '", "Key: `", "Key: ,", "Key: .", "Key: /", "Key: Caps Lock", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Delete", "Key: End", "Key: Page Down", "Key: Right Arrow", "Key: Left Arrow", "Key: Down Arrow", "Key: Up Arrow", "Key: \\ (ISO)", "Key: Left Control", "Key: Left Shift", "Key: Left Alt", "Key: Left Windows", "Key: Right Control", "Key: Right Shift", "Key: Right Alt", "Key: Right Windows", "Key: Right Fn", "Key: \\ (ANSI)", "Key: _", "Key: かな", "Key: ¥", "Key: 変換", "Key: 無変換", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Number Pad +", "Key: Number Pad Enter", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad 0", "Key: Number Pad .", "Key: Media Play/Pause"]
+modele = [
+  { vid = 0x1038, pid = 0x1634, interface = 1 },
+  { vid = 0x1038, pid = 0x1620, nom = "SteelSeries Apex 9 Mini", interface = 1 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 A3"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90"
+[[appareil.image]]
+envoi = "reglage"
+taille = 513
+octets = "00 40 70 04 00 00 00 05 00 00 00 06 00 00 00 07 00 00 00 08 00 00 00 09 00 00 00 0A 00 00 00 0B 00 00 00 0C 00 00 00 0D 00 00 00 0E 00 00 00 0F 00 00 00 10 00 00 00 11 00 00 00 12 00 00 00 13 00 00 00 14 00 00 00 15 00 00 00 16 00 00 00 17 00 00 00 18 00 00 00 19 00 00 00 1A 00 00 00 1B 00 00 00 1C 00 00 00 1D 00 00 00 1E 00 00 00 1F 00 00 00 20 00 00 00 21 00 00 00 22 00 00 00 23 00 00 00 24 00 00 00 25 00 00 00 26 00 00 00 27 00 00 00 28 00 00 00 29 00 00 00 2A 00 00 00 2B 00 00 00 2C 00 00 00 2D 00 00 00 2E 00 00 00 2F 00 00 00 30 00 00 00 32 00 00 00 33 00 00 00 34 00 00 00 35 00 00 00 36 00 00 00 37 00 00 00 38 00 00 00 39 00 00 00 3A 00 00 00 3B 00 00 00 3C 00 00 00 3D 00 00 00 3E 00 00 00 3F 00 00 00 40 00 00 00 41 00 00 00 42 00 00 00 43 00 00 00 44 00 00 00 45 00 00 00 46 00 00 00 47 00 00 00 48 00 00 00 49 00 00 00 4A 00 00 00 4B 00 00 00 4C 00 00 00 4D 00 00 00 4E 00 00 00 4F 00 00 00 50 00 00 00 51 00 00 00 52 00 00 00 64 00 00 00 E0 00 00 00 E1 00 00 00 E2 00 00 00 E3 00 00 00 E4 00 00 00 E5 00 00 00 E6 00 00 00 E7 00 00 00 F0 00 00 00 31 00 00 00 87 00 00 00 88 00 00 00 89 00 00 00 8A 00 00 00 8B 00 00 00 53 00 00 00 54 00 00 00 55 00 00 00 56 00 00 00 57 00 00 00 58 00 00 00 59 00 00 00 5A 00 00 00 5B 00 00 00 5C 00 00 00 5D 00 00 00 5E 00 00 00 5F 00 00 00 60 00 00 00 61 00 00 00 62 00 00 00 63 00 00 00 FB"
+couleurs = [{ octet = 4, pas = 4, lampes = "0-111" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 3B"
+
+[[appareil]]
+nom = "SteelSeries Apex Pro TKL"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Key: A", "Key: B", "Key: C", "Key: D", "Key: E", "Key: F", "Key: G", "Key: H", "Key: I", "Key: J", "Key: K", "Key: L", "Key: M", "Key: N", "Key: O", "Key: P", "Key: Q", "Key: R", "Key: S", "Key: T", "Key: U", "Key: V", "Key: W", "Key: X", "Key: Y", "Key: Z", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: Enter", "Key: Escape", "Key: Backspace", "Key: Tab", "Key: Space", "Key: -", "Key: =", "Key: [", "Key: ]", "Key: #", "Key: ;", "Key: '", "Key: `", "Key: ,", "Key: .", "Key: /", "Key: Caps Lock", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Delete", "Key: End", "Key: Page Down", "Key: Right Arrow", "Key: Left Arrow", "Key: Down Arrow", "Key: Up Arrow", "Key: \\ (ISO)", "Key: Left Control", "Key: Left Shift", "Key: Left Alt", "Key: Left Windows", "Key: Right Control", "Key: Right Shift", "Key: Right Alt", "Key: Right Windows", "Key: Right Fn", "Key: \\ (ANSI)", "Key: _", "Key: かな", "Key: ¥", "Key: 変換", "Key: 無変換", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Number Pad +", "Key: Number Pad Enter", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad 0", "Key: Number Pad .", "Key: Media Play/Pause"]
+modele = [
+  { vid = 0x1038, pid = 0x1614, interface = 1 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 A3"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90 01"
+[[appareil.image]]
+envoi = "reglage"
+taille = 643
+octets = "00 3A 70 04 00 00 00 05 00 00 00 06 00 00 00 07 00 00 00 08 00 00 00 09 00 00 00 0A 00 00 00 0B 00 00 00 0C 00 00 00 0D 00 00 00 0E 00 00 00 0F 00 00 00 10 00 00 00 11 00 00 00 12 00 00 00 13 00 00 00 14 00 00 00 15 00 00 00 16 00 00 00 17 00 00 00 18 00 00 00 19 00 00 00 1A 00 00 00 1B 00 00 00 1C 00 00 00 1D 00 00 00 1E 00 00 00 1F 00 00 00 20 00 00 00 21 00 00 00 22 00 00 00 23 00 00 00 24 00 00 00 25 00 00 00 26 00 00 00 27 00 00 00 28 00 00 00 29 00 00 00 2A 00 00 00 2B 00 00 00 2C 00 00 00 2D 00 00 00 2E 00 00 00 2F 00 00 00 30 00 00 00 32 00 00 00 33 00 00 00 34 00 00 00 35 00 00 00 36 00 00 00 37 00 00 00 38 00 00 00 39 00 00 00 3A 00 00 00 3B 00 00 00 3C 00 00 00 3D 00 00 00 3E 00 00 00 3F 00 00 00 40 00 00 00 41 00 00 00 42 00 00 00 43 00 00 00 44 00 00 00 45 00 00 00 46 00 00 00 47 00 00 00 48 00 00 00 49 00 00 00 4A 00 00 00 4B 00 00 00 4C 00 00 00 4D 00 00 00 4E 00 00 00 4F 00 00 00 50 00 00 00 51 00 00 00 52 00 00 00 64 00 00 00 E0 00 00 00 E1 00 00 00 E2 00 00 00 E3 00 00 00 E4 00 00 00 E5 00 00 00 E6 00 00 00 E7 00 00 00 F0 00 00 00 31 00 00 00 87 00 00 00 88 00 00 00 89 00 00 00 8A 00 00 00 8B 00 00 00 53 00 00 00 54 00 00 00 55 00 00 00 56 00 00 00 57 00 00 00 58 00 00 00 59 00 00 00 5A 00 00 00 5B 00 00 00 5C 00 00 00 5D 00 00 00 5E 00 00 00 5F 00 00 00 60 00 00 00 61 00 00 00 62 00 00 00 63 00 00 00 FB"
+couleurs = [{ octet = 4, pas = 4, lampes = "0-111" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 3B"
+
+[[appareil]]
+nom = "SteelSeries Apex Pro TKL 2023 Wireless"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Key: A", "Key: B", "Key: C", "Key: D", "Key: E", "Key: F", "Key: G", "Key: H", "Key: I", "Key: J", "Key: K", "Key: L", "Key: M", "Key: N", "Key: O", "Key: P", "Key: Q", "Key: R", "Key: S", "Key: T", "Key: U", "Key: V", "Key: W", "Key: X", "Key: Y", "Key: Z", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: Enter", "Key: Escape", "Key: Backspace", "Key: Tab", "Key: Space", "Key: -", "Key: =", "Key: [", "Key: ]", "Key: #", "Key: ;", "Key: '", "Key: `", "Key: ,", "Key: .", "Key: /", "Key: Caps Lock", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Delete", "Key: End", "Key: Page Down", "Key: Right Arrow", "Key: Left Arrow", "Key: Down Arrow", "Key: Up Arrow", "Key: \\ (ISO)", "Key: Left Control", "Key: Left Shift", "Key: Left Alt", "Key: Left Windows", "Key: Right Control", "Key: Right Shift", "Key: Right Alt", "Key: Right Windows", "Key: Right Fn", "Key: \\ (ANSI)", "Key: _", "Key: かな", "Key: ¥", "Key: 変換", "Key: 無変換", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Number Pad +", "Key: Number Pad Enter", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad 0", "Key: Number Pad .", "Key: Media Play/Pause"]
+modele = [
+  { vid = 0x1038, pid = 0x1630, interface = 3, page = 0xFFC0, usage = 0x0001 },
+  { vid = 0x1038, pid = 0x1632, interface = 3, page = 0xFFC0, usage = 0x0001 },
+  { vid = 0x1038, pid = 0x1644, nom = "SteelSeries Apex Pro TKL Gen 3 Wireless", interface = 3, page = 0xFFC0, usage = 0x0001 },
+  { vid = 0x1038, pid = 0x1646, nom = "SteelSeries Apex Pro TKL Gen 3 Wireless", interface = 3, page = 0xFFC0, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 65
+octets = "00 4B"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 A3"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90"
+[[appareil.image]]
+envoi = "reglage"
+taille = 643
+octets = "00 61 70 04 00 00 00 05 00 00 00 06 00 00 00 07 00 00 00 08 00 00 00 09 00 00 00 0A 00 00 00 0B 00 00 00 0C 00 00 00 0D 00 00 00 0E 00 00 00 0F 00 00 00 10 00 00 00 11 00 00 00 12 00 00 00 13 00 00 00 14 00 00 00 15 00 00 00 16 00 00 00 17 00 00 00 18 00 00 00 19 00 00 00 1A 00 00 00 1B 00 00 00 1C 00 00 00 1D 00 00 00 1E 00 00 00 1F 00 00 00 20 00 00 00 21 00 00 00 22 00 00 00 23 00 00 00 24 00 00 00 25 00 00 00 26 00 00 00 27 00 00 00 28 00 00 00 29 00 00 00 2A 00 00 00 2B 00 00 00 2C 00 00 00 2D 00 00 00 2E 00 00 00 2F 00 00 00 30 00 00 00 32 00 00 00 33 00 00 00 34 00 00 00 35 00 00 00 36 00 00 00 37 00 00 00 38 00 00 00 39 00 00 00 3A 00 00 00 3B 00 00 00 3C 00 00 00 3D 00 00 00 3E 00 00 00 3F 00 00 00 40 00 00 00 41 00 00 00 42 00 00 00 43 00 00 00 44 00 00 00 45 00 00 00 46 00 00 00 47 00 00 00 48 00 00 00 49 00 00 00 4A 00 00 00 4B 00 00 00 4C 00 00 00 4D 00 00 00 4E 00 00 00 4F 00 00 00 50 00 00 00 51 00 00 00 52 00 00 00 64 00 00 00 E0 00 00 00 E1 00 00 00 E2 00 00 00 E3 00 00 00 E4 00 00 00 E5 00 00 00 E6 00 00 00 E7 00 00 00 F0 00 00 00 31 00 00 00 87 00 00 00 88 00 00 00 89 00 00 00 8A 00 00 00 8B 00 00 00 53 00 00 00 54 00 00 00 55 00 00 00 56 00 00 00 57 00 00 00 58 00 00 00 59 00 00 00 5A 00 00 00 5B 00 00 00 5C 00 00 00 5D 00 00 00 5E 00 00 00 5F 00 00 00 60 00 00 00 61 00 00 00 62 00 00 00 63 00 00 00 FB"
+couleurs = [{ octet = 4, pas = 4, lampes = "0-111" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 41"
+
+[[appareil]]
+nom = "SteelSeries Apex M750"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Key: A", "Key: B", "Key: C", "Key: D", "Key: E", "Key: F", "Key: G", "Key: H", "Key: I", "Key: J", "Key: K", "Key: L", "Key: M", "Key: N", "Key: O", "Key: P", "Key: Q", "Key: R", "Key: S", "Key: T", "Key: U", "Key: V", "Key: W", "Key: X", "Key: Y", "Key: Z", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: Enter", "Key: Escape", "Key: Backspace", "Key: Tab", "Key: Space", "Key: -", "Key: =", "Key: [", "Key: ]", "Key: #", "Key: ;", "Key: '", "Key: `", "Key: ,", "Key: .", "Key: /", "Key: Caps Lock", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Delete", "Key: End", "Key: Page Down", "Key: Right Arrow", "Key: Left Arrow", "Key: Down Arrow", "Key: Up Arrow", "Key: \\ (ISO)", "Key: Left Control", "Key: Left Shift", "Key: Left Alt", "Key: Left Windows", "Key: Right Control", "Key: Right Shift", "Key: Right Alt", "Key: Right Windows", "Key: Right Fn", "Key: \\ (ANSI)", "Key: _", "Key: かな", "Key: ¥", "Key: 変換", "Key: 無変換", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Number Pad +", "Key: Number Pad Enter", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad 0", "Key: Number Pad .", "Key: Media Play/Pause"]
+modele = [
+  { vid = 0x1038, pid = 0x0616, interface = 2 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 513
+octets = "00 00 00 00 01 00 85"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 513
+octets = "00 00 00 00 03 01 00 FF"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 513
+octets = "00 00 00 00 01 00 85 FF"
+[[appareil.image]]
+envoi = "reglage"
+taille = 513
+octets = "00 00 00 01 8E 01 03 06 16 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 FF 32 00 FF 32 00 FF 32 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 FF 32 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 FF 32 00 FF 32 00 FF 32 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 FF 32 00 FF 32 00 FF 32 00 FF 32 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 FF 32 00 FF 32 00 FF 32 00 FF 32"
+couleurs = [
+  { octet = 9, lampes = "79,82,81" },
+  { octet = 21, pas = 15, lampes = "40,85" },
+  { octet = 39, lampes = "86,87,83" },
+  { octet = 54, lampes = "75,76,74" },
+  { octet = 66, pas = 6, lampes = "104,105" },
+  { octet = 75, lampes = "80,25,23,2,21,1,13,12,49-51" },
+  { octet = 111, pas = 12, lampes = "84,77" },
+  { octet = 129, lampes = "95-97,94,52,0,18,3,5-7,9-11,46,47" },
+  { octet = 180, pas = 15, lampes = "36,98" },
+  { octet = 198, lampes = "99,100" },
+  { octet = 207, lampes = "39,16,22,4,17,19,24,20,8,14,15,43,44" },
+  { octet = 249, lampes = "88,71-73,101-103,93,48,26-35,41,42" },
+  { octet = 315, lampes = "38,68-70,89-92,37,53-56" },
+  { octet = 357, lampes = "57-60" },
+  { octet = 372, lampes = "61-67" },
+]
+
+[[appareil]]
+nom = "SteelSeries Apex (OG)/Apex Fnatic"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["QWERTY", "TenKey", "FunctionKeys", "MXKeys", "Logo"]
+modele = [
+  { vid = 0x1038, pid = 0x1202, interface = 0 },
+  { vid = 0x1038, pid = 0x1206, nom = "SteelSeries Apex 350", interface = 0 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 33
+octets = "00 07 00 00 00 00 08 00 00 00 08 00 00 00 08 00 00 00 08 00 00 00 08"
+[[appareil.image]]
+envoi = "sortie"
+taille = 33
+octets = "00 07 00 00 00 00 08 00 00 00 08 00 00 00 08 00 00 00 08 00 00 00 08"
+couleurs = [{ octet = 3, pas = 4, lampes = "0-4" }]
+
+[[appareil]]
+nom = "SteelSeries Apex Pro 3"
+marque = "SteelSeries"
+type = "clavier"
+lumieres = ["Key: A", "Key: B", "Key: C", "Key: D", "Key: E", "Key: F", "Key: G", "Key: H", "Key: I", "Key: J", "Key: K", "Key: L", "Key: M", "Key: N", "Key: O", "Key: P", "Key: Q", "Key: R", "Key: S", "Key: T", "Key: U", "Key: V", "Key: W", "Key: X", "Key: Y", "Key: Z", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: Enter", "Key: Escape", "Key: Backspace", "Key: Tab", "Key: Space", "Key: -", "Key: =", "Key: [", "Key: ]", "Key: #", "Key: ;", "Key: '", "Key: `", "Key: ,", "Key: .", "Key: /", "Key: Caps Lock", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Delete", "Key: End", "Key: Page Down", "Key: Right Arrow", "Key: Left Arrow", "Key: Down Arrow", "Key: Up Arrow", "Key: \\ (ISO)", "Key: Left Control", "Key: Left Shift", "Key: Left Alt", "Key: Left Windows", "Key: Right Control", "Key: Right Shift", "Key: Right Alt", "Key: Right Windows", "Key: Right Fn", "Key: \\ (ANSI)", "Key: _", "Key: かな", "Key: ¥", "Key: 変換", "Key: 無変換", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Number Pad +", "Key: Number Pad Enter", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad 0", "Key: Number Pad .", "Key: Media Play/Pause"]
+modele = [
+  { vid = 0x1038, pid = 0x1640, interface = 1 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 A3"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 90 01"
+[[appareil.image]]
+envoi = "reglage"
+taille = 643
+octets = "00 3A 70 04 00 00 00 05 00 00 00 06 00 00 00 07 00 00 00 08 00 00 00 09 00 00 00 0A 00 00 00 0B 00 00 00 0C 00 00 00 0D 00 00 00 0E 00 00 00 0F 00 00 00 10 00 00 00 11 00 00 00 12 00 00 00 13 00 00 00 14 00 00 00 15 00 00 00 16 00 00 00 17 00 00 00 18 00 00 00 19 00 00 00 1A 00 00 00 1B 00 00 00 1C 00 00 00 1D 00 00 00 1E 00 00 00 1F 00 00 00 20 00 00 00 21 00 00 00 22 00 00 00 23 00 00 00 24 00 00 00 25 00 00 00 26 00 00 00 27 00 00 00 28 00 00 00 29 00 00 00 2A 00 00 00 2B 00 00 00 2C 00 00 00 2D 00 00 00 2E 00 00 00 2F 00 00 00 30 00 00 00 32 00 00 00 33 00 00 00 34 00 00 00 35 00 00 00 36 00 00 00 37 00 00 00 38 00 00 00 39 00 00 00 3A 00 00 00 3B 00 00 00 3C 00 00 00 3D 00 00 00 3E 00 00 00 3F 00 00 00 40 00 00 00 41 00 00 00 42 00 00 00 43 00 00 00 44 00 00 00 45 00 00 00 46 00 00 00 47 00 00 00 48 00 00 00 49 00 00 00 4A 00 00 00 4B 00 00 00 4C 00 00 00 4D 00 00 00 4E 00 00 00 4F 00 00 00 50 00 00 00 51 00 00 00 52 00 00 00 64 00 00 00 E0 00 00 00 E1 00 00 00 E2 00 00 00 E3 00 00 00 E4 00 00 00 E5 00 00 00 E6 00 00 00 E7 00 00 00 F0 00 00 00 31 00 00 00 87 00 00 00 88 00 00 00 89 00 00 00 8A 00 00 00 8B 00 00 00 53 00 00 00 54 00 00 00 55 00 00 00 56 00 00 00 57 00 00 00 58 00 00 00 59 00 00 00 5A 00 00 00 5B 00 00 00 5C 00 00 00 5D 00 00 00 5E 00 00 00 5F 00 00 00 60 00 00 00 61 00 00 00 62 00 00 00 63 00 00 00 FB"
+couleurs = [{ octet = 4, pas = 4, lampes = "0-111" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 3B"

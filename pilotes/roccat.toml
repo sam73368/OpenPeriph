@@ -1,0 +1,184 @@
+# Roccat : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Roccat Horde Aimo"
+marque = "Roccat"
+type = "clavier"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6"]
+modele = [
+  { vid = 0x1E7D, pid = 0x303E, interface = 1, page = 0x000B },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 8
+octets = "13 08 01"
+[[appareil.image]]
+envoi = "reglage"
+taille = 24
+octets = "18 18 FF FF 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 2E 02"
+couleurs = [{ octet = 4, lampes = "0-5" }]
+somme = { type = "somme16", octet = 22, de = 0, a = 21 }
+
+[[appareil]]
+nom = "Roccat Burst Core"
+marque = "Roccat"
+type = "souris"
+lumieres = ["Molette"]
+modele = [
+  { vid = 0x1E7D, pid = 0x2DE6, interface = 3, page = 0xFF01, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 6
+octets = "0E 06 01 01 00 FF"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 6
+octets = "0E 06 01 01 00 FF"
+[[appareil.image]]
+envoi = "reglage"
+taille = 11
+octets = "0D 0B"
+couleurs = [{ octet = 2, lampes = "0" }]
+
+[[appareil]]
+nom = "Roccat Burst Pro"
+marque = "Roccat"
+type = "souris"
+lumieres = ["Molette", "Logo"]
+modele = [
+  { vid = 0x1E7D, pid = 0x2DE1, interface = 3, page = 0xFF01, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 6
+octets = "0E 06 01 01 00 FF"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 6
+octets = "0E 06 01 01 00 FF"
+[[appareil.image]]
+envoi = "reglage"
+taille = 11
+octets = "0D 0B"
+couleurs = [{ octet = 2, lampes = "0,1" }]
+
+[[appareil]]
+nom = "Roccat Burst Pro Air"
+marque = "Roccat"
+type = "souris"
+lumieres = ["Molette", "Logo", "Left button", "Right button"]
+modele = [
+  { vid = 0x1E7D, pid = 0x2CA6, interface = 0, page = 0x0001, usage = 0x0002 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 30
+octets = "06 01 4C 06 06 01 00 FF 0F"
+[[appareil.image]]
+envoi = "reglage"
+taille = 30
+octets = "06 01 4C 06 14 01 FF 00 00 00 02 FF 00 00 00 03 FF 00 00 00 04 FF"
+couleurs = [{ octet = 7, pas = 5, lampes = "0-3" }]
+
+[[appareil]]
+nom = "Roccat Kone Pro"
+marque = "Roccat"
+type = "souris"
+lumieres = ["Left Button", "Right Button"]
+modele = [
+  { vid = 0x1E7D, pid = 0x2C88, interface = 3, page = 0xFF01, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 6
+octets = "0E 06 01 01 00 FF"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 6
+octets = "0E 06 01 01 00 FF"
+[[appareil.image]]
+envoi = "reglage"
+taille = 11
+octets = "0D 0B"
+couleurs = [{ octet = 2, lampes = "0,1" }]
+
+[[appareil]]
+nom = "Roccat Kone Pro Air"
+marque = "Roccat"
+type = "souris"
+lumieres = ["Left Button", "Right Button"]
+modele = [
+  { vid = 0x1E7D, pid = 0x2C8E, interface = 2, page = 0xFF00, usage = 0x0001 },
+  { vid = 0x1E7D, pid = 0x2C92, nom = "Roccat Kone Pro Air (Wired)", interface = 1, page = 0xFF13, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 16
+octets = "00 10 10 0B 00 09 64 64 64 0B"
+couleurs = [{ octet = 10, lampes = "0,1" }]
+
+[[appareil]]
+nom = "Roccat Kone XTD"
+marque = "Roccat"
+type = "souris"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4"]
+modele = [
+  { vid = 0x1E7D, pid = 0x2E22, interface = 0, page = 0x000B },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 16
+octets = "10 10 02 01"
+[[appareil.image]]
+envoi = "reglage"
+taille = 16
+octets = "10 10 02 01"
+couleurs = [{ octet = 4, lampes = "0-3" }]
+[[appareil.fermeture]]
+envoi = "reglage"
+taille = 16
+octets = "10 10 00 FF"
+
+[[appareil]]
+nom = "Roccat Elo 7.1"
+marque = "Roccat"
+type = "casque"
+lumieres = ["Lumière 1"]
+modele = [
+  { vid = 0x1E7D, pid = 0x3A34, interface = 3, page = 0x000C, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 16
+octets = "FF 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 16
+octets = "FF 02"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 16
+octets = "FF 03 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 16
+octets = "FF 04"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 16
+octets = "FF 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 16
+octets = "FF 04"
+couleurs = [{ octet = 4, lampes = "0" }]

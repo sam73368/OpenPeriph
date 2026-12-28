@@ -1,0 +1,2 @@
+# Les tests comparent des fichiers octet par octet : aucune conversion de fins de ligne.
+* -text

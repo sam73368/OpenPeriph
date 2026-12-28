@@ -1,0 +1,74 @@
+# Thermaltake : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Thermaltake Poseidon Z RGB"
+marque = "Thermaltake"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: `", "Key: Tab", "Key: Caps Lock", "Key: Left Shift", "Key: Left Control", "Key: Left Arrow", "Key: Insert", "Key: F1", "Key: 1", "Key: Q", "Key: A", "Key: Left Windows", "Key: Down Arrow", "Key: Delete", "Key: F2", "Key: 2", "Key: W", "Key: S", "Key: Left Alt", "Key: Right Arrow", "Key: Home", "Key: F3", "Key: 3", "Key: E", "Key: D", "Key: Z", "Key: Up Arrow", "Key: End", "Key: F4", "Key: 4", "Key: R", "Key: F", "Key: X", "Key: Space", "Key: Number Pad 4", "Key: Page Up", "Key: F5", "Key: 5", "Key: T", "Key: G", "Key: C", "Key: Number Pad 1", "Key: Page Down", "Key: F6", "Key: 6", "Key: Y", "Key: H", "Key: V", "Key: Number Pad 2", "Key: Num Lock", "Key: F7", "Key: 7", "Key: U", "Key: J", "Key: B", "Key: Number Pad 0", "Key: Number Pad 7", "Key: F8", "Key: 8", "Key: I", "Key: K", "Key: N", "Key: Number Pad 6", "Key: Number Pad /", "Key: F9", "Key: 9", "Key: O", "Key: L", "Key: M", "Key: Right Alt", "Key: Number Pad 3", "Key: Number Pad 8", "Key: F10", "Key: 0", "Key: P", "Key: ;", "Key: ,", "Key: Right Fn", "Key: Number Pad .", "Key: Number Pad *", "Key: F11", "Key: -", "Key: [", "Key: '", "Key: .", "Key: Number Pad +", "Key: Number Pad 9", "Key: F12", "Key: =", "Key: ]", "Key: /", "Key: Menu", "Key: Number Pad -", "Key: Print Screen", "Key: \\ (ANSI)", "Key: Enter", "Key: Right Control", "Key: Number Pad Enter", "Key: Number Pad 5", "Key: Scroll Lock", "Key: Right Shift", "Key: Pause/Break", "Key: Backspace"]
+modele = [
+  { vid = 0x264A, pid = 0x3006, interface = 1, page = 0xFF01 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 264
+octets = "07 02 01 00 00 00 00 00 01 00 00 00 00 04 00 00 08 00 00 50"
+[[appareil.image]]
+envoi = "reglage"
+taille = 264
+octets = "07 0E 01 01"
+couleurs = [
+  { octet = 8, ordre = "R", lampes = "0-11" },
+  { octet = 21, ordre = "R", lampes = "12-18" },
+  { octet = 29, ordre = "R", lampes = "19-26" },
+  { octet = 38, ordre = "R", lampes = "27-41" },
+  { octet = 54, ordre = "R", lampes = "42-48" },
+  { octet = 62, ordre = "R", lampes = "49-55" },
+  { octet = 70, ordre = "R", lampes = "56-62" },
+  { octet = 78, ordre = "R", lampes = "63-85" },
+  { octet = 102, ordre = "R", lampes = "86-90" },
+  { octet = 108, ordre = "R", lampes = "91,92" },
+  { octet = 111, ordre = "R", lampes = "93,94" },
+  { octet = 114, ordre = "R", lampes = "95,96" },
+  { octet = 117, ordre = "R", lampes = "97-100" },
+  { octet = 124, ordre = "R", pas = 4, lampes = "101,102" },
+  { octet = 129, ordre = "R", lampes = "103" },
+  { octet = 136, ordre = "G", lampes = "0-11" },
+  { octet = 149, ordre = "G", lampes = "12-18" },
+  { octet = 157, ordre = "G", lampes = "19-26" },
+  { octet = 166, ordre = "G", lampes = "27-41" },
+  { octet = 182, ordre = "G", lampes = "42-48" },
+  { octet = 190, ordre = "G", lampes = "49-55" },
+  { octet = 198, ordre = "G", lampes = "56-62" },
+  { octet = 206, ordre = "G", lampes = "63-85" },
+  { octet = 230, ordre = "G", lampes = "86-90" },
+  { octet = 236, ordre = "G", lampes = "91,92" },
+  { octet = 239, ordre = "G", lampes = "93,94" },
+  { octet = 242, ordre = "G", lampes = "95,96" },
+  { octet = 245, ordre = "G", lampes = "97-100" },
+  { octet = 252, ordre = "G", pas = 4, lampes = "101,102" },
+  { octet = 257, ordre = "G", lampes = "103" },
+]
+pause = 5
+[[appareil.image]]
+envoi = "reglage"
+taille = 264
+octets = "07 0E 01 02"
+couleurs = [
+  { octet = 8, ordre = "B", lampes = "0-11" },
+  { octet = 21, ordre = "B", lampes = "12-18" },
+  { octet = 29, ordre = "B", lampes = "19-26" },
+  { octet = 38, ordre = "B", lampes = "27-41" },
+  { octet = 54, ordre = "B", lampes = "42-48" },
+  { octet = 62, ordre = "B", lampes = "49-55" },
+  { octet = 70, ordre = "B", lampes = "56-62" },
+  { octet = 78, ordre = "B", lampes = "63-85" },
+  { octet = 102, ordre = "B", lampes = "86-90" },
+  { octet = 108, ordre = "B", lampes = "91,92" },
+  { octet = 111, ordre = "B", lampes = "93,94" },
+  { octet = 114, ordre = "B", lampes = "95,96" },
+  { octet = 117, ordre = "B", lampes = "97-100" },
+  { octet = 124, ordre = "B", pas = 4, lampes = "101,102" },
+  { octet = 129, ordre = "B", lampes = "103" },
+]

@@ -1,0 +1,1300 @@
+use super::{CamControl, Camera, Disk, Endpoint, Now, Picture, Session};
+use crate::oled::NowPlaying;
+use crate::color::Rgb;
+use crate::effects::{SCREEN_H, SCREEN_W};
+use std::path::Path;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use windows::core::*;
+use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessorPerformanceInformation};
+use windows::Win32::Devices::Properties::DEVPKEY_Device_FriendlyName;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
+use windows::Win32::Media::Audio::*;
+use windows::Win32::Media::DirectShow::*;
+use windows::Win32::System::Com::StructuredStorage::IPropertyBag;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+use windows::Win32::System::Registry::*;
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount, GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::Threading::*;
+use windows::Win32::System::Variant::{VARIANT, VT_LPWSTR};
+use windows::Win32::System::WindowsProgramming::SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION;
+use windows::Win32::UI::Input::{GetRawInputDeviceInfoW, GetRawInputDeviceList, RIDI_DEVICENAME};
+use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
+use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives};
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Input::RAWINPUTDEVICELIST;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[allow(non_upper_case_globals)]
+const CLSID_SystemDeviceEnum: GUID = GUID::from_u128(0x62be5d10_60eb_11d0_bd3b_00a0c911ce86);
+#[allow(non_upper_case_globals)]
+const CLSID_VideoInputDeviceCategory: GUID = GUID::from_u128(0x860bb310_5d01_11d0_bd3b_00a0c911ce86);
+
+fn err(e: Error) -> String {
+    match e.message().trim() {
+        "" => format!("code {:#010X}", e.code().0),
+        m => m.to_string(),
+    }
+}
+
+pub fn now() -> Now {
+    let t = unsafe { GetLocalTime() };
+    Now { weekday: t.wDayOfWeek as u32, day: t.wDay as u32, month: t.wMonth as u32, hour: t.wHour as u32, minute: t.wMinute as u32 }
+}
+
+/// Secondes depuis le démarrage de Windows.
+pub fn uptime() -> u64 {
+    unsafe { GetTickCount64() / 1000 }
+}
+
+/// Octets reçus et envoyés par les cartes réseau physiques.
+pub fn net_totals() -> (u64, u64) {
+    unsafe {
+        let mut t: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+        if GetIfTable2(&mut t).is_err() || t.is_null() {
+            return (0, 0);
+        }
+        let rows = std::slice::from_raw_parts((*t).Table.as_ptr(), (*t).NumEntries as usize);
+        // Bit 0 = matériel réel : évite de compter deux fois les cartes virtuelles et les filtres.
+        let r = rows.iter().filter(|r| r.InterfaceAndOperStatusFlags._bitfield & 1 != 0).fold((0u64, 0u64), |a, r| (a.0 + r.InOctets, a.1 + r.OutOctets));
+        FreeMibTable(t.cast());
+        r
+    }
+}
+
+/// Disques fixes.
+pub fn disks() -> Vec<Disk> {
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|i| mask & (1 << i) != 0)
+        .filter_map(|i| {
+            let name = format!("{}:", (b'A' + i) as char);
+            let root = HSTRING::from(format!("{name}\\"));
+            let (mut free, mut total) = (0u64, 0u64);
+            unsafe {
+                if GetDriveTypeW(&root) != 3 {
+                    return None;
+                }
+                GetDiskFreeSpaceExW(&root, None, Some(&mut total), Some(&mut free)).ok()?;
+            }
+            Some(Disk { name, used: total.saturating_sub(free), total })
+        })
+        .collect()
+}
+
+pub fn caps_lock() -> bool {
+    unsafe { { let v = GetKeyState(VK_CAPITAL.0 as i32); GetAsyncKeyState(VK_CAPITAL.0 as i32); v & 1 != 0 } }
+}
+
+/// Codes HID (0x04…) vers codes de balayage : dépend de la position, pas de la langue du clavier.
+#[rustfmt::skip]
+const SCAN: [u8; 53] = [
+    0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13,
+    0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,
+    0x1C, 0x01, 0x0E, 0x0F, 0x39, 0x0C, 0x0D, 0x1A, 0x1B, 0x2B, 0x2B, 0x27, 0x28, 0x29, 0x33, 0x34, 0x35,
+];
+#[rustfmt::skip]
+const FIXED: &[(u8, u16)] = &[
+    (0x39, 0x14), (0x3A, 0x70), (0x3B, 0x71), (0x3C, 0x72), (0x3D, 0x73), (0x3E, 0x74), (0x3F, 0x75), (0x40, 0x76),
+    (0x41, 0x77), (0x42, 0x78), (0x43, 0x79), (0x44, 0x7A), (0x45, 0x7B), (0x46, 0x2C), (0x47, 0x91), (0x48, 0x13),
+    (0x49, 0x2D), (0x4A, 0x24), (0x4B, 0x21), (0x4C, 0x2E), (0x4D, 0x23), (0x4E, 0x22), (0x4F, 0x27), (0x50, 0x25),
+    (0x51, 0x28), (0x52, 0x26), (0x53, 0x90), (0x54, 0x6F), (0x55, 0x6A), (0x56, 0x6D), (0x57, 0x6B), (0x59, 0x61),
+    (0x5A, 0x62), (0x5B, 0x63), (0x5C, 0x64), (0x5D, 0x65), (0x5E, 0x66), (0x5F, 0x67), (0x60, 0x68), (0x61, 0x69),
+    (0x62, 0x60), (0x63, 0x6E), (0xE0, 0xA2), (0xE1, 0xA0), (0xE2, 0xA4), (0xE3, 0x5B), (0xE4, 0xA3), (0xE5, 0xA1),
+    (0xE6, 0xA5), (0xE7, 0x5C),
+];
+
+/// Touches enfoncées en ce moment (codes HID). Sert seulement aux effets réactifs :
+/// rien n'est gardé ni écrit.
+pub fn keys_down(out: &mut Vec<u8>) {
+    static MAP: std::sync::OnceLock<Vec<(u8, u16)>> = std::sync::OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        let mut v = FIXED.to_vec();
+        for (i, sc) in SCAN.iter().enumerate() {
+            let vk = unsafe { MapVirtualKeyW(*sc as u32, MAPVK_VSC_TO_VK_EX) };
+            if vk != 0 {
+                v.push((i as u8 + 4, vk as u16));
+            }
+        }
+        v
+    });
+    out.clear();
+    out.extend(map.iter().filter(|m| unsafe { GetAsyncKeyState(m.1 as i32) } < 0).map(|m| m.0));
+}
+
+/// Raccourcis clavier globaux. `list` donne (modificateurs, touche), `hit` reçoit l'indice.
+pub fn hotkeys(run: &dyn Fn() -> bool, list: &dyn Fn() -> Vec<(u32, u32)>, hit: &dyn Fn(usize), refused: &dyn Fn(Vec<usize>)) {
+    let mut now: Vec<(u32, u32)> = vec![];
+    // Une fenêtre invisible reçoit les raccourcis : plus fiable qu'un fil sans fenêtre.
+    let owner = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("OpenPeriph raccourcis"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).ok() };
+    let clear = |n: usize| (0..n).for_each(|i| unsafe {
+        let _ = UnregisterHotKey(owner, i as i32 + 1);
+    });
+    while run() {
+        let want = list();
+        if want != now {
+            clear(now.len());
+            let bad = want
+                .iter()
+                .enumerate()
+                .filter(|(i, (m, vk))| unsafe { RegisterHotKey(owner, *i as i32 + 1, HOT_KEY_MODIFIERS(*m) | MOD_NOREPEAT, *vk).is_err() })
+                .map(|(i, _)| i)
+                .collect();
+            refused(bad);
+            now = want;
+        }
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, 300, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                if m.message == WM_HOTKEY && m.wParam.0 >= 1 {
+                    hit(m.wParam.0 - 1);
+                }
+            }
+        }
+    }
+    clear(now.len());
+}
+
+/// Titre joué par Spotify, le navigateur, etc., tel que Windows l'affiche.
+pub fn now_playing() -> Option<NowPlaying> {
+    use windows::Media::Control::*;
+    let m = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().ok()?.join().ok()?;
+    let s = m.GetCurrentSession().ok()?;
+    let p = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+    let title = p.Title().ok()?.to_string();
+    if title.is_empty() {
+        return None;
+    }
+    let status = s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).ok()?;
+    Some(NowPlaying {
+        title,
+        artist: p.Artist().map(|a| a.to_string()).unwrap_or_default(),
+        playing: status == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing,
+    })
+}
+
+/// Heure locale, pour le journal.
+pub fn clock() -> String {
+    let t = unsafe { GetLocalTime() };
+    format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond)
+}
+
+pub fn idle_seconds() -> f32 {
+    let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe {
+        if !GetLastInputInfo(&mut i).as_bool() {
+            return 0.0;
+        }
+        GetTickCount().wrapping_sub(i.dwTime) as f32 / 1000.0
+    }
+}
+
+fn exe_name(pid: u32) -> Option<String> {
+    if pid == 0 {
+        return None;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n);
+        let _ = CloseHandle(h);
+        r.ok()?;
+        String::from_utf16_lossy(&buf[..n as usize]).rsplit('\\').next().map(str::to_string)
+    }
+}
+
+pub fn foreground_exe() -> Option<String> {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    exe_name(pid).map(|n| n.to_lowercase())
+}
+
+/// Temps (inactif, total) de chaque fil d'exécution depuis le démarrage.
+pub fn cpu_times() -> Vec<(u64, u64)> {
+    let mut v = vec![SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION::default(); 256];
+    let mut n = 0u32;
+    let size = size_of::<SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION>();
+    unsafe {
+        if NtQuerySystemInformation(SystemProcessorPerformanceInformation, v.as_mut_ptr().cast(), (v.len() * size) as u32, &mut n).is_err() {
+            return vec![];
+        }
+    }
+    v.truncate(n as usize / size);
+    // Le temps « noyau » comprend déjà le temps inactif.
+    v.iter().map(|p| (p.IdleTime as u64, (p.KernelTime + p.UserTime) as u64)).collect()
+}
+
+pub fn cpu_name() -> String {
+    let mut buf = [0u16; 128];
+    let mut n = size_of_val(&buf) as u32;
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"),
+            w!("ProcessorNameString"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut n),
+        )
+    };
+    if r != ERROR_SUCCESS {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..(n as usize / 2).min(buf.len())]).trim_matches(['\0', ' ']).to_string()
+}
+
+/// Mémoire vive (utilisée, totale), en octets.
+pub fn memory() -> (u64, u64) {
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    match unsafe { GlobalMemoryStatusEx(&mut m) } {
+        Ok(()) => (m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys),
+        Err(_) => (0, 0),
+    }
+}
+
+pub fn own_memory() -> u64 {
+    let mut c = PROCESS_MEMORY_COUNTERS::default();
+    match unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut c, size_of::<PROCESS_MEMORY_COUNTERS>() as u32) } {
+        Ok(()) => c.WorkingSetSize as u64,
+        Err(_) => 0,
+    }
+}
+
+/// Noms des programmes ouverts, en minuscules.
+pub fn processes() -> Vec<String> {
+    let mut v = vec![];
+    unsafe {
+        let Ok(h) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return v };
+        let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut more = Process32FirstW(h, &mut e).is_ok();
+        while more {
+            let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
+            v.push(String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase());
+            more = Process32NextW(h, &mut e).is_ok();
+        }
+        let _ = CloseHandle(h);
+    }
+    v
+}
+
+/// Empreinte des appareils HID branchés. Elle change au moindre branchement, même si
+/// un appareil en remplace un autre entre deux vérifications.
+pub fn hid_signature() -> u64 {
+    let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut n = 0;
+    unsafe {
+        GetRawInputDeviceList(None, &mut n, size);
+        // Un peu de marge : la liste peut grandir entre les deux appels.
+        let mut list = vec![RAWINPUTDEVICELIST::default(); n as usize + 16];
+        n = list.len() as u32;
+        let got = GetRawInputDeviceList(Some(list.as_mut_ptr()), &mut n, size);
+        if got == u32::MAX {
+            return 0;
+        }
+        let items = list.iter().take(got as usize).map(|d| {
+            let mut buf = [0u16; 512];
+            let mut len = buf.len() as u32;
+            let r = GetRawInputDeviceInfoW(Some(d.hDevice), RIDI_DEVICENAME, Some(buf.as_mut_ptr().cast()), &mut len);
+            let len = if r == u32::MAX { 0 } else { (r as usize).min(buf.len()) };
+            (d.hDevice.0 as usize, String::from_utf16_lossy(&buf[..len]))
+        });
+        super::signature(items.collect())
+    }
+}
+
+const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+
+/// Démarrage avec Windows, pour l'utilisateur courant seulement (aucun droit administrateur).
+pub fn set_autostart(on: bool) -> std::result::Result<(), String> {
+    unsafe {
+        let mut k = HKEY::default();
+        RegOpenKeyExW(HKEY_CURRENT_USER, RUN, None, KEY_SET_VALUE, &mut k).ok().map_err(err)?;
+        let r = if on {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let cmd: Vec<u8> = format!("\"{}\" --demarrage\0", exe.display()).encode_utf16().flat_map(u16::to_le_bytes).collect();
+            RegSetValueExW(k, w!("OpenPeriph"), None, REG_SZ, Some(&cmd))
+        } else {
+            match RegDeleteValueW(k, w!("OpenPeriph")) {
+                ERROR_FILE_NOT_FOUND => ERROR_SUCCESS,
+                e => e,
+            }
+        };
+        let _ = RegCloseKey(k);
+        r.ok().map_err(err)
+    }
+}
+
+/// Reprend le démarrage automatique réglé quand l'application s'appelait Prisme.
+pub fn adopt_autostart() {
+    unsafe {
+        if RegGetValueW(HKEY_CURRENT_USER, RUN, w!("Prisme"), RRF_RT_REG_SZ, None, None, None) != ERROR_SUCCESS || set_autostart(true).is_err() {
+            return;
+        }
+        let mut k = HKEY::default();
+        if RegOpenKeyExW(HKEY_CURRENT_USER, RUN, None, KEY_SET_VALUE, &mut k).is_ok() {
+            let _ = RegDeleteValueW(k, w!("Prisme"));
+            let _ = RegCloseKey(k);
+        }
+    }
+}
+
+/// Tient à jour la version affichée dans « Applications installées ».
+pub fn note_version(v: &str) {
+    unsafe {
+        let mut k = HKEY::default();
+        // Absent si OpenPeriph n'a pas été installé : il n'y a alors rien à faire.
+        const U: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OpenPeriph");
+        let mut b = [0u16; 512];
+        let mut n = size_of_val(&b) as u32;
+        let _ = RegGetValueW(HKEY_CURRENT_USER, U, w!("DisplayIcon"), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n));
+        let installed = String::from_utf16_lossy(&b).trim_end_matches('\0').to_lowercase();
+        // Une copie portable ne change pas la version de celle qui est installée.
+        if std::env::current_exe().map_or(true, |e| e.to_string_lossy().to_lowercase() != installed) {
+            return;
+        }
+        if RegOpenKeyExW(HKEY_CURRENT_USER, U, None, KEY_SET_VALUE, &mut k).is_ok() {
+            let b: Vec<u8> = format!("{v}\0").encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let _ = RegSetValueExW(k, w!("DisplayVersion"), None, REG_SZ, Some(&b));
+            let _ = RegCloseKey(k);
+        }
+    }
+}
+
+pub fn autostart_enabled() -> Option<bool> {
+    unsafe { Some(RegGetValueW(HKEY_CURRENT_USER, RUN, w!("OpenPeriph"), RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS) }
+}
+
+/// Faux si OpenPeriph tourne déjà ; sa fenêtre est alors ramenée à l'avant.
+/// `wait` : laisse quinze secondes à l'ancien OpenPeriph pour se fermer.
+pub fn single_instance(wait: bool) -> bool {
+    unsafe {
+        let start = std::time::Instant::now();
+        let (m, taken) = loop {
+            let m = CreateMutexW(None, false, w!("Local\\OpenPeriph-instance-unique"));
+            let taken = m.is_ok() && GetLastError() == ERROR_ALREADY_EXISTS;
+            if !(taken && wait) || start.elapsed().as_secs() >= 15 {
+                break (m, taken);
+            }
+            if let Ok(h) = m {
+                let _ = CloseHandle(h);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        };
+        if taken {
+            if let Ok(h) = FindWindowW(None, w!("OpenPeriph")) {
+                let _ = ShowWindow(h, SW_SHOW);
+                let _ = ShowWindow(h, SW_RESTORE);
+                let _ = SetForegroundWindow(h);
+            }
+            return false;
+        }
+        // L'application s'appelait Prisme jusqu'à la 1.4. Son verrou est pris aussi : deux
+        // programmes ne doivent jamais parler ensemble aux mêmes appareils.
+        // Deux secondes de patience : un programme qui se ferme lâche ses verrous un à un.
+        let start = std::time::Instant::now();
+        let old = loop {
+            let m = CreateMutexW(None, false, w!("Local\\Prisme-instance-unique"));
+            if !(m.is_ok() && GetLastError() == ERROR_ALREADY_EXISTS) {
+                break m;
+            }
+            if let Ok(h) = m {
+                let _ = CloseHandle(h);
+            }
+            if start.elapsed().as_secs() >= 2 {
+                fatal("Prisme, l'ancien nom d'OpenPeriph, est encore ouvert.\n\nFerme-le avec son icône près de l'horloge, puis rouvre OpenPeriph.");
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        };
+        // Les verrous doivent vivre aussi longtemps que le programme.
+        std::mem::forget(m);
+        std::mem::forget(old);
+        true
+    }
+}
+
+pub fn open_path(p: &Path) {
+    let _ = std::process::Command::new("explorer").arg(p).spawn();
+}
+
+pub fn fatal(msg: &str) {
+    unsafe {
+        MessageBoxW(None, &HSTRING::from(msg), w!("OpenPeriph"), MB_OK | MB_ICONERROR);
+    }
+}
+
+static WINDOW: AtomicIsize = AtomicIsize::new(0);
+
+pub fn remember_window(h: isize) {
+    WINDOW.store(h, Ordering::Relaxed);
+}
+
+pub fn window_shown() -> bool {
+    let h = HWND(WINDOW.load(Ordering::Relaxed) as *mut _);
+    h.0.is_null() || unsafe { IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() }
+}
+
+/// Rend la fenêtre invisible même « affichée » : évite un éclair au démarrage caché.
+pub fn cloak(on: bool) {
+    let h = HWND(WINDOW.load(Ordering::Relaxed) as *mut _);
+    let v = BOOL::from(on);
+    if !h.0.is_null() {
+        let _ = unsafe { DwmSetWindowAttribute(h, DWMWA_CLOAK, (&raw const v).cast(), size_of::<BOOL>() as u32) };
+    }
+}
+
+/// Affiche ou cache la fenêtre directement : ça marche aussi quand
+/// l'interface dort et ne traite plus ses propres commandes.
+pub fn show_window(show: bool) {
+    let h = HWND(WINDOW.load(Ordering::Relaxed) as *mut _);
+    if h.0.is_null() {
+        return;
+    }
+    unsafe {
+        if show {
+            let _ = ShowWindow(h, SW_SHOW);
+            if IsIconic(h).as_bool() {
+                let _ = ShowWindow(h, SW_RESTORE);
+            }
+            let _ = SetForegroundWindow(h);
+        } else {
+            let _ = ShowWindow(h, SW_HIDE);
+            // Une demande de dessin restée en attente ferait tourner la boucle à vide.
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                if !window_shown() {
+                    let h = HWND(WINDOW.load(Ordering::Relaxed) as *mut _);
+                    let _ = RedrawWindow(Some(h), None, None, RDW_VALIDATE | RDW_NOINTERNALPAINT | RDW_NOERASE);
+                }
+            });
+        }
+    }
+}
+
+/// Réduit l'écran principal à 32 × 18 pixels.
+pub fn capture_screen(out: &mut Vec<Rgb>) -> bool {
+    unsafe {
+        let (w, h) = (SCREEN_W as i32, SCREEN_H as i32);
+        let screen = GetDC(None);
+        let mem = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, w, h);
+        let old = SelectObject(mem, bmp.into());
+        SetStretchBltMode(mem, HALFTONE);
+        let ok = StretchBlt(mem, 0, 0, w, h, Some(screen), 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SRCCOPY).as_bool();
+        SelectObject(mem, old);
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut px = [0u32; SCREEN_W * SCREEN_H];
+        let n = GetDIBits(mem, bmp, 0, h as u32, Some(px.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+        if ok && n == h {
+            *out = px.iter().map(|p| Rgb::new((p >> 16) as u8, (p >> 8) as u8, *p as u8)).collect();
+        }
+        ok && n == h
+    }
+}
+
+/// Son spatial (Windows Sonic, Dolby Atmos, DTS) actif sur cette sortie ?
+pub fn spatial_active(id: &str) -> Option<bool> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let c: ISpatialAudioClient = en.GetDevice(&HSTRING::from(id)).ok()?.Activate(CLSCTX_ALL, None).ok()?;
+        // Sans format spatial choisi, Windows n'offre aucun objet sonore.
+        c.GetMaxDynamicObjectCount().ok().map(|n| n > 0)
+    }
+}
+
+/// Joue un petit bruit tour à tour dans les sept enceintes virtuelles d'un son 7.1.
+pub fn surround_test(id: &str, run: &dyn Fn() -> bool, step: &mut dyn FnMut(usize)) -> std::result::Result<(), String> {
+    use windows::Win32::Media::KernelStreaming::WAVE_FORMAT_EXTENSIBLE;
+    use windows::Win32::Media::Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(err)?;
+        let client: IAudioClient = en.GetDevice(&HSTRING::from(id)).map_err(err)?.Activate(CLSCTX_ALL, None).map_err(err)?;
+        let fmt = WAVEFORMATEXTENSIBLE {
+            Format: WAVEFORMATEX { wFormatTag: WAVE_FORMAT_EXTENSIBLE as u16, nChannels: 8, nSamplesPerSec: 48000, nAvgBytesPerSec: 48000 * 32, nBlockAlign: 32, wBitsPerSample: 32, cbSize: 22 },
+            Samples: WAVEFORMATEXTENSIBLE_0 { wValidBitsPerSample: 32 },
+            dwChannelMask: 0x63F,
+            SubFormat: KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
+        };
+        let flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+        client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, &fmt.Format, None).map_err(err)?;
+        let size = client.GetBufferSize().map_err(err)?;
+        let out: IAudioRenderClient = client.GetService().map_err(err)?;
+        client.Start().map_err(err)?;
+        let mut t = 0usize;
+        let mut noise = crate::platform::Noise::default();
+        while run() && t < crate::platform::TOUR.len() * crate::platform::STEP {
+            let free = (size - client.GetCurrentPadding().map_err(err)?) as usize;
+            if free > 0 {
+                let p = out.GetBuffer(free as u32).map_err(err)? as *mut f32;
+                noise.fill(&mut t, std::slice::from_raw_parts_mut(p, free * 8));
+                out.ReleaseBuffer(free as u32, 0).map_err(err)?;
+            }
+            step((t / crate::platform::STEP).min(crate::platform::TOUR.len() - 1));
+            std::thread::sleep(std::time::Duration::from_millis(12));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        let _ = client.Stop();
+        Ok(())
+    }
+}
+
+/// Écoute ce que joue le PC, ou le micro si `mic`, tant que `run` est vrai. Rien n'est enregistré.
+pub fn listen(mic: bool, run: &dyn Fn() -> bool, samples: &mut dyn FnMut(&[f32], f32)) -> std::result::Result<(), String> {
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let (flow, flags) = if mic { (eCapture, 0) } else { (eRender, AUDCLNT_STREAMFLAGS_LOOPBACK) };
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(err)?;
+        let dev = en.GetDefaultAudioEndpoint(flow, eConsole).map_err(err)?;
+        let id = dev.GetId().map_err(err)?;
+        let current = id.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(id.0 as _));
+        let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+        let fmt = client.GetMixFormat().map_err(err)?;
+        let f = *fmt;
+        let (channels, bits, rate) = (f.nChannels as usize, f.wBitsPerSample, f.nSamplesPerSec as f32);
+        let init = client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 1_000_000, 0, fmt, None);
+        CoTaskMemFree(Some(fmt as _));
+        init.map_err(err)?;
+        if bits != 32 || channels == 0 {
+            return Err(format!("format audio non géré ({bits} bits)"));
+        }
+        let cap: IAudioCaptureClient = client.GetService().map_err(err)?;
+        client.Start().map_err(err)?;
+        let mut mono = Vec::new();
+        let (mut ticks, mut quiet) = (0u32, 0u32);
+        while run() {
+            std::thread::sleep(std::time::Duration::from_millis(15));
+            mono.clear();
+            while cap.GetNextPacketSize().map_err(err)? > 0 {
+                let (mut data, mut n, mut flags) = (std::ptr::null_mut(), 0u32, 0u32);
+                cap.GetBuffer(&mut data, &mut n, &mut flags, None, None).map_err(err)?;
+                if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 == 0 && !data.is_null() {
+                    let s = std::slice::from_raw_parts(data as *const f32, n as usize * channels);
+                    mono.extend(s.chunks(channels).map(|c| c.iter().sum::<f32>() / channels as f32));
+                } else {
+                    mono.resize(mono.len() + n as usize, 0.0);
+                }
+                cap.ReleaseBuffer(n).map_err(err)?;
+            }
+            // Sans son, Windows n'envoie plus rien : après un court instant, c'est du silence.
+            quiet = if mono.is_empty() { quiet + 1 } else { 0 };
+            if quiet == 0 || quiet > 6 {
+                samples(&mono, rate);
+            }
+            // La sortie par défaut a changé (casque branché) : on recommence avec la nouvelle.
+            ticks += 1;
+            if ticks % 130 == 0 {
+                if let Ok(d) = en.GetDefaultAudioEndpoint(flow, eConsole) {
+                    if let Ok(i) = d.GetId() {
+                        let now = i.to_string().unwrap_or_default();
+                        CoTaskMemFree(Some(i.0 as _));
+                        if now != current {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let _ = client.Stop();
+        Ok(())
+    }
+}
+
+#[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
+unsafe trait IPolicyConfig: IUnknown {
+    unsafe fn GetMixFormat(&self) -> HRESULT;
+    unsafe fn GetDeviceFormat(&self) -> HRESULT;
+    unsafe fn ResetDeviceFormat(&self) -> HRESULT;
+    unsafe fn SetDeviceFormat(&self) -> HRESULT;
+    unsafe fn GetProcessingPeriod(&self) -> HRESULT;
+    unsafe fn SetProcessingPeriod(&self) -> HRESULT;
+    unsafe fn GetShareMode(&self) -> HRESULT;
+    unsafe fn SetShareMode(&self) -> HRESULT;
+    unsafe fn GetPropertyValue(&self) -> HRESULT;
+    unsafe fn SetPropertyValue(&self) -> HRESULT;
+    unsafe fn SetDefaultEndpoint(&self, id: PCWSTR, role: ERole) -> HRESULT;
+    unsafe fn SetEndpointVisibility(&self) -> HRESULT;
+}
+
+/// Image de la webcam en direct (Media Foundation). Les fonctions sont chargées à
+/// la demande : OpenPeriph démarre donc aussi sur les Windows « N », qui ne les ont pas.
+pub fn camera_preview(name: &str, run: &dyn Fn() -> bool, show: &mut dyn FnMut(Picture)) -> std::result::Result<(), String> {
+    use windows::Win32::Media::MediaFoundation::*;
+    use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
+    type Startup = unsafe extern "system" fn(u32, u32) -> HRESULT;
+    type NewAttr = unsafe extern "system" fn(*mut *mut std::ffi::c_void, u32) -> HRESULT;
+    type NewType = unsafe extern "system" fn(*mut *mut std::ffi::c_void) -> HRESULT;
+    type Enum = unsafe extern "system" fn(*mut std::ffi::c_void, *mut *mut Option<IMFActivate>, *mut u32) -> HRESULT;
+    type Reader = unsafe extern "system" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, *mut *mut std::ffi::c_void) -> HRESULT;
+    unsafe {
+        let load = |dll: PCWSTR, f: PCSTR| -> std::result::Result<unsafe extern "system" fn() -> isize, String> {
+            let h = LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32).map_err(|_| "Media Foundation n'est pas installé sur ce Windows".to_string())?;
+            GetProcAddress(h, f).ok_or_else(|| "Media Foundation est incomplet".to_string())
+        };
+        let startup: Startup = std::mem::transmute(load(w!("mfplat.dll"), s!("MFStartup"))?);
+        let new_attr: NewAttr = std::mem::transmute(load(w!("mfplat.dll"), s!("MFCreateAttributes"))?);
+        let new_type: NewType = std::mem::transmute(load(w!("mfplat.dll"), s!("MFCreateMediaType"))?);
+        let enumerate: Enum = std::mem::transmute(load(w!("mf.dll"), s!("MFEnumDeviceSources"))?);
+        let new_reader: Reader = std::mem::transmute(load(w!("mfreadwrite.dll"), s!("MFCreateSourceReaderFromMediaSource"))?);
+        let attrs = |n: u32| -> std::result::Result<IMFAttributes, String> {
+            let mut p = std::ptr::null_mut();
+            new_attr(&mut p, n).ok().map_err(err)?;
+            Ok(IMFAttributes::from_raw(p))
+        };
+
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        startup(0x0002_0070, 0).ok().map_err(err)?;
+        let a = attrs(1)?;
+        a.SetGUID(&MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID).map_err(err)?;
+        let (mut list, mut n) = (std::ptr::null_mut(), 0u32);
+        enumerate(a.as_raw(), &mut list, &mut n).ok().map_err(err)?;
+        let mut found = None;
+        for i in 0..n as usize {
+            let Some(act) = (*list.add(i)).take() else { continue };
+            let mut buf = [0u16; 256];
+            let mut len = 0;
+            let _ = act.GetString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &mut buf, Some(&mut len));
+            if found.is_none() && String::from_utf16_lossy(&buf[..len as usize]) == name {
+                found = Some(act);
+            }
+        }
+        if !list.is_null() {
+            CoTaskMemFree(Some(list.cast()));
+        }
+        let src: IMFMediaSource = found.ok_or("webcam introuvable")?.ActivateObject().map_err(err)?;
+        let opt = attrs(1)?;
+        opt.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1).map_err(err)?;
+        let mut p = std::ptr::null_mut();
+        new_reader(src.as_raw(), opt.as_raw(), &mut p).ok().map_err(err)?;
+        let reader = IMFSourceReader::from_raw(p);
+        let result = (|| -> std::result::Result<(), String> {
+            let mut p = std::ptr::null_mut();
+            new_type(&mut p).ok().map_err(err)?;
+            let ty = IMFMediaType::from_raw(p);
+            ty.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(err)?;
+            ty.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32).map_err(err)?;
+            const VIDEO: u32 = 0xFFFF_FFFC;
+            reader.SetCurrentMediaType(VIDEO, None, &ty).map_err(err)?;
+            let cur = reader.GetCurrentMediaType(VIDEO).map_err(err)?;
+            let size = cur.GetUINT64(&MF_MT_FRAME_SIZE).map_err(err)?;
+            let (w, h) = ((size >> 32) as usize, size as u32 as usize);
+            let flipped = cur.GetUINT32(&MF_MT_DEFAULT_STRIDE).map_or(false, |s| (s as i32) < 0);
+            if w == 0 || h == 0 {
+                return Err("format d'image inconnu".into());
+            }
+            // L'aperçu n'a pas besoin de plus de 640 pixels de large.
+            let k = w.div_ceil(640);
+            while run() {
+                let (mut flags, mut sample) = (0u32, None);
+                reader.ReadSample(VIDEO, 0, None, Some(&mut flags), None, Some(&mut sample)).map_err(err)?;
+                if flags & (MF_SOURCE_READERF_ERROR.0 | MF_SOURCE_READERF_ENDOFSTREAM.0) as u32 != 0 {
+                    return Err("la webcam s'est arrêtée".into());
+                }
+                let Some(sample) = sample else { continue };
+                let b = sample.ConvertToContiguousBuffer().map_err(err)?;
+                let (mut data, mut len) = (std::ptr::null_mut(), 0u32);
+                b.Lock(&mut data, None, Some(&mut len)).map_err(err)?;
+                if len as usize >= w * h * 4 {
+                    let px = std::slice::from_raw_parts(data, w * h * 4);
+                    let (pw, ph) = (w / k, h / k);
+                    let mut rgb = Vec::with_capacity(pw * ph * 3);
+                    for y in 0..ph {
+                        let row = if flipped { h - 1 - y * k } else { y * k };
+                        for x in 0..pw {
+                            let i = (row * w + x * k) * 4;
+                            rgb.extend_from_slice(&[px[i + 2], px[i + 1], px[i]]);
+                        }
+                    }
+                    show(Picture { width: pw, height: ph, rgb });
+                }
+                let _ = b.Unlock();
+            }
+            Ok(())
+        })();
+        drop(reader);
+        let _ = src.Shutdown();
+        result
+    }
+}
+
+/// Réglages webcam (DirectShow) et volumes (Core Audio). À utiliser depuis un seul fil.
+pub struct Media {
+    filters: Vec<(String, IBaseFilter)>,
+    en: Option<IMMDeviceEnumerator>,
+}
+
+const PROC_AMP: &[(&str, i32)] = &[
+    ("Luminosité", 0),
+    ("Contraste", 1),
+    ("Teinte", 2),
+    ("Saturation", 3),
+    ("Netteté", 4),
+    ("Gamma", 5),
+    ("Balance des blancs", 7),
+    ("Compensation du contre-jour", 8),
+    ("Gain", 9),
+];
+const CAM_CTL: &[(&str, i32)] = &[
+    ("Zoom", 3),
+    ("Exposition", 4),
+    ("Mise au point", 6),
+    ("Cadrage horizontal", 0),
+    ("Cadrage vertical", 1),
+];
+const AUTO: i32 = 1;
+const MANUAL: i32 = 2;
+
+impl Media {
+    pub fn new() -> Self {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            Self { filters: vec![], en: CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok() }
+        }
+    }
+
+    fn load_filters(&mut self) -> Result<()> {
+        self.filters.clear();
+        unsafe {
+            let de: ICreateDevEnum = CoCreateInstance(&CLSID_SystemDeviceEnum, None, CLSCTX_INPROC_SERVER)?;
+            let mut em: Option<IEnumMoniker> = None;
+            de.CreateClassEnumerator(&CLSID_VideoInputDeviceCategory, &mut em, 0)?;
+            let Some(em) = em else { return Ok(()) }; // aucune caméra
+            loop {
+                let mut m = [None];
+                if em.Next(&mut m, None) != S_OK {
+                    break;
+                }
+                let Some(m) = m[0].take() else { break };
+                let name = m
+                    .BindToStorage::<_, _, IPropertyBag>(None, None)
+                    .and_then(|bag| {
+                        let mut v = VARIANT::default();
+                        bag.Read(w!("FriendlyName"), &mut v, None)?;
+                        BSTR::try_from(&v)
+                    })
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|_| "Caméra".into());
+                if let Ok(f) = m.BindToObject::<_, _, IBaseFilter>(None, None) {
+                    self.filters.push((name, f));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn cameras(&mut self) -> Vec<Camera> {
+        let _ = self.load_filters();
+        self.filters
+            .iter()
+            .map(|(name, f)| {
+                let mut controls = vec![];
+                unsafe {
+                    if let Ok(p) = f.cast::<IAMVideoProcAmp>() {
+                        for &(n, id) in PROC_AMP {
+                            let (mut lo, mut hi, mut st, mut df, mut caps, mut v, mut fl) = (0, 0, 0, 0, 0, 0, 0);
+                            if p.GetRange(id, &mut lo, &mut hi, &mut st, &mut df, &mut caps).is_ok() && p.Get(id, &mut v, &mut fl).is_ok() {
+                                push(&mut controls, n, lo, hi, st, df, caps, v, fl);
+                            }
+                        }
+                    }
+                    if let Ok(p) = f.cast::<IAMCameraControl>() {
+                        for &(n, id) in CAM_CTL {
+                            let (mut lo, mut hi, mut st, mut df, mut caps, mut v, mut fl) = (0, 0, 0, 0, 0, 0, 0);
+                            if p.GetRange(id, &mut lo, &mut hi, &mut st, &mut df, &mut caps).is_ok() && p.Get(id, &mut v, &mut fl).is_ok() {
+                                push(&mut controls, n, lo, hi, st, df, caps, v, fl);
+                            }
+                        }
+                    }
+                }
+                Camera { name: name.clone(), controls }
+            })
+            .collect()
+    }
+
+    pub fn set_camera(&mut self, cam: usize, control: &str, value: i32, auto: bool) -> std::result::Result<(), String> {
+        let f = &self.filters.get(cam).ok_or("webcam débranchée")?.1;
+        let flag = if auto { AUTO } else { MANUAL };
+        unsafe {
+            if let Some((_, id)) = PROC_AMP.iter().find(|c| c.0 == control) {
+                f.cast::<IAMVideoProcAmp>().and_then(|p| p.Set(*id, value, flag)).map_err(err)
+            } else if let Some((_, id)) = CAM_CTL.iter().find(|c| c.0 == control) {
+                f.cast::<IAMCameraControl>().and_then(|p| p.Set(*id, value, flag)).map_err(err)
+            } else {
+                Err("réglage inconnu".into())
+            }
+        }
+    }
+
+    pub fn endpoints(&mut self) -> Vec<Endpoint> {
+        let Some(en) = &self.en else { return vec![] };
+        let mut out = vec![];
+        unsafe {
+            for (flow, input) in [(eRender, false), (eCapture, true)] {
+                let text = |p: PWSTR| {
+                    let s = p.to_string().unwrap_or_default();
+                    CoTaskMemFree(Some(p.0 as _));
+                    s
+                };
+                let default = en.GetDefaultAudioEndpoint(flow, eConsole).and_then(|d| d.GetId()).map(text).unwrap_or_default();
+                let Ok(list) = en.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE) else { continue };
+                for i in 0..list.GetCount().unwrap_or(0) {
+                    let r = (|| -> Result<Endpoint> {
+                        let d = list.Item(i)?;
+                        let id = text(d.GetId()?);
+                        let key = PROPERTYKEY { fmtid: DEVPKEY_Device_FriendlyName.fmtid, pid: DEVPKEY_Device_FriendlyName.pid };
+                        let v = d.OpenPropertyStore(STGM_READ)?.GetValue(&key)?;
+                        let inner = &v.Anonymous.Anonymous;
+                        let name = if inner.vt == VT_LPWSTR { inner.Anonymous.pwszVal.to_string().unwrap_or_default() } else { "Appareil audio".into() };
+                        let v: IAudioEndpointVolume = d.Activate(CLSCTX_ALL, None)?;
+                        Ok(Endpoint {
+                            default: id == default,
+                            id,
+                            name,
+                            input,
+                            volume: v.GetMasterVolumeLevelScalar()?,
+                            muted: v.GetMute()?.as_bool(),
+                            peak: d.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None).and_then(|m| m.GetPeakValue()).unwrap_or(0.0),
+                        })
+                    })();
+                    out.extend(r);
+                }
+            }
+        }
+        out.sort_by_key(|e| (e.input, !e.default));
+        out
+    }
+
+    /// Applications qui utilisent la sortie par défaut.
+    fn each_session(&self, f: &mut dyn FnMut(String, u32, bool, &ISimpleAudioVolume)) -> Result<()> {
+        let en = self.en.as_ref().ok_or_else(|| Error::from(E_FAIL))?;
+        unsafe {
+            let m: IAudioSessionManager2 = en.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
+            let list = m.GetSessionEnumerator()?;
+            for i in 0..list.GetCount()? {
+                let Ok(c) = list.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
+                if c.GetState() == Ok(AudioSessionStateExpired) {
+                    continue;
+                }
+                let pid = c.GetProcessId().unwrap_or(0);
+                let system = c.IsSystemSoundsSession() == S_OK;
+                let id = match c.GetSessionInstanceIdentifier() {
+                    Ok(p) => {
+                        let s = p.to_string().unwrap_or_default();
+                        CoTaskMemFree(Some(p.0 as _));
+                        s
+                    }
+                    Err(_) => format!("{pid}-{i}"),
+                };
+                if let Ok(v) = c.cast::<ISimpleAudioVolume>() {
+                    f(id, pid, system, &v);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn sessions(&mut self) -> Vec<Session> {
+        let mut out: Vec<Session> = vec![];
+        let _ = self.each_session(&mut |id, pid, system, v| {
+            let name = if system {
+                "Sons système".to_string()
+            } else {
+                exe_name(pid).map(|n| n.trim_end_matches(".exe").to_string()).unwrap_or_else(|| "Application".into())
+            };
+            unsafe {
+                out.push(Session { id, name, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()) });
+            }
+        });
+        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+        out
+    }
+
+    pub fn set_session(&mut self, id: &str, volume: f32, muted: bool) -> std::result::Result<(), String> {
+        self.each_session(&mut |i, _, _, v| {
+            if i == id {
+                unsafe {
+                    let _ = v.SetMasterVolume(volume.clamp(0.0, 1.0), std::ptr::null());
+                    let _ = v.SetMute(muted, std::ptr::null());
+                }
+            }
+        })
+        .map_err(err)
+    }
+
+    /// Change l'appareil par défaut. Windows n'offre pas de fonction officielle ;
+    /// celle-ci est la même qu'utilisent SoundSwitch et EarTrumpet.
+    pub fn set_default(&mut self, id: &str) -> std::result::Result<(), String> {
+        unsafe {
+            let p: IPolicyConfig = CoCreateInstance(&GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9), None, CLSCTX_ALL).map_err(err)?;
+            let id = HSTRING::from(id);
+            for role in [eConsole, eMultimedia, eCommunications] {
+                p.SetDefaultEndpoint(PCWSTR(id.as_ptr()), role).ok().map_err(err)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn volume(&self, id: &str) -> Result<IAudioEndpointVolume> {
+        let en = self.en.as_ref().ok_or_else(|| Error::from(E_FAIL))?;
+        unsafe { en.GetDevice(&HSTRING::from(id))?.Activate(CLSCTX_ALL, None) }
+    }
+    pub fn set_volume(&mut self, id: &str, v: f32) -> std::result::Result<(), String> {
+        unsafe { self.volume(id).and_then(|e| e.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null())).map_err(err) }
+    }
+    pub fn set_mute(&mut self, id: &str, m: bool) -> std::result::Result<(), String> {
+        unsafe { self.volume(id).and_then(|e| e.SetMute(m, std::ptr::null())).map_err(err) }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push(v: &mut Vec<CamControl>, name: &'static str, min: i32, max: i32, step: i32, default: i32, caps: i32, value: i32, flags: i32) {
+    if max > min {
+        v.push(CamControl {
+            name,
+            min,
+            max,
+            step: step.max(1),
+            default,
+            value: value.clamp(min, max),
+            auto: flags & AUTO != 0,
+            can_auto: caps & AUTO != 0,
+            can_manual: caps & MANUAL != 0,
+        });
+    }
+}
+
+// ------------------------------------------------- Touches reprogrammées
+
+/// Marque nos propres frappes, pour ne jamais y réagir.
+const MARK: usize = 0x5052_4953;
+
+fn is_extended(vk: u16) -> bool {
+    matches!(vk, 0x21..=0x28 | 0x2C | 0x2D | 0x2E | 0x5B..=0x5D | 0x6F | 0x90 | 0xA3 | 0xA5 | 0xA6..=0xB7)
+}
+
+fn send(list: &[INPUT]) {
+    unsafe { SendInput(list, size_of::<INPUT>() as i32) };
+}
+
+fn key_input(vk: u16, down: bool) -> INPUT {
+    let mut f = KEYBD_EVENT_FLAGS(0);
+    if !down {
+        f |= KEYEVENTF_KEYUP;
+    }
+    if is_extended(vk) {
+        f |= KEYEVENTF_EXTENDEDKEY;
+    }
+    // Certains jeux lisent le code de balayage plutôt que la touche.
+    let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: f, time: 0, dwExtraInfo: MARK } } }
+}
+
+pub struct RealKeys;
+
+/// L'utilisateur accepte-t-il les macros en plein écran ?
+static IN_GAME_OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn allow_in_game(ok: bool) {
+    IN_GAME_OK.store(ok, Ordering::Relaxed);
+}
+
+/// Relu juste avant chaque frappe : pas une seule touche ne doit atteindre un jeu sans accord.
+fn blocked() -> bool {
+    !IN_GAME_OK.load(Ordering::Relaxed) && fullscreen()
+}
+
+impl crate::macros::Keys for RealKeys {
+    fn key(&self, vk: u16, down: bool) {
+        // Un relâchement passe toujours : une touche ne doit jamais rester coincée.
+        if down && blocked() {
+            return;
+        }
+        send(&[key_input(vk, down)]);
+    }
+    fn text(&self, t: &str) {
+        for c in t.chars() {
+            if blocked() {
+                return;
+            }
+            match c {
+                '\n' => send(&[key_input(0x0D, true), key_input(0x0D, false)]),
+                '\r' => {}
+                _ => {
+                    let mut b = [0u16; 2];
+                    for u in c.encode_utf16(&mut b) {
+                        let i = |up: bool| INPUT {
+                            r#type: INPUT_KEYBOARD,
+                            Anonymous: INPUT_0 {
+                                ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: *u, dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE }, time: 0, dwExtraInfo: MARK },
+                            },
+                        };
+                        send(&[i(false), i(true)]);
+                    }
+                }
+            }
+            // Trop vite, certains programmes perdent des lettres.
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+    }
+    fn pause(&self, d: std::time::Duration) {
+        std::thread::sleep(d);
+    }
+}
+
+fn mods_down(except: u16) -> u32 {
+    let d = |v: u16| v != except && unsafe { GetAsyncKeyState(v as i32) } < 0;
+    (d(0xA4) || d(0xA5)) as u32 | ((d(0xA2) || d(0xA3)) as u32) << 1 | ((d(0xA0) || d(0xA1)) as u32) << 2 | ((d(0x5B) || d(0x5C)) as u32) << 3
+}
+
+/// Relâche Ctrl, Alt, Maj et Win avant d'écrire : sinon « Ctrl + texte » ferait n'importe quoi.
+pub fn release_mods() {
+    for v in [0xA2u16, 0xA3, 0xA4, 0xA5, 0xA0, 0xA1, 0x5B, 0x5C] {
+        if unsafe { GetAsyncKeyState(v as i32) } < 0 {
+            send(&[key_input(v, false)]);
+        }
+    }
+}
+
+pub enum KeyEvent {
+    Run(usize),
+    Released(usize),
+    Captured(u16, bool),
+    /// OpenPeriph n'est plus au premier plan : le relevé s'arrête.
+    CaptureLost,
+}
+
+#[derive(Default)]
+struct Hook {
+    list: std::sync::Arc<Vec<crate::macros::Macro>>,
+    machine: crate::macros::Machine,
+    capture: bool,
+    events: Vec<KeyEvent>,
+}
+
+thread_local! {
+    static HOOK: std::cell::RefCell<Hook> = Default::default();
+}
+
+unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    use crate::macros::Verdict;
+    let next = || unsafe { CallNextHookEx(None, code, w, l) };
+    if code < 0 {
+        return next();
+    }
+    let k = unsafe { *(l.0 as *const KBDLLHOOKSTRUCT) };
+    if k.dwExtraInfo == MARK {
+        return next();
+    }
+    let vk = k.vkCode as u16;
+    let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+    let ours = || {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+        pid == std::process::id()
+    };
+    // L'envoi peut rappeler cette fonction : la case est libérée avant.
+    let v = HOOK.with(|h| {
+        let Ok(mut h) = h.try_borrow_mut() else { return Verdict::Pass };
+        let h = &mut *h;
+        if h.capture {
+            if !ours() {
+                h.capture = false;
+                h.events.push(KeyEvent::CaptureLost);
+                return Verdict::Pass;
+            }
+            h.events.push(KeyEvent::Captured(vk, down));
+            return Verdict::Swallow;
+        }
+        if down && h.list.iter().any(|m| m.vk == vk) && blocked() {
+            return Verdict::Pass;
+        }
+        let v = h.machine.key(&h.list, vk, down, mods_down(vk));
+        match v {
+            Verdict::Run(i) => h.events.push(KeyEvent::Run(i)),
+            Verdict::Released(i) => h.events.push(KeyEvent::Released(i)),
+            _ => {}
+        }
+        v
+    });
+    match v {
+        Verdict::Pass => next(),
+        Verdict::Send(keys) => {
+            send(&keys.iter().map(|(k, d)| key_input(*k, *d)).collect::<Vec<_>>());
+            LRESULT(1)
+        }
+        _ => LRESULT(1),
+    }
+}
+
+/// Écoute le clavier seulement quand `want` le demande. Le crochet est posé puis retiré
+/// en entier : hors usage, Windows ne passe plus du tout par OpenPeriph.
+pub fn listen_keys(run: &dyn Fn() -> bool, want: &dyn Fn() -> (std::sync::Arc<Vec<crate::macros::Macro>>, bool), event: &mut dyn FnMut(KeyEvent), changed: &mut dyn FnMut()) {
+    let mut hook: Option<HHOOK> = None;
+    let release = || {
+        for k in HOOK.with(|h| h.borrow_mut().machine.drain()) {
+            send(&[key_input(k, false)]);
+        }
+    };
+    while run() {
+        let (list, capture) = want();
+        let new = HOOK.with(|h| {
+            let mut h = h.borrow_mut();
+            h.capture = capture;
+            let new = h.list != list;
+            h.list = list.clone();
+            new
+        });
+        if new {
+            release();
+            changed();
+        }
+        let need = capture || !list.is_empty();
+        if need && hook.is_none() {
+            hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), None, 0).ok() };
+        } else if let (false, Some(h)) = (need, hook) {
+            unsafe {
+                let _ = UnhookWindowsHookEx(h);
+            }
+            hook = None;
+            release();
+        }
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, if capture { 40 } else { 200 }, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {}
+        }
+        let events = HOOK.with(|h| std::mem::take(&mut h.borrow_mut().events));
+        events.into_iter().for_each(&mut *event);
+    }
+    if let Some(h) = hook {
+        unsafe {
+            let _ = UnhookWindowsHookEx(h);
+        }
+    }
+    release();
+}
+
+/// Ouvre un programme, un dossier ou une page web.
+pub fn launch(path: &str) -> std::result::Result<(), String> {
+    let p = HSTRING::from(path.trim().trim_matches('"'));
+    let r = unsafe { windows::Win32::UI::Shell::ShellExecuteW(None, w!("open"), &p, None, None, SW_SHOWNORMAL) };
+    // D'après la documentation, un résultat de 32 ou moins est une erreur.
+    if r.0 as isize > 32 { Ok(()) } else { Err(format!("impossible d'ouvrir « {} »", path.trim())) }
+}
+
+/// Le programme au premier plan occupe-t-il tout l'écran ? C'est presque toujours un jeu ou une vidéo.
+pub fn fullscreen() -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() || h == GetDesktopWindow() || h == GetShellWindow() {
+            return false;
+        }
+        let mut class = [0u16; 32];
+        let n = GetClassNameW(h, &mut class) as usize;
+        if ["Progman", "WorkerW"].contains(&String::from_utf16_lossy(&class[..n]).as_str()) {
+            return false;
+        }
+        let mut r = RECT::default();
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let ok = GetWindowRect(h, &mut r).is_ok() && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool();
+        let s = m.rcMonitor;
+        // Une fenêtre ordinaire agrandie a une barre de titre ; un jeu sans bordure n'en a pas.
+        let titled = GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        ok && r.left <= s.left && r.top <= s.top && r.right >= s.right && r.bottom >= s.bottom && !(IsZoomed(h).as_bool() && titled)
+    }
+}
+
+/// Fenêtres qui viennent de clignoter dans la barre des tâches.
+static FLASHED: std::sync::Mutex<Vec<isize>> = std::sync::Mutex::new(vec![]);
+static SHELL_MSG: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+
+unsafe extern "system" fn on_shell(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    const HSHELL_FLASH: usize = 0x8006;
+    if m == SHELL_MSG.load(Ordering::Relaxed) && w.0 == HSHELL_FLASH {
+        if let Ok(mut f) = FLASHED.lock() {
+            f.push(l.0);
+        }
+    }
+    unsafe { DefWindowProcW(h, m, w, l) }
+}
+
+/// Prévient quand une application attire l'attention. `hit` reçoit « discord.exe ».
+pub fn flashes(run: &dyn Fn() -> bool, want: &dyn Fn() -> bool, hit: &dyn Fn(String)) {
+    let mut window: Option<HWND> = None;
+    unsafe {
+        let class = WNDCLASSW { lpfnWndProc: Some(on_shell), lpszClassName: w!("OpenPeriphAlertes"), ..Default::default() };
+        RegisterClassW(&class);
+        SHELL_MSG.store(RegisterWindowMessageW(w!("SHELLHOOK")), Ordering::Relaxed);
+    }
+    while run() {
+        let need = want();
+        unsafe {
+            if need && window.is_none() {
+                window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("OpenPeriphAlertes"), w!("OpenPeriph alertes"), WS_POPUP, 0, 0, 0, 0, None, None, None, None).ok();
+                if let Some(h) = window {
+                    let _ = RegisterShellHookWindow(h);
+                }
+            } else if let (false, Some(h)) = (need, window) {
+                let _ = DeregisterShellHookWindow(h);
+                let _ = DestroyWindow(h);
+                window = None;
+            }
+            MsgWaitForMultipleObjects(None, false, 300, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&m);
+            }
+        }
+        for h in std::mem::take(&mut *FLASHED.lock().unwrap()) {
+            let h = HWND(h as *mut _);
+            let mut pid = 0;
+            unsafe {
+                if h == GetForegroundWindow() {
+                    continue; // déjà sous les yeux
+                }
+                GetWindowThreadProcessId(h, Some(&mut pid));
+            }
+            if let Some(n) = exe_name(pid) {
+                hit(n);
+            }
+        }
+    }
+}
+
+/// Nom d'une touche dans la langue du clavier.
+pub fn key_name(vk: u16) -> Option<String> {
+    unsafe {
+        let mut l = (MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) as i32) << 16;
+        if l == 0 {
+            return None;
+        }
+        if is_extended(vk) {
+            l |= 1 << 24;
+        }
+        let mut b = [0u16; 64];
+        let n = GetKeyNameTextW(l, &mut b);
+        (n > 0).then(|| String::from_utf16_lossy(&b[..n as usize]))
+    }
+}

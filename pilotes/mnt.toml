@@ -1,0 +1,130 @@
+# MNT : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "MNT Reform Keyboard"
+marque = "MNT"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Power", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Left Control", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Lumière 56", "Key: Left Shift", "Key: Delete", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Up Arrow", "Key: Right Shift", "Key: Left Fn", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Space", "Key: Space", "Key: Right Alt", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Lumière 82", "Lumière 83", "Lumière 84"]
+modele = [
+  { vid = 0x1209, pid = 0x6D02, interface = 0, page = 0x0001, usage = 0x0006 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 01 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 03 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 04 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 05 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "0-13" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 01"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "14-27" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 02"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "28-41" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 03"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "42-55" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 04"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "56-69" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 48
+octets = "78 58 52 47 42 05"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "70-83" }]
+
+[[appareil]]
+nom = "MNT Pocket Reform Keyboard"
+marque = "MNT"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: Backspace", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: ;", "Key: Left Control", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: Up Arrow", "Key: Right Alt", "Key: Left Fn", "Key: Left Windows", "Key: Left Alt", "Key: \\", "Key: =", "Key: Space", "Key: Space", "Key: -", "Key: /", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Lumière 61", "Lumière 62", "Lumière 63", "Key: Left Button", "Key: Scroll Mode", "Lumière 66", "Lumière 67", "Lumière 68", "Lumière 69", "Key: Middle Button", "Key: Right Button", "Lumière 72"]
+modele = [
+  { vid = 0x1209, pid = 0x6D06, interface = 0, page = 0x0001, usage = 0x0006 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 00 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 01 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 02 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 03 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 04 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 05 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+[[appareil.image]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "0-11" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 01"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "12-23" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 02"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "24-35" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 03"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "36-47" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 04"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "48-59" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 42
+octets = "78 58 52 47 42 05"
+couleurs = [{ octet = 6, ordre = "BGR", lampes = "60-71" }]

@@ -1,0 +1,148 @@
+# Cougar : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Cougar 700K EVO Gaming Keyboard"
+marque = "Cougar"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Media Play/Pause", "Key: Media Volume -", "Key: Media Volume +", "Key: Media Mute", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Windows", "Key: Right Fn", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad .", "Key: G1", "Key: G2", "Key: G3", "Key: G4", "Key: G5"]
+modele = [
+  { vid = 0x060B, pid = 0x7010, interface = 3, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 01 00 00 00 00 09 00 00 00 12 00 00 00 1B 00 00 00 24 00 00 00 2D 00 00 00 36 00 00 00 3F 00 00 00 48 00 00 00 51 00 00 00 5A 00 00 00 63 00 00 00 6C 00 00 00 75"
+couleurs = [{ octet = 10, pas = 4, lampes = "0-13" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 7E 00 00 00 0F 00 00 00 87 00 00 00 8C 00 00 00 8D 00 00 00 8E 00 00 00 01 00 00 00 0A 00 00 00 13 00 00 00 1C 00 00 00 25 00 00 00 2E 00 00 00 37 00 00 00 40"
+couleurs = [{ octet = 10, pas = 4, lampes = "14-27" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 49 00 00 00 52 00 00 00 5B 00 00 00 64 00 00 00 6D 00 00 00 7F 00 00 00 80 00 00 00 18 00 00 00 21 00 00 00 2A 00 00 00 33 00 00 00 3C 00 00 00 45 00 00 00 02"
+couleurs = [{ octet = 10, pas = 4, lampes = "28-41" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 0B 00 00 00 14 00 00 00 1D 00 00 00 26 00 00 00 2F 00 00 00 38 00 00 00 41 00 00 00 4A 00 00 00 53 00 00 00 5C 00 00 00 65 00 00 00 6E 00 00 00 77 00 00 00 81"
+couleurs = [{ octet = 10, pas = 4, lampes = "42-55" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 4E 00 00 00 57 00 00 00 60 00 00 00 69 00 00 00 10 00 00 00 19 00 00 00 03 00 00 00 0C 00 00 00 15 00 00 00 1E 00 00 00 27 00 00 00 30 00 00 00 39 00 00 00 42"
+couleurs = [{ octet = 10, pas = 4, lampes = "56-69" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 4B 00 00 00 54 00 00 00 5D 00 00 00 66 00 00 00 78 00 00 00 22 00 00 00 2B 00 00 00 34 00 00 00 04 00 00 00 16 00 00 00 1F 00 00 00 28 00 00 00 31 00 00 00 3A"
+couleurs = [{ octet = 10, pas = 4, lampes = "70-83" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 43 00 00 00 4C 00 00 00 55 00 00 00 5E 00 00 00 67 00 00 00 79 00 00 00 82 00 00 00 46 00 00 00 4F 00 00 00 58 00 00 00 6A 00 00 00 05 00 00 00 0E 00 00 00 17"
+couleurs = [{ octet = 10, pas = 4, lampes = "84-97" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 02 32 00 00 00 56 00 00 00 5F 00 00 00 68 00 00 00 71 00 00 00 7A 00 00 00 83 00 00 00 84 00 00 00 85 00 00 00 61 00 00 00 93 00 00 00 94 00 00 00 95 00 00 00 96"
+couleurs = [{ octet = 10, pas = 4, lampes = "98-111" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 14 2C 0B 00 FF 64 00 03 97 00 00 00 56 00 00 00 5F 00 00 00 68 00 00 00 71 00 00 00 7A 00 00 00 83 00 00 00 84 00 00 00 85 00 00 00 61 00 00 00 93 00 00 00 94 00 00 00 95 00 00 00 96"
+couleurs = [{ octet = 10, pas = 4, lampes = "112,99-111" }]
+
+[[appareil]]
+nom = "Cougar Revenger ST"
+marque = "Cougar"
+type = "souris"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3"]
+modele = [
+  { vid = 0x12CF, pid = 0x0412, interface = 0, page = 0x0001, usage = 0x0002 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 77 01 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 55 00 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 E6 00 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 77 01 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 55 00 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 E6 00 01"
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 79 01"
+couleurs = [{ octet = 6, ordre = "R", lampes = "0" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 7A 01"
+couleurs = [{ octet = 6, ordre = "G", lampes = "0" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 7B 01"
+couleurs = [{ octet = 6, ordre = "B", lampes = "0" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 78 01 FF"
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 57"
+couleurs = [{ octet = 6, ordre = "R", lampes = "1" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 58"
+couleurs = [{ octet = 6, ordre = "G", lampes = "1" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 59"
+couleurs = [{ octet = 6, ordre = "B", lampes = "1" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 56 00 FF"
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 E8"
+couleurs = [{ octet = 6, ordre = "R", lampes = "2" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 E9"
+couleurs = [{ octet = 6, ordre = "G", lampes = "2" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 EA"
+couleurs = [{ octet = 6, ordre = "B", lampes = "2" }]
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "00 C4 0F 00 E7 00 FF"

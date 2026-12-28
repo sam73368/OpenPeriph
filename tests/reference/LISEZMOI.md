@@ -1,0 +1,14 @@
+# Traces de référence
+
+Octets envoyés par le **vrai code d'OpenRGB** (C++, GPL-2.0-or-later), compilé sans modification et
+branché sur un faux USB. Les tests d'OpenPeriph exigent les mêmes octets.
+
+| Fichier | Contenu | Produit par |
+|---|---|---|
+| `openrgb.txt` | SteelSeries, Razer, Gigabyte, Logitech G502 | `outils/banc_openrgb.cpp` |
+| `normes.txt` | Logitech récents (HID++ 2.0) et norme LampArray | `outils/banc_normes.cpp` |
+| `marques.txt` | une fiche par pilote de `pilotes/*.toml` | `outils/revue_openrgb.cpp`, puis `analyse.py` et `genere_pilotes.py` |
+
+Format : `= appareil`, `# étape`, puis `w` (écriture) ou `f` (« feature »), taille, octets sans les zéros de fin.
+
+`faux-pont-*.cle` et `.cert` : clés sans valeur, créées pour le faux pont Hue des tests.

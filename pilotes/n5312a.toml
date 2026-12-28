@@ -1,0 +1,29 @@
+# N5312A : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "N5312A USB Optical Mouse"
+marque = "N5312A"
+type = "souris"
+lumieres = ["Lumière 1"]
+modele = [
+  { vid = 0x4E53, pid = 0x5406, interface = 1, page = 0xFF01, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 8
+octets = "07 A0"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 8
+octets = "07 0B 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 8
+octets = "07 0A 02 01 01 01 00 64"
+[[appareil.image]]
+envoi = "reglage"
+taille = 8
+octets = "07 0B 01"
+couleurs = [{ octet = 3, lampes = "0" }]

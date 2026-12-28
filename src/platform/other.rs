@@ -1,0 +1,235 @@
+use super::*;
+use crate::color::Rgb;
+use std::path::Path;
+
+pub fn clock() -> String {
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    format!("{:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60)
+}
+pub fn now() -> Now {
+    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    Now { weekday: ((s / 86400 + 4) % 7) as u32, day: 28, month: 12, hour: (s / 3600 % 24) as u32, minute: (s / 60 % 60) as u32 }
+}
+pub fn uptime() -> u64 {
+    std::fs::read_to_string("/proc/uptime").ok().and_then(|s| s.split('.').next()?.parse().ok()).unwrap_or(0)
+}
+pub fn net_totals() -> (u64, u64) {
+    let t = std::fs::read_to_string("/proc/net/dev").unwrap_or_default();
+    t.lines().filter_map(|l| l.split_once(':')).filter(|(n, _)| n.trim() != "lo").fold((0, 0), |a, (_, v)| {
+        let f: Vec<u64> = v.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        (a.0 + f.first().unwrap_or(&0), a.1 + f.get(8).unwrap_or(&0))
+    })
+}
+pub fn disks() -> Vec<Disk> {
+    vec![
+        Disk { name: "C:".into(), used: 312 << 30, total: 931 << 30 },
+        Disk { name: "D:".into(), used: 1700 << 30, total: 1863 << 30 },
+    ]
+}
+pub fn caps_lock() -> bool {
+    false
+}
+pub fn keys_down(_out: &mut Vec<u8>) {}
+pub fn now_playing() -> Option<crate::oled::NowPlaying> {
+    None
+}
+pub fn hotkeys(_run: &dyn Fn() -> bool, _list: &dyn Fn() -> Vec<(u32, u32)>, _hit: &dyn Fn(usize), _refused: &dyn Fn(Vec<usize>)) {}
+pub fn camera_preview(_name: &str, run: &dyn Fn() -> bool, show: &mut dyn FnMut(Picture)) -> Result<(), String> {
+    let mut k = 0usize;
+    while run() {
+        let (w, h) = (320, 180);
+        let rgb = (0..w * h).flat_map(|i| [((i % w + k) % 256) as u8, (i / w) as u8, 120]).collect();
+        show(Picture { width: w, height: h, rgb });
+        k += 4;
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    Ok(())
+}
+pub fn idle_seconds() -> f32 {
+    0.0
+}
+pub fn cpu_times() -> Vec<(u64, u64)> {
+    let t = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+    t.lines()
+        .filter(|l| l.starts_with("cpu") && !l.starts_with("cpu "))
+        .map(|l| {
+            let v: Vec<u64> = l.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+            (v.get(3).copied().unwrap_or(0) + v.get(4).copied().unwrap_or(0), v.iter().sum())
+        })
+        .collect()
+}
+pub fn cpu_name() -> String {
+    let t = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+    t.lines().find_map(|l| l.strip_prefix("model name")).map(|l| l.trim_start_matches([' ', '\t', ':']).to_string()).unwrap_or_default()
+}
+fn kb(path: &str, key: &str) -> u64 {
+    let t = std::fs::read_to_string(path).unwrap_or_default();
+    t.lines().find_map(|l| l.strip_prefix(key)).and_then(|l| l.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) * 1024
+}
+pub fn memory() -> (u64, u64) {
+    let total = kb("/proc/meminfo", "MemTotal:");
+    (total - kb("/proc/meminfo", "MemAvailable:"), total)
+}
+pub fn own_memory() -> u64 {
+    kb("/proc/self/status", "VmRSS:")
+}
+pub fn processes() -> Vec<String> {
+    vec![]
+}
+pub fn foreground_exe() -> Option<String> {
+    None
+}
+pub fn hid_signature() -> u64 {
+    0
+}
+pub fn set_autostart(_on: bool) -> Result<(), String> {
+    Ok(())
+}
+pub fn autostart_enabled() -> Option<bool> {
+    None
+}
+pub fn allow_in_game(_ok: bool) {}
+pub fn adopt_autostart() {}
+pub fn note_version(_v: &str) {}
+pub fn single_instance(_wait: bool) -> bool {
+    true
+}
+pub fn open_path(p: &Path) {
+    let _ = std::process::Command::new("xdg-open").arg(p).spawn();
+}
+pub fn fatal(msg: &str) {
+    eprintln!("{msg}");
+}
+pub fn capture_screen(out: &mut Vec<Rgb>) -> bool {
+    use crate::effects::{SCREEN_H, SCREEN_W};
+    *out = (0..SCREEN_W * SCREEN_H).map(|i| Rgb::hsv((i % SCREEN_W) as f32 / 40.0, 0.8, 0.9)).collect();
+    true
+}
+/// Pas de capture du son hors de Windows.
+pub fn listen(_mic: bool, _run: &dyn Fn() -> bool, _samples: &mut dyn FnMut(&[f32], f32)) -> Result<(), String> {
+    Err("non disponible sur ce système".into())
+}
+
+/// Remplaçant de l'accès webcam et audio, avec des appareils fictifs.
+pub struct Media {
+    cams: Vec<Camera>,
+    ends: Vec<Endpoint>,
+    apps: Vec<Session>,
+}
+
+impl Media {
+    pub fn new() -> Self {
+        let c = |name, min, max, value, can_auto| CamControl {
+            name, min, max, step: 1, default: (min + max) / 2, value, auto: can_auto, can_auto, can_manual: true,
+        };
+        let e = |id: &str, name: &str, input, default, volume| Endpoint {
+            id: id.into(), name: name.into(), input, default, volume, muted: false, peak: volume * 0.6,
+        };
+        Self {
+            cams: vec![Camera {
+                name: "Webcam de démonstration".into(),
+                controls: vec![
+                    c("Luminosité", 0, 255, 128, false),
+                    c("Contraste", 0, 255, 128, false),
+                    c("Saturation", 0, 255, 140, false),
+                    c("Netteté", 0, 255, 128, false),
+                    c("Balance des blancs", 2000, 6500, 4000, true),
+                    c("Gain", 0, 255, 40, false),
+                    c("Zoom", 100, 500, 100, false),
+                    c("Exposition", -11, -2, -5, true),
+                    c("Mise au point", 0, 250, 20, true),
+                ],
+            }],
+            ends: vec![
+                e("1", "Casque (Arctis 5 Game)", false, true, 0.62),
+                e("2", "Casque (Arctis 5 Chat)", false, false, 0.8),
+                e("3", "Haut-parleurs (Realtek Audio)", false, false, 0.35),
+                e("4", "Microphone (Arctis 5 Chat)", true, true, 0.9),
+                e("5", "Microphone (Webcam)", true, false, 0.5),
+            ],
+            apps: [("Discord", 0.8), ("Spotify", 0.45), ("cs2", 1.0), ("Sons système", 0.3)]
+                .map(|(n, volume)| Session { id: n.into(), name: n.into(), volume, muted: false })
+                .to_vec(),
+        }
+    }
+    pub fn cameras(&mut self) -> Vec<Camera> {
+        self.cams.clone()
+    }
+    pub fn set_camera(&mut self, cam: usize, control: &str, value: i32, auto: bool) -> Result<(), String> {
+        for c in self.cams[cam].controls.iter_mut().filter(|c| c.name == control) {
+            (c.value, c.auto) = (value, auto);
+        }
+        Ok(())
+    }
+    pub fn endpoints(&mut self) -> Vec<Endpoint> {
+        self.ends.clone()
+    }
+    pub fn sessions(&mut self) -> Vec<Session> {
+        self.apps.clone()
+    }
+    pub fn set_session(&mut self, id: &str, volume: f32, muted: bool) -> Result<(), String> {
+        self.apps.iter_mut().filter(|a| a.id == id).for_each(|a| (a.volume, a.muted) = (volume, muted));
+        Ok(())
+    }
+    pub fn set_default(&mut self, id: &str) -> Result<(), String> {
+        let input = self.ends.iter().find(|e| e.id == id).map(|e| e.input);
+        self.ends.iter_mut().filter(|e| Some(e.input) == input).for_each(|e| e.default = e.id == id);
+        Ok(())
+    }
+    pub fn set_volume(&mut self, id: &str, v: f32) -> Result<(), String> {
+        self.ends.iter_mut().filter(|e| e.id == id).for_each(|e| e.volume = v);
+        Ok(())
+    }
+    pub fn set_mute(&mut self, id: &str, m: bool) -> Result<(), String> {
+        self.ends.iter_mut().filter(|e| e.id == id).for_each(|e| e.muted = m);
+        Ok(())
+    }
+}
+
+pub fn window_shown() -> bool {
+    true
+}
+
+pub fn spatial_active(_id: &str) -> Option<bool> {
+    Some(false)
+}
+pub fn surround_test(_id: &str, run: &dyn Fn() -> bool, step: &mut dyn FnMut(usize)) -> Result<(), String> {
+    for i in 0..super::TOUR.len() {
+        for _ in 0..45 {
+            if !run() {
+                return Ok(());
+            }
+            step(i);
+            std::thread::sleep(std::time::Duration::from_millis(12));
+        }
+    }
+    Ok(())
+}
+
+pub struct RealKeys;
+impl crate::macros::Keys for RealKeys {
+    fn key(&self, _: u16, _: bool) {}
+    fn text(&self, _: &str) {}
+    fn pause(&self, d: std::time::Duration) {
+        std::thread::sleep(d);
+    }
+}
+pub fn release_mods() {}
+#[allow(dead_code)]
+pub enum KeyEvent {
+    Run(usize),
+    Released(usize),
+    Captured(u16, bool),
+    CaptureLost,
+}
+pub fn listen_keys(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> (std::sync::Arc<Vec<crate::macros::Macro>>, bool), _event: &mut dyn FnMut(KeyEvent), _changed: &mut dyn FnMut()) {}
+pub fn launch(path: &str) -> Result<(), String> {
+    std::process::Command::new("xdg-open").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+pub fn fullscreen() -> bool {
+    false
+}
+pub fn flashes(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> bool, _hit: &dyn Fn(String)) {}
+pub fn key_name(_vk: u16) -> Option<String> {
+    None
+}

@@ -1,0 +1,433 @@
+//! Dessins des appareils, éclairés en direct avec les vraies couleurs envoyées.
+
+use super::widgets::*;
+use crate::color::Rgb;
+use crate::device::{DeviceKind, Layout};
+use crate::drivers::steelseries as ss;
+use crate::state::DevView;
+use eframe::egui::*;
+
+fn at(v: &DevView, i: usize) -> Rgb {
+    v.frame.get(i).copied().unwrap_or(Rgb::BLACK)
+}
+
+/// Halo doux autour d'une forme rectangulaire.
+#[allow(dead_code)]
+fn glow(p: &Painter, r: Rect, radius: f32, c: Rgb, size: f32) {
+    if c.r.max(c.g).max(c.b) < 6 {
+        return;
+    }
+    let s = epaint::Shadow { offset: [0, 0], blur: size as u8, spread: (size * 0.12) as u8, color: c32(c).gamma_multiply(0.55) };
+    p.add(s.as_shape(r, radius as u8));
+}
+
+/// Les rendus 3D (voir assets/rendu) : l'appareil éteint, et ce que chaque zone éclaire.
+struct Sprite {
+    base: TextureHandle,
+    lights: Vec<TextureHandle>,
+}
+
+struct Art {
+    casque: Sprite,
+    souris: Sprite,
+    carte: Sprite,
+    chassis: Sprite,
+    chassis_tkl: Sprite,
+    touche: Sprite,
+    /// Tache douce, pour les lueurs.
+    blob: TextureHandle,
+    tissu: TextureHandle,
+}
+
+fn art(ctx: &Context) -> std::sync::Arc<Art> {
+    let id = Id::unique("rendus");
+    if let Some(a) = ctx.data(|d| d.get_temp::<std::sync::Arc<Art>>(id)) {
+        return a;
+    }
+    let opt = TextureOptions { mipmap_mode: Some(TextureFilter::Linear), ..TextureOptions::LINEAR };
+    let read = |b: &[u8]| image::load_from_memory(b).expect("image intégrée").to_rgba8();
+    let sprite = |name: &str, base: &[u8], lums: &[&[u8]], zones: usize| {
+        let i = read(base);
+        let size = [i.width() as usize, i.height() as usize];
+        let base = ctx.load_texture(name, ColorImage::from_rgba_unmultiplied(size, &i), opt);
+        // Trois zones par image : une dans chaque canal. Alpha nul = lumière qui s'ajoute.
+        let lights = (0..zones)
+            .map(|z| {
+                let l = read(lums[z / 3]);
+                let px = l.pixels().map(|p| Color32::from_rgba_premultiplied(p[z % 3], p[z % 3], p[z % 3], 0)).collect();
+                ctx.load_texture(format!("{name}{z}"), ColorImage::new([l.width() as usize, l.height() as usize], px), opt)
+            })
+            .collect();
+        Sprite { base, lights }
+    };
+    macro_rules! img {
+        ($n:literal) => {
+            include_bytes!(concat!("../../assets/rendu/", $n, ".webp")) as &[u8]
+        };
+    }
+    let soft: Vec<Color32> = (0..64 * 64)
+        .map(|i| {
+            let (x, y) = ((i % 64) as f32 / 31.5 - 1.0, (i / 64) as f32 / 31.5 - 1.0);
+            let v = (1.0 - x * x - y * y).max(0.0).powi(2) * 255.0;
+            Color32::from_rgba_premultiplied(v as u8, v as u8, v as u8, 0)
+        })
+        .collect();
+    let mut seed = 7u32;
+    let cloth: Vec<Color32> = (0..128 * 128)
+        .map(|i| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let (x, y) = (i % 128, i / 128);
+            let weave = if (x / 2 + y / 2) % 2 == 0 { 7 } else { 0 };
+            Color32::from_white_alpha(3 + weave + (seed >> 29) as u8)
+        })
+        .collect();
+    let a = std::sync::Arc::new(Art {
+        casque: sprite("casque", img!("casque"), &[img!("casque_lum0")], 2),
+        souris: sprite("souris", img!("souris"), &[img!("souris_lum0")], 2),
+        carte: sprite("carte", img!("carte"), &[img!("carte_lum0"), img!("carte_lum1")], 6),
+        chassis: sprite("chassis", img!("chassis"), &[], 0),
+        chassis_tkl: sprite("chassis_tkl", img!("chassis_tkl"), &[], 0),
+        touche: sprite("touche", img!("touche"), &[], 0),
+        blob: ctx.load_texture("lueur", ColorImage::new([64, 64], soft), TextureOptions::LINEAR),
+        tissu: ctx.load_texture("tissu", ColorImage::new([128, 128], cloth), TextureOptions { wrap_mode: TextureWrapMode::Repeat, ..opt }),
+    });
+    ctx.data_mut(|d| d.insert_temp(id, a.clone()));
+    a
+}
+
+const FULL: Rect = Rect { min: pos2(0.0, 0.0), max: pos2(1.0, 1.0) };
+
+/// Garde l'image du petit écran, pour la montrer sur le clavier dessiné.
+pub fn remember_oled(ctx: &Context, bits: Option<&crate::device::ScreenBits>) {
+    let (id, last) = (Id::unique("oled"), Id::unique("oled-octets"));
+    let old = ctx.data(|d| d.get_temp::<Option<crate::device::ScreenBits>>(last)).flatten();
+    if old.as_ref() == bits {
+        return;
+    }
+    let px = bits.map(|b| (0..128 * 40).map(|i| if b[i / 8] & (0x80 >> (i % 8)) != 0 { Color32::from_rgb(0xE8, 0xF1, 0xFF) } else { Color32::TRANSPARENT }).collect());
+    let bits = bits.copied();
+    let t = px.map(|px| ctx.load_texture("oled", ColorImage::new([128, 40], px), TextureOptions { mipmap_mode: Some(TextureFilter::Linear), ..TextureOptions::LINEAR }));
+    ctx.data_mut(|d| {
+        d.insert_temp(last, bits);
+        match t {
+            Some(t) => {
+                d.insert_temp(id, t);
+            }
+            None => d.remove::<TextureHandle>(id),
+        }
+    });
+}
+
+fn sprite(p: &Painter, r: Rect, s: &Sprite, colors: &[Rgb]) {
+    p.image(s.base.id(), r, FULL, Color32::WHITE);
+    for (t, c) in s.lights.iter().zip(colors) {
+        if *c != Rgb::BLACK {
+            p.image(t.id(), r, FULL, c32(*c));
+        }
+    }
+}
+
+/// Lumière qui s'ajoute au décor au lieu de le recouvrir.
+fn add(c: Rgb, k: f32) -> Color32 {
+    let c = c.scale(k);
+    Color32::from_rgba_premultiplied(c.r, c.g, c.b, 0)
+}
+
+/// Une lumière éteinte reste visible en gris.
+fn lit(c: Rgb) -> Color32 {
+    blend(Color32::from_rgb(0x2A, 0x2F, 0x3E), c32(c), (c.r.max(c.g).max(c.b) as f32 / 90.0).min(1.0))
+}
+
+pub fn device(ui: &Ui, rect: Rect, v: &DevView, iso: bool) {
+    let p = ui.painter();
+    match (v.desc.layout, v.desc.kind) {
+        (Layout::Apex { tkl }, _) => {
+            keyboard(p, rect, v, tkl, iso);
+        }
+        (Layout::Grid { rows, cols }, DeviceKind::Keyboard) => grid(p, rect, v, rows, cols),
+        (Layout::Points { .. }, _) => points(p, rect, v),
+        (_, DeviceKind::Mouse) => mouse(p, rect, v),
+        (_, DeviceKind::Headset) => headset(p, rect, v),
+        (_, DeviceKind::Mousepad) => mat(p, rect, v),
+        (_, DeviceKind::Motherboard) => board(p, rect, v),
+        (Layout::Grid { rows, cols }, _) => grid(p, rect, v, rows, cols),
+        _ => grid(p, rect, v, 1, v.desc.leds.len().max(1)),
+    }
+}
+
+/// Rapport largeur / hauteur naturel.
+pub fn aspect(v: &DevView) -> f32 {
+    match (v.desc.layout, v.desc.kind) {
+        (Layout::Apex { tkl }, _) => (if tkl { ss::KB_W_TKL } else { ss::KB_W } + 0.7) / (ss::KB_H + 0.7),
+        (Layout::Grid { rows, cols }, DeviceKind::Keyboard) => cols as f32 / rows.max(1) as f32,
+        (Layout::Points { ratio }, _) => ratio,
+        (_, DeviceKind::Mouse) => MOUSE_ASPECT,
+        (_, DeviceKind::Headset) => 1.0,
+        (_, DeviceKind::Mousepad) => 1.25,
+        (_, DeviceKind::Motherboard) => BOARD_ASPECT,
+        _ => 2.0,
+    }
+}
+
+pub fn fit(rect: Rect, aspect: f32) -> Rect {
+    let w = rect.width().min(rect.height() * aspect);
+    Rect::from_center_size(rect.center(), vec2(w, w / aspect))
+}
+
+/// Dessine le clavier et retourne la position de chaque touche.
+pub fn keyboard(p: &Painter, rect: Rect, v: &DevView, tkl: bool, iso: bool) -> Vec<(usize, Rect)> {
+    let rect = fit(rect, aspect(v));
+    let kw = if tkl { ss::KB_W_TKL } else { ss::KB_W };
+    let u = rect.width() / (kw + 0.7);
+    let o = rect.min + vec2(0.35 * u, 0.35 * u);
+    let art = art(p.ctx());
+    // Le rendu du châssis a une marge pour son ombre : 8,15 unités de haut.
+    let body = if tkl { &art.chassis_tkl } else { &art.chassis };
+    let size = body.base.resolution_vec2() * (8.15 * u / body.base.resolution_vec2().y);
+    p.image(body.base.id(), Rect::from_center_size(rect.center(), size), FULL, Color32::WHITE);
+    if let (false, Some(t)) = (tkl, p.ctx().data(|d| d.get_temp::<TextureHandle>(Id::unique("oled")))) {
+        let r = Rect::from_center_size(rect.min + vec2(20.15 * u, 0.85 * u), vec2(2.14, 0.67) * u);
+        p.image(t.id(), r, FULL, Color32::WHITE);
+    }
+    let keys = ss::keys(tkl, iso);
+    let mut out = Vec::with_capacity(keys.len());
+    let place = |k: &ss::Key| Rect::from_min_size(o + vec2(k.x * u, k.y * u), vec2(k.w * u, k.h * u)).shrink(u * 0.035);
+    // Lumière qui se répand sur le plateau, sous les touches
+    for k in &keys {
+        let (r, c) = (place(k), at(v, k.led));
+        if c != Rgb::BLACK {
+            p.image(art.blob.id(), r.expand(u * 0.62), FULL, add(c, 0.60));
+            p.rect_filled(r.expand(u * 0.02), u * 0.12, add(c, 0.55));
+        }
+    }
+    let mut caps = Mesh::with_texture(art.touche.base.id());
+    let mut tint = Mesh::with_texture(art.touche.base.id());
+    for k in &keys {
+        nine(&mut caps, place(k), u * 0.33, Color32::WHITE);
+        let c = at(v, k.led);
+        if c != Rgb::BLACK {
+            nine(&mut tint, place(k), u * 0.33, add(c, 0.42));
+        }
+    }
+    p.add(caps);
+    p.add(tint);
+    for k in &keys {
+        let r = place(k);
+        let col = lit(at(v, k.led));
+        let top = Rect::from_min_max(r.min + vec2(u * 0.10, u * 0.06), r.max - vec2(u * 0.10, u * 0.16));
+        if u > 17.0 {
+            let long = k.label.chars().count() > 2;
+            if long && u < 25.0 {
+                out.push((k.led, r));
+                continue; // illisible à cette taille
+            }
+            p.text(top.center(), Align2::CENTER_CENTER, k.label, semi(u * if long { 0.215 } else { 0.36 }), blend(col, Color32::WHITE, 0.55));
+        }
+        out.push((k.led, r));
+    }
+    out
+}
+
+/// Étire le rendu d'une touche sans déformer ses bords.
+fn nine(m: &mut Mesh, r: Rect, edge: f32, tint: Color32) {
+    let (a, b, k) = (0.05f32, 0.95f32, 0.33f32);
+    let xs = [(r.left(), a), (r.left() + edge, a + (b - a) * k), (r.right() - edge, b - (b - a) * k), (r.right(), b)];
+    let ys = [(r.top(), a), (r.top() + edge, a + (b - a) * k), (r.bottom() - edge, b - (b - a) * k), (r.bottom(), b)];
+    for x in xs.windows(2) {
+        for y in ys.windows(2) {
+            m.add_rect_with_uv(Rect::from_min_max(pos2(x[0].0, y[0].0), pos2(x[1].0, y[1].0)), Rect::from_min_max(pos2(x[0].1, y[0].1), pos2(x[1].1, y[1].1)), tint);
+        }
+    }
+}
+
+fn grid(p: &Painter, rect: Rect, v: &DevView, rows: usize, cols: usize) {
+    let s = (rect.width() / cols as f32).min(rect.height() / rows as f32).min(46.0);
+    let size = vec2(s * cols as f32, s * rows as f32);
+    let r0 = Rect::from_center_size(rect.center(), size);
+    p.rect_filled(r0.expand(8.0), 10, Color32::from_rgb(0x1E, 0x21, 0x2C));
+    for i in 0..rows * cols {
+        let r = Rect::from_min_size(r0.min + vec2((i % cols) as f32 * s, (i / cols) as f32 * s), Vec2::splat(s)).shrink(s * 0.08);
+        p.rect_filled(r, s * 0.18, lit(at(v, i)));
+    }
+}
+
+/// Appareil qui décrit lui-même la place de ses lumières.
+fn points(p: &Painter, rect: Rect, v: &DevView) {
+    let r = fit(rect.shrink(10.0), aspect(v));
+    let art = art(p.ctx());
+    p.rect_filled(r.expand(8.0), 16, Color32::from_rgb(0x1E, 0x21, 0x2C));
+    let d = (r.area() / v.desc.leds.len().max(1) as f32).sqrt().clamp(5.0, 34.0) * 0.36;
+    let inner = r.shrink(d);
+    for halo in [true, false] {
+        for (i, l) in v.desc.leds.iter().enumerate() {
+            let c = inner.min + vec2(l.x * inner.width(), l.y * inner.height());
+            if halo {
+                p.image(art.blob.id(), Rect::from_center_size(c, Vec2::splat(d * 5.0)), FULL, add(at(v, i), 0.35));
+            } else {
+                p.circle_filled(c, d, lit(at(v, i)));
+            }
+        }
+    }
+}
+
+fn mouse(p: &Painter, rect: Rect, v: &DevView) {
+    let two = v.desc.leds.len() > 1;
+    let last = v.desc.leds.len().saturating_sub(1);
+    sprite(p, fit(rect, MOUSE_ASPECT), &art(p.ctx()).souris, &[at(v, 0), at(v, if two { last } else { 0 })]);
+}
+
+fn headset(p: &Painter, rect: Rect, v: &DevView) {
+    let last = v.desc.leds.len().saturating_sub(1);
+    sprite(p, fit(rect, 1.0), &art(p.ctx()).casque, &[at(v, 0), at(v, last)]);
+}
+
+/// Carte mère : chaque zone lumineuse à peu près à sa place, dans l'ordre du pilote.
+fn board(p: &Painter, rect: Rect, v: &DevView) {
+    sprite(p, fit(rect, BOARD_ASPECT), &art(p.ctx()).carte, &std::array::from_fn::<Rgb, 6, _>(|i| at(v, i)));
+}
+
+const MOUSE_ASPECT: f32 = 480.0 / 700.0;
+const BOARD_ASPECT: f32 = 400.0 / 474.0;
+
+fn mat(p: &Painter, rect: Rect, v: &DevView) {
+    let rad = (rect.height() * 0.07).max(5.0);
+    let shadow = epaint::Shadow { offset: [3, 7], blur: 18, spread: 1, color: Color32::from_black_alpha(150) };
+    p.add(shadow.as_shape(rect, rad as u8));
+    p.rect_filled(rect, rad, Color32::from_rgb(0x13, 0x15, 0x1D));
+    // Tissu, puis lumière du studio en haut à gauche
+    let a = art(p.ctx());
+    let cloth = rect.shrink(4.0);
+    let uv = Rect::from_min_size(Pos2::ZERO, cloth.size() / 128.0);
+    p.add(epaint::RectShape::filled(cloth, rad - 3.0, Color32::WHITE).with_texture(a.tissu.id(), uv));
+    p.with_clip_rect(rect.intersect(p.clip_rect())).image(a.blob.id(), Rect::from_center_size(rect.lerp_inside(vec2(0.3, 0.2)), rect.size() * 1.7), FULL, Color32::from_rgba_premultiplied(15, 17, 24, 0));
+    let n = v.desc.leds.len();
+    // Contour échantillonné : chaque point prend la couleur de la lumière la plus proche.
+    let color = |x: f32, y: f32| -> Color32 {
+        if n == 1 {
+            return lit(at(v, 0));
+        }
+        let mut acc = [0.0f32; 4];
+        for (i, l) in v.desc.leds.iter().enumerate() {
+            let d = (l.x - x).powi(2) + (l.y - y).powi(2);
+            let k = 1.0 / (d * d + 1e-4);
+            let c = at(v, i);
+            for (a, b) in acc.iter_mut().zip([c.r as f32, c.g as f32, c.b as f32, 1.0]) {
+                *a += b * k;
+            }
+        }
+        lit(Rgb::new((acc[0] / acc[3]) as u8, (acc[1] / acc[3]) as u8, (acc[2] / acc[3]) as u8))
+    };
+    let inner = rect.shrink(1.5);
+    let mut pts: Vec<Pos2> = vec![];
+    for (cx, cy, a0) in [
+        (inner.right() - rad, inner.top() + rad, -90.0f32),
+        (inner.right() - rad, inner.bottom() - rad, 0.0),
+        (inner.left() + rad, inner.bottom() - rad, 90.0),
+        (inner.left() + rad, inner.top() + rad, 180.0),
+    ] {
+        for i in 0..=5 {
+            pts.push(pos2(cx, cy) + Vec2::angled((a0 + i as f32 * 18.0).to_radians()) * rad);
+        }
+    }
+    pts.push(pts[0]);
+    // Un seul maillage par couche : aucun raccord visible entre les segments.
+    let mut path: Vec<Pos2> = vec![];
+    for s in pts.windows(2) {
+        let steps = ((s[1] - s[0]).length() / 12.0).ceil().max(1.0) as usize;
+        path.extend((0..steps).map(|i| s[0].lerp(s[1], i as f32 / steps as f32)));
+    }
+    path.dedup_by(|a, b| a.distance(*b) < 0.05);
+    let len = path.len();
+    let ring: Vec<(Pos2, Vec2, Color32)> = (0..len)
+        .map(|i| {
+            let d = (path[(i + 1) % len] - path[(i + len - 1) % len]).normalized();
+            let q = path[i];
+            (q, d.rot90(), color((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height()))
+        })
+        .collect();
+    // Les lueurs s'ajoutent au tissu ; le trait central le recouvre.
+    let soft = |c: Color32, k: f32| if k >= 1.0 { c } else { let g = c.gamma_multiply(k); Color32::from_rgba_premultiplied(g.r(), g.g(), g.b(), 0) };
+    let band = |inner: f32, outer: f32, ca: f32, cb: f32| {
+        let mut m = Mesh::default();
+        for i in 0..=len {
+            let (q, nrm, c) = ring[i % len];
+            m.colored_vertex(q + nrm * inner, soft(c, ca));
+            m.colored_vertex(q + nrm * outer, soft(c, cb));
+            if i > 0 {
+                let k = (i * 2) as u32;
+                m.add_triangle(k - 2, k - 1, k);
+                m.add_triangle(k - 1, k, k + 1);
+            }
+        }
+        p.add(m);
+    };
+    band(-1.0, -(rad * 0.95), 0.32, 0.0);
+    band(-1.0, -9.0, 0.45, 0.0);
+    band(1.0, 20.0, 0.30, 0.0);
+    band(1.0, 8.0, 0.40, 0.0);
+    band(-1.7, 1.7, 1.0, 1.0);
+}
+
+/// Fond de table sombre, éclairé doucement d'un côté.
+pub fn table(p: &Painter, rect: Rect) {
+    p.rect_filled(rect, 14, Color32::from_rgb(0x10, 0x12, 0x1A));
+    let a = art(p.ctx());
+    let c = p.with_clip_rect(rect.intersect(p.clip_rect()));
+    c.image(a.blob.id(), Rect::from_center_size(rect.lerp_inside(vec2(0.28, 0.1)), vec2(rect.width() * 1.3, rect.height() * 2.2)), FULL, Color32::from_rgba_premultiplied(20, 22, 32, 0));
+    // Les coins restent arrondis malgré la lueur
+    p.rect_stroke(rect, 14, Stroke::new(1.0, Color32::from_rgb(0x20, 0x24, 0x31)), StrokeKind::Inside);
+}
+
+/// Le bureau complet : chaque appareil à sa place.
+pub fn desk(ui: &Ui, rect: Rect, devs: &[DevView], iso: bool) {
+    let p = &ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    table(p, rect);
+    // Lueur d'ambiance derrière chaque appareil
+    let find = |k: DeviceKind| devs.iter().find(|d| d.desc.kind == k);
+    let area = rect.shrink2(vec2(26.0, 22.0));
+    let (w, h) = (area.width(), area.height());
+    let sub = |x: f32, y: f32, sw: f32, sh: f32| Rect::from_min_size(area.min + vec2(x * w, y * h), vec2(sw * w, sh * h));
+    let avg = |v: &DevView| {
+        let n = v.frame.len().max(1) as u32;
+        let s = v.frame.iter().fold([0u32; 3], |a, c| [a[0] + c.r as u32, a[1] + c.g as u32, a[2] + c.b as u32]);
+        Rgb::new((s[0] / n) as u8, (s[1] / n) as u8, (s[2] / n) as u8)
+    };
+    let (kb, ms, hs, mt) = (find(DeviceKind::Keyboard), find(DeviceKind::Mouse), find(DeviceKind::Headset), find(DeviceKind::Mousepad));
+    // Lumières de la maison : une ligne de lumière au fond de la scène.
+    for (k, v) in devs.iter().filter(|d| d.desc.kind == DeviceKind::Lamp && !d.frame.is_empty()).take(3).enumerate() {
+        let n = v.frame.len().min(48);
+        let y = rect.top() + 7.0 + k as f32 * 9.0;
+        let step = w / n as f32;
+        for i in 0..n {
+            let c = at(v, i * v.frame.len() / n);
+            let r = Rect::from_min_size(pos2(area.left() + i as f32 * step, y), vec2(step, 3.0));
+            p.image(art(p.ctx()).blob.id(), r.expand2(vec2(step.min(60.0), 34.0)), FULL, add(c, 0.22));
+            p.rect_filled(r.shrink2(vec2(if n < 12 { step * 0.3 } else { 0.0 }, 0.0)), 1, lit(c));
+        }
+    }
+    // Seulement des appareils sans dessin à eux : on montre le premier.
+    if [kb, ms, hs, mt, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
+        if let Some(v) = find(DeviceKind::Other) {
+            device(ui, rect.shrink(36.0), v, iso);
+        }
+    }
+    if let Some(v) = mt {
+        mat(p, sub(0.70, 0.05, 0.30, 0.95), v);
+    }
+    if let Some(v) = kb {
+        let area = sub(0.0, 0.48, 0.67, 0.52);
+        let r = fit(area, aspect(v));
+        let r = r.translate(vec2(area.left() - r.left(), area.bottom() - r.bottom()));
+        p.image(art(p.ctx()).blob.id(), r.expand2(vec2(r.width() * 0.16, r.height() * 0.45)), FULL, add(avg(v), 0.30));
+        device(ui, r, v, iso);
+    }
+    if let Some(v) = hs {
+        device(ui, sub(0.08, -0.06, 0.32, 0.58), v, iso);
+    }
+    if let Some(v) = find(DeviceKind::Motherboard) {
+        device(ui, sub(0.43, -0.03, 0.21, 0.52), v, iso);
+    }
+    if let Some(v) = ms {
+        device(ui, sub(0.74, 0.12, 0.22, 0.78), v, iso);
+    }
+}

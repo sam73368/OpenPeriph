@@ -1,0 +1,36 @@
+# Pilote par fichier : modèle à copier.
+#
+# 1. Copie ce fichier dans le dossier « pilotes » d'OpenPeriph et renomme-le en .toml
+# 2. Remplis-le, puis relance la détection. Les erreurs s'affichent dans OpenPeriph.
+#
+# Personne ne vérifie un fichier que tu écris : copie seulement des messages dont
+# tu connais la source (documentation, code d'OpenRGB…), et jamais une commande
+# d'enregistrement ou de mise à jour. OpenPeriph refuse celles qu'il connaît, limite
+# l'appareil aux messages exacts du fichier et impose l'essai de 6 secondes.
+
+[[appareil]]
+nom = "Mon tapis lumineux"
+marque = "Exemple"
+type = "tapis"                      # souris, clavier, casque, tapis ou autre
+lumieres = ["Gauche", "Bas", "Droite"]
+
+# Numéros affichés dans la page Diagnostic (en hexadécimal).
+modele = [{ vid = 0x1234, pid = 0xABCD, interface = 0 }]
+
+# Envoyé une fois, à l'ouverture (facultatif).
+[[appareil.ouverture]]
+envoi = "reglage"                   # « reglage » = feature report, « sortie » = output report
+taille = 65                         # identifiant compris
+octets = "00 04 F2"                 # le reste vaut 0 ; le premier octet est l'identifiant
+pause = 5                           # millisecondes
+
+# Envoyé à chaque image. Plusieurs messages sont possibles.
+[[appareil.image]]
+envoi = "reglage"
+taille = 65
+octets = "00 81"
+couleurs = [{ octet = 2, ordre = "RGB", pas = 4, lampes = "0-2" }]
+# somme = { type = "somme8", octet = 64, de = 0, a = 63 }     # ou « somme16 », « xor »
+
+# Envoyé quand OpenPeriph se ferme (facultatif).
+# [[appareil.fermeture]]

@@ -1,0 +1,60 @@
+# Dark Project : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Dark Project KD3B V2"
+marque = "Dark Project"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow"]
+modele = [
+  { vid = 0x195D, pid = 0x2061, interface = 2, page = 0xFFC2, usage = 0x0004 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 256
+octets = "08 07"
+couleurs = [
+  { octet = 5, ordre = "R", lampes = "16,33,50,63,76,0,17,34,51" },
+  { octet = 15, ordre = "R", lampes = "77,1,18,35,52,64,78,2,19,36,53,65" },
+  { octet = 28, ordre = "R", lampes = "3,20,37,54,66" },
+  { octet = 34, ordre = "R", lampes = "4,21,38,55,67,79,5,22,39,56,68" },
+  { octet = 46, ordre = "R", lampes = "6,23,40,57,69" },
+  { octet = 52, ordre = "R", lampes = "7,24,41,58,70,80,8,25,42,59,71,81,9,26,43,60,72,82,10,27,44,61,73" },
+  { octet = 76, ordre = "R", lampes = "11,28,45" },
+  { octet = 81, ordre = "R", lampes = "83,12,29,46,62,74" },
+  { octet = 88, ordre = "R", lampes = "13,30,47" },
+  { octet = 93, ordre = "R", lampes = "84,14,31,48" },
+  { octet = 98, ordre = "R", lampes = "75,85,15,32,49" },
+  { octet = 105, ordre = "R", lampes = "86" },
+  { octet = 107, ordre = "G", lampes = "16,33,50,63,76,0,17,34,51" },
+  { octet = 117, ordre = "G", lampes = "77,1,18,35,52,64,78,2,19,36,53,65" },
+  { octet = 130, ordre = "G", lampes = "3,20,37,54,66" },
+  { octet = 136, ordre = "G", lampes = "4,21,38,55,67,79,5,22,39,56,68" },
+  { octet = 148, ordre = "G", lampes = "6,23,40,57,69" },
+  { octet = 154, ordre = "G", lampes = "7,24,41,58,70,80,8,25,42,59,71,81,9,26,43,60,72,82,10,27,44,61,73" },
+  { octet = 178, ordre = "G", lampes = "11,28,45" },
+  { octet = 183, ordre = "G", lampes = "83,12,29,46,62,74" },
+  { octet = 190, ordre = "G", lampes = "13,30,47" },
+  { octet = 195, ordre = "G", lampes = "84,14,31,48" },
+  { octet = 200, ordre = "G", lampes = "75,85,15,32,49" },
+  { octet = 207, ordre = "G", lampes = "86" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 256
+octets = "08 07 00 01"
+couleurs = [
+  { octet = 5, ordre = "B", lampes = "16,33,50,63,76,0,17,34,51" },
+  { octet = 15, ordre = "B", lampes = "77,1,18,35,52,64,78,2,19,36,53,65" },
+  { octet = 28, ordre = "B", lampes = "3,20,37,54,66" },
+  { octet = 34, ordre = "B", lampes = "4,21,38,55,67,79,5,22,39,56,68" },
+  { octet = 46, ordre = "B", lampes = "6,23,40,57,69" },
+  { octet = 52, ordre = "B", lampes = "7,24,41,58,70,80,8,25,42,59,71,81,9,26,43,60,72,82,10,27,44,61,73" },
+  { octet = 76, ordre = "B", lampes = "11,28,45" },
+  { octet = 81, ordre = "B", lampes = "83,12,29,46,62,74" },
+  { octet = 88, ordre = "B", lampes = "13,30,47" },
+  { octet = 93, ordre = "B", lampes = "84,14,31,48" },
+  { octet = 98, ordre = "B", lampes = "75,85,15,32,49" },
+  { octet = 105, ordre = "B", lampes = "86" },
+]

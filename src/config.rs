@@ -1,0 +1,528 @@
+//! Réglages et profils, enregistrés dans un fichier TOML lisible.
+
+use crate::color::Rgb;
+use crate::effects::Lighting;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Painted {
+    pub led: usize,
+    pub color: Rgb,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct DeviceCfg {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dpi: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rate: Option<u16>,
+    pub lighting: Lighting,
+    /// Touches peintes par-dessus l'effet.
+    pub painted: Vec<Painted>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profile {
+    pub name: String,
+    /// Jeux et applications qui activent ce profil (ex. « cs2.exe »).
+    pub apps: Vec<String>,
+    /// Tous les appareils partagent `lighting`, comme un seul grand tableau.
+    pub sync: bool,
+    pub brightness: f32,
+    pub lighting: Lighting,
+    pub devices: BTreeMap<String, DeviceCfg>,
+    /// Égaliseur intégré du casque.
+    pub sound: crate::device::Sound,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            name: "Principal".into(),
+            apps: vec![],
+            sync: true,
+            brightness: 1.0,
+            lighting: Lighting::default(),
+            devices: BTreeMap::new(),
+            sound: Default::default(),
+        }
+    }
+}
+
+impl Profile {
+    pub fn device(&mut self, key: &str) -> &mut DeviceCfg {
+        self.devices.entry(key.to_string()).or_default()
+    }
+
+    pub fn lighting_for(&self, key: &str) -> Lighting {
+        if self.sync {
+            self.lighting.clone()
+        } else {
+            self.devices.get(key).map(|d| d.lighting.clone()).unwrap_or_default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub autostart: bool,
+    pub start_hidden: bool,
+    pub close_to_tray: bool,
+    /// Éteindre après ce nombre de minutes sans activité (0 = jamais).
+    pub idle_minutes: u32,
+    pub fps: u32,
+    pub auto_profiles: bool,
+    pub iso_keyboard: bool,
+    pub restore_cameras: bool,
+    pub warn_conflicts: bool,
+    pub host_mode: bool,
+    pub motherboard: bool,
+    pub night: bool,
+    pub night_from: u32,
+    pub night_to: u32,
+    pub night_level: f32,
+    /// Voyants dessinés par-dessus l'éclairage du clavier.
+    pub show_caps: bool,
+    pub caps_color: Rgb,
+    pub show_mic: bool,
+    pub mic_color: Rgb,
+    /// Garder les macros et touches reprogrammées dans les jeux.
+    pub macros_in_game: bool,
+    /// Demander une fois par jour à GitHub s'il existe une nouvelle version.
+    pub check_updates: bool,
+    /// Dépôt GitHub (« nom/openperiph ») quand la version n'en connaît pas.
+    pub repo: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            autostart: false,
+            start_hidden: true,
+            close_to_tray: true,
+            idle_minutes: 15,
+            fps: 30,
+            auto_profiles: true,
+            iso_keyboard: false,
+            restore_cameras: true,
+            warn_conflicts: true,
+            host_mode: false,
+            motherboard: true,
+            night: false,
+            night_from: 22,
+            night_to: 7,
+            night_level: 0.3,
+            show_caps: false,
+            caps_color: Rgb::WHITE,
+            show_mic: false,
+            mic_color: Rgb::new(255, 20, 40),
+            macros_in_game: false,
+            check_updates: true,
+            repo: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OledPage {
+    Horloge,
+    Systeme,
+    Morceau,
+    Spectre,
+    Profil,
+    Texte,
+    Image,
+}
+
+impl OledPage {
+    pub const ALL: [(OledPage, &'static str); 7] = [
+        (OledPage::Horloge, "Horloge"),
+        (OledPage::Systeme, "État du PC"),
+        (OledPage::Morceau, "Musique en cours"),
+        (OledPage::Spectre, "Spectre"),
+        (OledPage::Profil, "Profil"),
+        (OledPage::Texte, "Texte"),
+        (OledPage::Image, "Image"),
+    ];
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Oled {
+    pub on: bool,
+    pub pages: Vec<OledPage>,
+    pub seconds: u32,
+    pub text: String,
+}
+
+impl Default for Oled {
+    fn default() -> Self {
+        Self { on: true, pages: vec![OledPage::Horloge, OledPage::Systeme], seconds: 8, text: "Bonjour !".into() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HotAction {
+    Lumieres,
+    ProfilSuivant,
+    PlusLumineux,
+    MoinsLumineux,
+    DpiSuivant,
+    MicroCoupe,
+    SortieSuivante,
+    Ouvrir,
+    Minuteur,
+}
+
+impl HotAction {
+    pub const ALL: [(HotAction, &'static str); 9] = [
+        (HotAction::Lumieres, "Allumer ou éteindre les lumières"),
+        (HotAction::ProfilSuivant, "Profil suivant"),
+        (HotAction::PlusLumineux, "Plus lumineux"),
+        (HotAction::MoinsLumineux, "Moins lumineux"),
+        (HotAction::DpiSuivant, "DPI suivant (800, 1600, 3200)"),
+        (HotAction::MicroCoupe, "Couper ou réactiver le micro"),
+        (HotAction::SortieSuivante, "Sortie audio suivante"),
+        (HotAction::Minuteur, "Démarrer ou arrêter le minuteur"),
+        (HotAction::Ouvrir, "Ouvrir OpenPeriph"),
+    ];
+}
+
+/// Raccourci actif partout dans Windows. `mods` : Alt = 1, Ctrl = 2, Maj = 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hotkey {
+    pub action: HotAction,
+    pub mods: u32,
+    pub vk: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CamValue {
+    pub value: i32,
+    pub auto: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub active: usize,
+    pub settings: Settings,
+    pub profiles: Vec<Profile>,
+    /// Webcam → réglage → valeur.
+    pub cameras: BTreeMap<String, BTreeMap<String, CamValue>>,
+    pub oled: Oled,
+    pub hotkeys: Vec<Hotkey>,
+    /// Appareils (« vid:pid ») que l'utilisateur a essayés puis acceptés. Les autres ne reçoivent rien.
+    pub approved: Vec<String>,
+    /// L'égaliseur du casque a déjà été essayé à bas volume.
+    pub sound_tried: bool,
+    /// Lumières du réseau ajoutées par l'utilisateur.
+    pub connected: Vec<crate::drivers::reseau::Connected>,
+    pub alerts: Vec<crate::alerts::Alert>,
+    /// Dernière durée choisie pour le minuteur, en minutes.
+    pub timer: u32,
+    pub macros: Vec<crate::macros::Macro>,
+    /// Effets composés, gardés pour resservir dans n'importe quel profil.
+    pub effects: Vec<SavedEffect>,
+}
+
+/// Un effet et ses calques, à garder ou à partager.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedEffect {
+    pub effect_name: String,
+    pub lighting: Lighting,
+}
+
+fn file_name(name: &str, default: &str) -> String {
+    let n: String = name.chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '-' }).collect();
+    if n.trim().is_empty() { default.into() } else { n.trim().into() }
+}
+
+impl SavedEffect {
+    pub fn export(&self) -> Result<PathBuf, String> {
+        let dir = Config::dir().join("effets");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join(format!("{}.toml", file_name(&self.effect_name, "Effet")));
+        std::fs::write(&file, toml::to_string_pretty(self).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        Ok(file)
+    }
+    pub fn import(text: &str) -> Result<Self, String> {
+        let mut e: Self = toml::from_str(text).map_err(|_| "ce n'est pas un effet OpenPeriph".to_string())?;
+        e.effect_name = e.effect_name.chars().take(28).collect();
+        e.lighting.fix();
+        Ok(e)
+    }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], timer: 25, macros: vec![], effects: vec![] }
+    }
+}
+
+fn default_hotkeys() -> Vec<Hotkey> {
+    // Ctrl + Alt seuls valent AltGr sur un clavier français : on ajoute Maj.
+    [(HotAction::Lumieres, 0x4C), (HotAction::ProfilSuivant, 0x50), (HotAction::PlusLumineux, 0x26), (HotAction::MoinsLumineux, 0x28), (HotAction::MicroCoupe, 0x4D)]
+        .map(|(action, vk)| Hotkey { action, mods: 7, vk })
+        .to_vec()
+}
+
+fn starter_profiles() -> Vec<Profile> {
+    use crate::effects::Effect::*;
+    let p = |name: &str, effect, colors: &[&str], speed, brightness| Profile {
+        name: name.into(),
+        brightness,
+        lighting: Lighting {
+            effect,
+            colors: colors.iter().filter_map(|c| Rgb::parse(c)).collect(),
+            speed,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    vec![
+        p("Principal", ArcEnCiel, &["7A3CFF", "00D1FF"], 0.45, 1.0),
+        p("Concentration", Statique, &["FFB46B"], 0.4, 0.45),
+        p("Jeu", Vague, &["FF1E3C", "FF7A00", "5A00FF"], 0.6, 1.0),
+        p("Aurore", Aurore, &["00FFA3", "00B3FF", "8A2BFF"], 0.35, 0.8),
+    ]
+}
+
+impl Profile {
+    /// Écrit le profil dans un fichier à partager.
+    pub fn export(&self) -> Result<PathBuf, String> {
+        let dir = Config::dir().join("profils");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let file = dir.join(format!("{}.toml", file_name(&self.name, "Profil")));
+        std::fs::write(&file, toml::to_string_pretty(self).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        Ok(file)
+    }
+
+    pub fn import(text: &str) -> Result<Self, String> {
+        let t: toml::Table = toml::from_str(text).map_err(|_| "ce n'est pas un profil OpenPeriph".to_string())?;
+        if !t.contains_key("lighting") || !t.contains_key("name") {
+            return Err("ce n'est pas un profil OpenPeriph".into());
+        }
+        let mut p: Profile = toml::from_str(text).map_err(|_| "ce profil est abîmé".to_string())?;
+        p.name = p.name.chars().take(28).collect();
+        // Un profil reçu ne doit pas s'activer tout seul ni changer les DPI de la souris.
+        p.apps.clear();
+        p.sound.on = false;
+        p.devices.values_mut().for_each(|d| (d.dpi, d.rate) = (None, None));
+        let mut c = Config { profiles: vec![p], ..Default::default() };
+        c.sanitize();
+        Ok(c.profiles.remove(0))
+    }
+}
+
+impl Settings {
+    /// La nuit peut passer minuit (22 h à 7 h).
+    pub fn is_night(&self, hour: u32) -> bool {
+        self.night
+            && if self.night_from <= self.night_to {
+                (self.night_from..self.night_to).contains(&hour)
+            } else {
+                hour >= self.night_from || hour < self.night_to
+            }
+    }
+}
+
+impl Config {
+    /// Remet les valeurs dans leurs limites (fichier modifié à la main, version antérieure).
+    pub fn sanitize(&mut self) {
+        if self.profiles.is_empty() {
+            self.profiles.push(Profile::default());
+        }
+        self.active = self.active.min(self.profiles.len() - 1);
+        for p in &mut self.profiles {
+            let l = crate::drivers::arctis_eq::LIMIT;
+            p.sound.bands.iter_mut().for_each(|b| *b = if b.is_finite() { b.clamp(-l, l) } else { 0.0 });
+            p.sound.sidetone = p.sound.sidetone.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+        }
+        self.alerts.iter_mut().for_each(crate::alerts::Alert::fix);
+        self.macros.iter_mut().for_each(crate::macros::Macro::fix);
+        self.effects.iter_mut().for_each(|e| e.lighting.fix());
+        self.timer = self.timer.clamp(1, 600);
+        self.oled.seconds = self.oled.seconds.clamp(3, 120);
+        let n = &mut self.settings;
+        (n.night_from, n.night_to) = (n.night_from.min(23), n.night_to.min(23));
+        n.night_level = if n.night_level.is_finite() { n.night_level.clamp(0.0, 1.0) } else { 0.3 };
+        self.settings.fps = self.settings.fps.clamp(10, 60);
+        for p in &mut self.profiles {
+            p.brightness = if p.brightness.is_finite() { p.brightness.clamp(0.0, 1.0) } else { 1.0 };
+            p.lighting.fix();
+            for d in p.devices.values_mut() {
+                d.lighting.fix();
+            }
+        }
+    }
+
+    pub fn dir() -> PathBuf {
+        // Les tests ne touchent jamais aux vrais réglages ni aux copies de sécurité.
+        if cfg!(test) {
+            return std::env::temp_dir().join("OpenPeriph-tests");
+        }
+        Self::base().join("OpenPeriph")
+    }
+
+    fn base() -> PathBuf {
+        let base = if cfg!(windows) {
+            std::env::var_os("APPDATA").map(PathBuf::from)
+        } else {
+            std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        };
+        base.unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    /// L'application s'appelait Prisme jusqu'à la version 1.4 : reprend ses réglages,
+    /// ses accords par appareil et ses copies de sécurité. L'ancien dossier reste intact.
+    pub fn adopt_old() -> Option<String> {
+        match adopt(&Self::base().join("Prisme"), &Self::dir()) {
+            Ok(true) => Some("Réglages repris de Prisme".into()),
+            Ok(false) => None,
+            Err(e) => Some(format!("Les réglages de Prisme n'ont pas pu être repris : {e}")),
+        }
+    }
+
+    fn path() -> PathBuf {
+        Self::dir().join("reglages.toml")
+    }
+
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut c: Config = toml::from_str(text).map_err(|e| e.to_string())?;
+        c.sanitize();
+        Ok(c)
+    }
+
+    /// Le deuxième élément est un message si le fichier était illisible.
+    pub fn load() -> (Self, Option<String>) {
+        let path = Self::path();
+        let Ok(text) = std::fs::read_to_string(&path) else { return (Self::default(), None) };
+        match Self::parse(&text) {
+            Ok(c) => (c, None),
+            Err(e) => {
+                let backup = path.with_extension("illisible.toml");
+                let _ = std::fs::rename(&path, &backup);
+                (
+                    Self::default(),
+                    Some(format!("Réglages illisibles, copie gardée dans {} ({})", backup.display(), e.lines().next().unwrap_or(""))),
+                )
+            }
+        }
+    }
+
+    /// Écrit d'abord un fichier temporaire : une coupure de courant ne peut pas
+    /// laisser un fichier à moitié écrit.
+    pub fn save(&self) -> Result<(), String> {
+        let path = Self::path();
+        let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(Self::dir()).map_err(|e| e.to_string())?;
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    }
+}
+
+/// Copie `old` vers `new` si `new` n'existe pas encore. Passe par un dossier provisoire :
+/// une copie interrompue ne laisse jamais des réglages à moitié repris.
+fn adopt(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<bool> {
+    fn copy(a: &std::path::Path, b: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(b)?;
+        for e in std::fs::read_dir(a)? {
+            let e = e?;
+            let to = b.join(e.file_name());
+            let kind = e.file_type()?;
+            if kind.is_dir() {
+                copy(&e.path(), &to)?;
+            } else if kind.is_file() {
+                std::fs::copy(e.path(), &to)?;
+            }
+        }
+        Ok(())
+    }
+    if new.exists() || !old.join("reglages.toml").is_file() {
+        return Ok(false);
+    }
+    let tmp = new.with_extension("copie");
+    let _ = std::fs::remove_dir_all(&tmp);
+    copy(old, &tmp)?;
+    std::fs::rename(&tmp, new)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reprend_les_reglages_de_prisme() {
+        let d = std::env::temp_dir().join(format!("openperiph-reprise-{}", std::process::id()));
+        let (old, new) = (d.join("Prisme"), d.join("OpenPeriph"));
+        assert!(!adopt(&old, &new).unwrap(), "rien à reprendre");
+        std::fs::create_dir_all(old.join("sauvegardes")).unwrap();
+        std::fs::write(old.join("sauvegardes/souris.bin"), [1, 2, 3]).unwrap();
+        std::fs::write(old.join("reglages.toml"), "approved = [\"1038:161c\"]\n[[macros]]\nvk = 65\naction = { prisme = { action = \"lumieres\" } }\n").unwrap();
+        assert!(adopt(&old, &new).unwrap());
+        let c = Config::parse(&std::fs::read_to_string(new.join("reglages.toml")).unwrap()).unwrap();
+        assert_eq!(c.approved, ["1038:161c"]);
+        assert_eq!(c.macros[0].action, crate::macros::Action::Commande { action: HotAction::Lumieres });
+        assert_eq!(std::fs::read(new.join("sauvegardes/souris.bin")).unwrap(), [1, 2, 3]);
+        assert!(old.join("reglages.toml").is_file(), "l'ancien dossier reste");
+        // Une deuxième fois, les réglages actuels ne sont pas écrasés.
+        std::fs::write(new.join("reglages.toml"), "timer = 5\n").unwrap();
+        assert!(!adopt(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("reglages.toml")).unwrap(), "timer = 5\n");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn aller_retour() {
+        let mut c = Config::default();
+        let d = c.profiles[0].device("1038:161c");
+        d.dpi = Some(1600);
+        d.painted.push(Painted { led: 3, color: Rgb::new(1, 2, 3) });
+        c.profiles[1].apps.push("cs2.exe".into());
+        c.cameras.entry("Webcam".into()).or_default().insert("Zoom".into(), CamValue { value: 120, auto: false });
+        let t = toml::to_string_pretty(&c).unwrap();
+        assert_eq!(Config::parse(&t).unwrap(), c);
+    }
+
+    #[test]
+    fn partage_de_profil() {
+        let mut p = Profile { name: "Été/hiver".into(), apps: vec!["cs2.exe".into()], ..Default::default() };
+        p.device("046d:c08b").dpi = Some(12000);
+        let f = p.export().unwrap();
+        assert_eq!(f.file_name().unwrap(), "Été-hiver.toml");
+        let q = Profile::import(&std::fs::read_to_string(f).unwrap()).unwrap();
+        assert_eq!((q.name.as_str(), q.apps.len(), q.devices["046d:c08b"].dpi), ("Été/hiver", 0, None));
+        assert_eq!(q.lighting, p.lighting);
+        assert!(Profile::import("a = 1").is_err());
+        assert!(Profile::import("pas du toml").is_err());
+    }
+
+    #[test]
+    fn nuit_passe_minuit() {
+        let s = Settings { night: true, ..Default::default() };
+        assert_eq!([21, 22, 0, 6, 7, 12].map(|h| s.is_night(h)), [false, true, true, true, false, false]);
+        let s = Settings { night: true, night_from: 1, night_to: 5, ..Default::default() };
+        assert_eq!([0, 1, 4, 5].map(|h| s.is_night(h)), [false, true, true, false]);
+        assert!(!Settings::default().is_night(23));
+    }
+
+    #[test]
+    fn fichier_abime_ou_ancien() {
+        assert!(Config::parse("pas du toml ===").is_err());
+        let c = Config::parse("active = 99\n[settings]\nfps = 9000\n[[profiles]]\nname = \"X\"\nbrightness = 7.0\n").unwrap();
+        assert_eq!((c.active, c.settings.fps, c.profiles[0].brightness), (0, 60, 1.0));
+        assert_eq!(Config::parse("profiles = []").unwrap().profiles.len(), 1);
+    }
+}

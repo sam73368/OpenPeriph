@@ -1,0 +1,21 @@
+# Wushi : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "JSAUX RGB Docking Station"
+marque = "Wushi"
+type = "autre"
+lumieres = ["Dock Zone 1", "Dock Zone 2", "Dock Zone 3", "Dock Zone 4"]
+modele = [
+  { vid = 0x306F, pid = 0x1234 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 65
+octets = "16 01 01 02"
+[[appareil.image]]
+envoi = "reglage"
+taille = 65
+octets = "16 01 01 02"
+couleurs = [{ octet = 4, lampes = "0-3" }]

@@ -1,0 +1,83 @@
+# Witmod : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Witmod Keyboard"
+marque = "Witmod"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow"]
+modele = [
+  { vid = 0x0416, pid = 0xC345, interface = 2 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 64
+octets = "01 0D"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 64
+octets = "01 07 00 00 00 00 0A 04"
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 00 36"
+couleurs = [
+  { octet = 6, pas = 6, lampes = "0,1" },
+  { octet = 15, lampes = "2-4" },
+  { octet = 27, lampes = "5-15" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 01 36"
+couleurs = [{ octet = 18, lampes = "16-28" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 02 36"
+couleurs = [
+  { octet = 6, lampes = "29-32" },
+  { octet = 30, lampes = "33-42" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 03 36"
+couleurs = [
+  { octet = 6, lampes = "43-45" },
+  { octet = 18, lampes = "46-49" },
+  { octet = 42, pas = 6, lampes = "50,51" },
+  { octet = 51, lampes = "52-54" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 04 36"
+couleurs = [
+  { octet = 6, lampes = "55-61" },
+  { octet = 30, pas = 24, lampes = "62,63" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 05 36"
+couleurs = [
+  { octet = 6, lampes = "64-73" },
+  { octet = 42, pas = 6, lampes = "74,75" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 06 36"
+couleurs = [
+  { octet = 12, lampes = "76-78" },
+  { octet = 30, pas = 12, lampes = "79,80" },
+  { octet = 45, lampes = "81-83" },
+  { octet = 57, lampes = "84" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "01 0F 00 00 07 12"
+couleurs = [{ octet = 6, lampes = "85,86" }]

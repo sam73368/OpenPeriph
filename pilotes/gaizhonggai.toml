@@ -1,0 +1,104 @@
+# GaiZhongGai : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "GaiZhongGai 68+4 PRO"
+marque = "GaiZhongGai"
+type = "clavier"
+lumieres = ["Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Menu", "Key: Right Fn", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: Page Down", "Key: Escape", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Print Screen", "Key: Page Up"]
+modele = [
+  { vid = 0x3061, pid = 0x4700, interface = 3 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 10"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "0-20" }]
+pause = 2
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 11"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "21-41" }]
+pause = 2
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 12"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "42-62" }]
+pause = 2
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 13"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "63-67" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 FF"
+
+[[appareil]]
+nom = "GaiZhongGai 42 PRO"
+marque = "GaiZhongGai"
+type = "clavier"
+lumieres = ["Key: Right Arrow", "Key: Down Arrow", "Key: Left Arrow", "Key: Right Fn", "Key: Space", "Key: Left Alt", "Key: Left Windows", "Key: Left Control", "Key: Right Shift", "Key: Up Arrow", "Key: /", "Key: M", "Key: N", "Key: B", "Key: V", "Key: C", "Key: X", "Key: Z", "Key: Left Shift", "Key: Enter", "Key: L", "Key: K", "Key: J", "Key: H", "Key: G", "Key: F", "Key: D", "Key: S", "Key: A", "Key: Caps Lock", "Key: Backspace", "Key: P", "Key: O", "Key: I", "Key: U", "Key: Y", "Key: T", "Key: R", "Key: E", "Key: W", "Key: Q", "Key: Escape"]
+places = [[1.0, 1.0], [0.667, 1.0], [0.333, 1.0], [1.0, 0.909], [0.0, 0.909], [0.667, 0.818], [0.333, 0.818], [0.0, 0.818], [1.0, 0.727], [0.667, 0.727], [0.333, 0.727], [0.0, 0.727], [1.0, 0.636], [0.667, 0.636], [0.333, 0.636], [0.0, 0.636], [1.0, 0.545], [0.667, 0.545], [0.0, 0.545], [1.0, 0.455], [0.333, 0.455], [0.0, 0.455], [1.0, 0.364], [0.667, 0.364], [0.333, 0.364], [0.0, 0.364], [1.0, 0.273], [0.667, 0.273], [0.333, 0.273], [0.0, 0.273], [1.0, 0.182], [0.667, 0.182], [0.333, 0.182], [0.0, 0.182], [1.0, 0.091], [0.667, 0.091], [0.333, 0.091], [0.0, 0.091], [1.0, 0.0], [0.667, 0.0], [0.333, 0.0], [0.0, 0.0]]
+modele = [
+  { vid = 0x3061, pid = 0x4701, interface = 3 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 10"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "0-20" }]
+pause = 2
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 11"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "21-41" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 FF"
+
+[[appareil]]
+nom = "GaiZhongGai 17+4+Touch PRO"
+marque = "GaiZhongGai"
+type = "clavier"
+lumieres = ["Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Menu", "Key: Right Fn", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: Page Down", "Key: Escape", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Print Screen", "Key: Page Up", "Key: Number Pad Enter", "Key: Number Pad .", "Key: Number Pad 0", "Key: Number Pad 3", "Key: Number Pad 2", "Key: Number Pad 1", "Key: Number Pad 6", "Key: Number Pad 5", "Key: Number Pad 4", "Key: Number Pad +", "Key: Number Pad 9", "Key: Number Pad 8", "Key: Number Pad 7", "Key: Number Pad -", "Key: Number Pad *", "Key: Number Pad /", "Key: Num Lock", "RGB Strip 1", "RGB Strip 2", "RGB Strip 3"]
+modele = [
+  { vid = 0x3061, pid = 0x4770, interface = 3 },
+  { vid = 0x3061, pid = 0x4772, nom = "GaiZhongGai 20 PRO", interface = 3 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 10"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "68-87" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 FF"
+
+[[appareil]]
+nom = "GaiZhongGai 17 PRO"
+marque = "GaiZhongGai"
+type = "clavier"
+lumieres = ["Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Menu", "Key: Right Fn", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: Page Down", "Key: Escape", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Print Screen", "Key: Page Up", "Key: Number Pad Enter", "Key: Number Pad .", "Key: Number Pad 0", "Key: Number Pad 3", "Key: Number Pad 2", "Key: Number Pad 1", "Key: Number Pad 6", "Key: Number Pad 5", "Key: Number Pad 4", "Key: Number Pad +", "Key: Number Pad 9", "Key: Number Pad 8", "Key: Number Pad 7", "Key: Number Pad -", "Key: Number Pad *", "Key: Number Pad /", "Key: Num Lock"]
+modele = [
+  { vid = 0x3061, pid = 0x4771, interface = 3 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 10"
+couleurs = [{ octet = 2, ordre = "GRB", lampes = "68-84" }]
+[[appareil.fermeture]]
+envoi = "sortie"
+taille = 65
+octets = "00 FF"

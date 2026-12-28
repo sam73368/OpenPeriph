@@ -1,0 +1,340 @@
+//! Appareils Razer Chroma. Chaque commande est un rapport de 90 octets avec
+//! une somme de contrôle. Porté d'OpenRGB (Adam Honse, GPL-2.0-or-later),
+//! lui-même basé sur OpenRazer.
+
+mod souris;
+mod table;
+
+use super::{key, Entry};
+use crate::color::Rgb;
+use crate::device::*;
+use crate::transport::Transport;
+use souris::MouseSpec;
+use table::RAZER;
+
+pub const VID: u16 = 0x1532;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Matrix {
+    Standard,
+    Extended,
+    Linear,
+}
+
+pub struct RazerSpec {
+    pub pid: u16,
+    pub name: &'static str,
+    pub kind: DeviceKind,
+    pub matrix: Matrix,
+    pub txid: u8,
+    pub led: u8,
+    pub rows: u8,
+    pub cols: u8,
+    pub iface: i32,
+    pub page: u16,
+    pub usage: u16,
+}
+
+/// Ces appareils doivent d'abord passer en mode logiciel.
+const NEEDS_SOFTWARE_MODE: &[u16] = &[0x0068, 0x0F07, 0x0F26];
+
+pub fn spec(pid: u16) -> Option<&'static RazerSpec> {
+    RAZER.iter().find(|s| s.pid == pid)
+}
+
+pub fn catalog() -> Vec<Entry> {
+    RAZER
+        .iter()
+        .map(|s| Entry::new(VID, s.pid, s.name, (s.iface, s.page, s.usage), move |t| Ok(Box::new(Razer::open(t, s)?) as _)))
+        .collect()
+}
+
+/// Rapport complet : 1 octet d'identifiant HID (0) + 90 octets.
+fn report(txid: u8, class: u8, id: u8, size: u8, args: &[u8]) -> [u8; 91] {
+    let mut r = [0u8; 91];
+    r[2] = txid;
+    r[6] = size;
+    r[7] = class;
+    r[8] = id;
+    r[9..9 + args.len()].copy_from_slice(args);
+    r[89] = r[3..89].iter().fold(0, |a, b| a ^ b);
+    r
+}
+
+pub struct Razer {
+    t: Box<dyn Transport>,
+    mouse: Option<&'static MouseSpec>,
+    s: &'static RazerSpec,
+    desc: DeviceDesc,
+}
+
+impl Razer {
+    pub fn open(t: Box<dyn Transport>, s: &'static RazerSpec) -> Res<Self> {
+        let (rows, cols) = (s.rows as usize, s.cols as usize);
+        let at = |i: usize, n: usize| if n < 2 { 0.5 } else { i as f32 / (n - 1) as f32 };
+        let leds = (0..rows * cols)
+            .map(|i| {
+                let (r, c) = (i / cols, i % cols);
+                let (x, y) = if s.kind == DeviceKind::Mousepad && cols > 4 {
+                    around(at(c, cols))
+                } else {
+                    (at(c, cols), at(r, rows))
+                };
+                Led { x, y, name: format!("Lumière {}", i + 1) }
+            })
+            .collect();
+        let mut d = Self {
+            t,
+            mouse: souris::MICE.iter().find(|m| m.pid == s.pid),
+            s,
+            desc: DeviceDesc {
+                key: key(VID, s.pid),
+                name: s.name.into(),
+                vendor: "Razer".into(),
+                kind: s.kind,
+                layout: Layout::Grid { rows, cols },
+                leds,
+                dpi: None,
+                rates: vec![],
+                rate: 0,
+                host_mode: None,
+                screen: false,
+                sound: false,
+                fps: if rows > 2 { 20 } else { 30 },
+            },
+        };
+        if NEEDS_SOFTWARE_MODE.contains(&s.pid) {
+            d.send(0x00, 0x04, 2, &[0x03, 0])?;
+        }
+        // Luminosité matérielle au maximum : OpenPeriph gère la sienne.
+        let args = [0, s.led, 0xFF];
+        match s.matrix {
+            Matrix::Extended => d.send(0x0F, 0x04, 3, &args)?,
+            _ => d.send(0x03, 0x03, 3, &args)?,
+        }
+        // Lecture seule : une souris muette garde simplement ses réglages cachés.
+        if let Some(m) = d.mouse {
+            if let Ok(current) = d.read_dpi(m) {
+                d.desc.dpi = Some(DpiInfo { min: 100, max: m.dpi_max, step: 50, current });
+                if m.rate_max > 0 {
+                    if let Ok(hz) = d.read_rate(m) {
+                        d.desc.rate = hz;
+                        d.desc.rates = RATES.iter().map(|r| r.0).filter(|r| *r <= m.rate_max).collect();
+                    }
+                }
+            }
+        }
+        Ok(d)
+    }
+
+    fn send(&mut self, class: u8, id: u8, size: u8, args: &[u8]) -> Res<()> {
+        let r = report(self.s.txid, class, id, size, args);
+        self.t.feature(&r)
+    }
+}
+
+/// Fréquence, code des anciens modèles (0 = impossible), code des modèles récents.
+const RATES: [(u16, u8, u8); 6] = [(125, 8, 0x40), (500, 2, 0x10), (1000, 1, 0x08), (2000, 0, 0x04), (4000, 0, 0x02), (8000, 0, 0x01)];
+
+impl Razer {
+    /// Pose une question et attend la réponse, comme OpenRazer.
+    fn ask(&mut self, txid: u8, class: u8, id: u8, size: u8, args: &[u8]) -> Res<[u8; 80]> {
+        self.t.feature(&report(txid, class, id, size, args))?;
+        for _ in 0..12 {
+            std::thread::sleep(std::time::Duration::from_millis(4));
+            let mut b = [0u8; 91];
+            if self.t.get_feature(&mut b)? < 90 {
+                return Err(DeviceError::Timeout);
+            }
+            match b[1] {
+                // Occupée, ou réponse d'une autre question
+                0 | 1 => continue,
+                2 if (b[7], b[8]) == (class, id) => return Ok(b[9..89].try_into().unwrap()),
+                2 => continue,
+                4 => return Err(DeviceError::Timeout),
+                _ => return Err(DeviceError::Protocol("la souris a refusé la commande".into())),
+            }
+        }
+        Err(DeviceError::Timeout)
+    }
+
+    fn read_dpi(&mut self, m: &MouseSpec) -> Res<u16> {
+        let r = self.ask(m.txid, 0x04, 0x85, 7, &[0])?;
+        match u16::from_be_bytes([r[1], r[2]]) {
+            d if (50..=50_000).contains(&d) => Ok(d),
+            d => Err(DeviceError::Protocol(format!("DPI illisible ({d})"))),
+        }
+    }
+
+    fn read_rate(&mut self, m: &MouseSpec) -> Res<u16> {
+        let r = if m.rate_new { self.ask(m.rate_txid, 0x00, 0xC0, 1, &[])?[1] } else { self.ask(m.rate_txid, 0x00, 0x85, 1, &[])?[0] };
+        let found = RATES.iter().find(|x| r != 0 && r == if m.rate_new { x.2 } else { x.1 });
+        found.map(|x| x.0).ok_or(DeviceError::Protocol("fréquence illisible".into()))
+    }
+
+    /// La souris garde ces deux réglages : le garde-fou ne s'ouvre que le temps de l'envoi.
+    fn set(&mut self, txid: u8, class: u8, id: u8, size: u8, args: &[u8]) -> Res<()> {
+        self.t.unlock(true);
+        let r = self.ask(txid, class, id, size, args);
+        self.t.unlock(false);
+        r.map(|_| ())
+    }
+}
+
+/// La bande lumineuse d'un tapis en fait le tour : haut droit, puis bas, puis haut gauche.
+pub fn around(t: f32) -> (f32, f32) {
+    // côté droit (0.75), bas (1), côté gauche (0.75)
+    let p = t * 2.5;
+    if p < 0.75 {
+        (1.0, 0.25 + p)
+    } else if p < 1.75 {
+        (1.0 - (p - 0.75), 1.0)
+    } else {
+        (0.0, 1.0 - (p - 1.75))
+    }
+}
+
+impl Device for Razer {
+    fn desc(&self) -> &DeviceDesc {
+        &self.desc
+    }
+
+    fn write_leds(&mut self, colors: &[Rgb]) -> Res<()> {
+        let cols = self.s.cols as usize;
+        let last = self.s.cols - 1;
+        for (row, line) in colors.chunks(cols).take(self.s.rows as usize).enumerate() {
+            let rgb = line.iter().flat_map(|c| [c.r, c.g, c.b]);
+            let n = (line.len() * 3) as u8;
+            let row = row as u8;
+            let (class, id, size, head): (u8, u8, u8, Vec<u8>) = match self.s.matrix {
+                Matrix::Standard => (0x03, 0x0B, n + 4, vec![0xFF, row, 0, last]),
+                Matrix::Extended => (0x0F, 0x03, n + 5, vec![0, 0, row, 0, last]),
+                Matrix::Linear => (0x03, 0x0C, 0x32, vec![0, last]),
+            };
+            let args: Vec<u8> = head.into_iter().chain(rgb).collect();
+            self.send(class, id, size, &args)?;
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        match self.s.matrix {
+            Matrix::Extended => self.send(0x0F, 0x02, 0x0C, &[0, 0, 0x08]),
+            _ => self.send(0x03, 0x0A, 2, &[0x05, 0]),
+        }
+    }
+
+    fn set_dpi(&mut self, dpi: u16) -> Res<u16> {
+        let m = self.mouse.ok_or(DeviceError::Unsupported)?;
+        let dpi = dpi.clamp(100, m.dpi_max);
+        // Déjà la bonne valeur : rien à enregistrer dans la souris.
+        if self.read_dpi(m)? != dpi {
+            let [a, b] = dpi.to_be_bytes();
+            self.set(m.txid, 0x04, 0x05, 7, &[1, a, b, a, b, 0, 0])?;
+        }
+        let now = self.read_dpi(m)?;
+        if let Some(d) = &mut self.desc.dpi {
+            d.current = now;
+        }
+        Ok(now)
+    }
+
+    fn set_rate(&mut self, hz: u16) -> Res<u16> {
+        let m = self.mouse.filter(|m| m.rate_max >= hz).ok_or(DeviceError::Unsupported)?;
+        let x = RATES.iter().find(|x| x.0 == hz && (m.rate_new || x.1 != 0)).ok_or(DeviceError::Unsupported)?;
+        if self.read_rate(m)? != hz {
+            if m.rate_new {
+                self.set(m.rate_txid, 0x00, 0x40, 2, &[0, x.2])?;
+                if m.rate_again != 0 {
+                    self.set(m.rate_again, 0x00, 0x40, 2, &[1, x.2])?;
+                }
+            } else {
+                self.set(m.rate_txid, 0x00, 0x05, 1, &[x.1])?;
+            }
+        }
+        self.desc.rate = self.read_rate(m)?;
+        Ok(self.desc.rate)
+    }
+
+    fn release(&mut self) {
+        if NEEDS_SOFTWARE_MODE.contains(&self.s.pid) {
+            let _ = self.send(0x00, 0x04, 2, &[0, 0]);
+        }
+    }
+}
+
+/// Fausse souris : garde le DPI et la fréquence.
+#[cfg(test)]
+pub fn simulated_mouse() -> crate::transport::Sim {
+    let (mut dpi, mut rate, mut rate2) = ([6u8, 0x40], 2u8, 0x10u8);
+    crate::transport::Sim::new(move |q| {
+        let mut r = q.to_vec();
+        r[1] = 2;
+        match (q[7], q[8]) {
+            (4, 0x85) => r[10..12].copy_from_slice(&dpi),
+            (4, 5) => dpi = [q[10], q[11]],
+            (0, 0x85) => r[9] = rate,
+            (0, 5) => rate = q[9],
+            (0, 0xC0) => r[10] = rate2,
+            (0, 0x40) => rate2 = q[10],
+            _ => return None,
+        }
+        Some(r)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transport::Sim;
+
+    /// Octets attendus : calculés avec les fonctions d'OpenRazer (razerchromacommon.c).
+    #[test]
+    fn dpi_et_frequence() {
+        use crate::guard::{Guard, Rules};
+        for m in souris::MICE {
+            let (s, log) = simulated_mouse().logged();
+            let mut d = Razer::open(Box::new(Guard::new(Box::new(s), Rules::Vendor(VID))), spec(m.pid).unwrap()).unwrap();
+            assert_eq!(d.desc.dpi, Some(DpiInfo { min: 100, max: m.dpi_max, step: 50, current: 1600 }));
+            let sets = |l: &crate::transport::Log| l.lock().unwrap().iter().filter(|q| matches!((q[7], q[8]), (4, 5) | (0, 5 | 0x40))).cloned().collect::<Vec<_>>();
+            assert!(sets(&log).is_empty(), "ouvrir ne change rien");
+            assert_eq!(d.set_dpi(1600), Ok(1600));
+            assert!(sets(&log).is_empty(), "même valeur : rien n'est envoyé");
+            assert_eq!(d.set_dpi(3200), Ok(3200));
+            let q = &sets(&log)[0];
+            assert_eq!(&q[..16], &[0, 0, m.txid, 0, 0, 0, 7, 4, 5, 1, 0x0C, 0x80, 0x0C, 0x80, 0, 0]);
+            assert_eq!(q[89], 7 ^ 4 ^ 5 ^ 1);
+            if m.rate_max > 0 {
+                assert_eq!(d.set_rate(1000), Ok(1000));
+                let n = if m.rate_again != 0 { 3 } else { 2 };
+                assert_eq!(sets(&log).len(), n);
+                assert_eq!(d.set_rate(d.desc.rates.last().copied().unwrap()), Ok(m.rate_max));
+            }
+        }
+        // Le garde-fou refuse le même message en dehors d'un réglage demandé.
+        let mut g = Guard::new(Box::new(Sim::silent()), Rules::Vendor(VID));
+        assert!(crate::transport::Transport::feature(&mut g, &report(0x1F, 4, 5, 7, &[1, 3, 0x20, 3, 0x20])).is_err());
+    }
+
+    #[test]
+    fn tous_les_appareils_tiennent_dans_un_rapport() {
+        for s in RAZER {
+            let mut d = Razer::open(Box::new(Sim::silent()), s).unwrap();
+            let n = d.desc.leds.len();
+            d.write_leds(&vec![Rgb::WHITE; n]).unwrap();
+        }
+    }
+
+    #[test]
+    fn goliathus_octet_par_octet() {
+        let (s, log) = Sim::silent().logged();
+        let mut d = Razer::open(Box::new(s), spec(0x0C01).unwrap()).unwrap();
+        log.lock().unwrap().clear();
+        d.write_leds(&[Rgb::new(0x10, 0x20, 0x40)]).unwrap();
+        let l = log.lock().unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].len(), 91);
+        // identifiant, état, transaction, 2 octets restants, protocole, taille, classe, commande
+        assert_eq!(&l[0][..9], &[0, 0, 0x3F, 0, 0, 0, 8, 0x0F, 0x03]);
+        assert_eq!(&l[0][9..17], &[0, 0, 0, 0, 0, 0x10, 0x20, 0x40]);
+        assert_eq!(l[0][89], 8 ^ 0x0F ^ 0x03 ^ 0x10 ^ 0x20 ^ 0x40);
+        assert_eq!(&l[1][6..12], &[0x0C, 0x0F, 0x02, 0, 0, 0x08]);
+    }
+}

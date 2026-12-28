@@ -1,0 +1,66 @@
+# Luxafor : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Luxafor Flag"
+marque = "Luxafor"
+type = "autre"
+lumieres = ["Flag LED", "Flag LED", "Flag LED", "Rear LED", "Rear LED", "Rear LED"]
+modele = [
+  { vid = 0x04D8, pid = 0xF372 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 01 00 00 00 64"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 02 00 00 00 64"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 03 00 00 00 64"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 04 00 00 00 64"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 05 00 00 00 64"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 06 00 00 00 64"
+[[appareil.image]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 01 00 00 00 64"
+couleurs = [{ octet = 3, lampes = "0" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 02 00 00 00 64"
+couleurs = [{ octet = 3, lampes = "1" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 03 00 00 00 64"
+couleurs = [{ octet = 3, lampes = "2" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 04 00 00 00 64"
+couleurs = [{ octet = 3, lampes = "3" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 05 00 00 00 64"
+couleurs = [{ octet = 3, lampes = "4" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 9
+octets = "00 01 06 00 00 00 64"
+couleurs = [{ octet = 3, lampes = "5" }]

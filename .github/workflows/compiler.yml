@@ -1,0 +1,51 @@
+name: Compiler OpenPeriph
+on:
+  push:
+    branches: [main]
+    # Pousser une étiquette « v1.5.0 » compile et publie la version.
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      # OpenPeriph retient d'où il vient : c'est là qu'il cherchera ses mises à jour.
+      OPENPERIPH_DEPOT: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: L'étiquette correspond à Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Installateur
+        shell: bash
+        run: |
+          choco install nsis -y --no-progress
+          mkdir sortie
+          cp target/release/openperiph.exe sortie/OpenPeriph.exe
+          cd installateur
+          "/c/Program Files (x86)/NSIS/makensis.exe" -V2 "-DEXE=..\\target\\release\\openperiph.exe" openperiph.nsi
+          mv OpenPeriph-Installation.exe ../sortie/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openperiph
+          path: sortie/
+  publier:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: openperiph
+          path: sortie
+      - run: gh release create "$GITHUB_REF_NAME" sortie/* --repo "$GITHUB_REPOSITORY" --title "OpenPeriph ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

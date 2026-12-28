@@ -1,0 +1,150 @@
+# Fnatic : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Fnatic Streak"
+marque = "Fnatic"
+type = "clavier"
+lumieres = ["Key: Fn Lock", "Key: Escape", "Key: `", "Key: Tab", "Key: Caps Lock", "Key: Left Shift", "Key: Left Control", "Key: F1", "Key: 1", "Key: Q", "Key: A", "Key: \\ (ISO)", "Key: Left Windows", "Key: F2", "Key: 2", "Key: W", "Key: S", "Key: Z", "Key: Left Alt", "Key: F3", "Key: 3", "Key: E", "Key: D", "Key: X", "Lumière 25", "Key: F4", "Key: 4", "Key: R", "Key: F", "Key: C", "Lumière 31", "Key: F5", "Key: 5", "Key: T", "Key: G", "Key: V", "Key: Space", "Key: F6", "Key: 6", "Key: Y", "Key: H", "Key: B", "Lumière 43", "Key: F7", "Key: 7", "Key: U", "Key: J", "Key: N", "Lumière 49", "Key: F8", "Key: 8", "Key: I", "Key: K", "Key: M", "Lumière 55", "Key: F9", "Key: 9", "Key: O", "Key: L", "Key: ,", "Key: Right Alt", "Key: 0", "Key: -", "Key: P", "Key: ;", "Key: .", "Key: /", "Key: F10", "Key: =", "Key: [", "Key: '", "Lumière 72", "Key: Right Fn", "Key: F11", "Lumière 75", "Key: ]", "Key: #", "Key: Right Shift", "Key: Menu", "Key: F12", "Key: Backspace", "Key: \\ (ANSI)", "Key: Enter", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Up Arrow", "Key: Delete", "Key: Insert", "Key: Print Screen", "Key: Mute Mic", "Key: Mute Speaker", "Key: Scroll Lock", "Key: Home", "Key: End", "Key: Page Down", "Key: Gaming Mode", "Key: Pause/Break", "Key: Page Up", "Key: Num Lock", "Key: Number Pad 7", "Key: Number Pad 4", "Key: Number Pad 1", "Key: Number Pad 0", "Key: Number Pad 2", "Key: Number Pad 5", "Key: Number Pad 8", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad 9", "Key: Number Pad 6", "Key: Number Pad 3", "Key: Number Pad .", "Key: Number Pad Enter", "Key: Number Pad +", "Key: Number Pad -", "Lumière 118", "Key: Volume Knob", "Lumière 120", "Key: Signature Plate", "Lumière 122", "Lumière 123", "Lumière 124"]
+modele = [
+  { vid = 0x2F0E, pid = 0x0101, interface = 1 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 00 00 00 0F 03"
+couleurs = [
+  { octet = 10, lampes = "0-17" },
+  { octet = 64, ordre = "R", lampes = "18" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 39"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "18" },
+  { octet = 10, lampes = "19-36" },
+  { octet = 64, ordre = "R", lampes = "37" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 72"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "37" },
+  { octet = 10, lampes = "38-55" },
+  { octet = 64, ordre = "R", lampes = "56" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 AB"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "56" },
+  { octet = 10, lampes = "57-74" },
+  { octet = 64, ordre = "R", lampes = "75" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 E4"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "75" },
+  { octet = 10, lampes = "76-93" },
+  { octet = 64, ordre = "R", lampes = "94" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 1D 01"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "94" },
+  { octet = 10, lampes = "95-112" },
+  { octet = 64, ordre = "R", lampes = "113" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 76 01 00 56 01"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "113" },
+  { octet = 10, lampes = "114-123" },
+]
+
+[[appareil]]
+nom = "Fnatic miniStreak"
+marque = "Fnatic"
+type = "clavier"
+lumieres = ["Key: Fn Lock", "Key: Escape", "Key: `", "Key: Tab", "Key: Caps Lock", "Key: Left Shift", "Key: Left Control", "Key: F1", "Key: 1", "Key: Q", "Key: A", "Key: \\ (ISO)", "Key: Left Windows", "Key: F2", "Key: 2", "Key: W", "Key: S", "Key: Z", "Key: Left Alt", "Key: F3", "Key: 3", "Key: E", "Key: D", "Key: X", "Lumière 25", "Key: F4", "Key: 4", "Key: R", "Key: F", "Key: C", "Lumière 31", "Key: F5", "Key: 5", "Key: T", "Key: G", "Key: V", "Key: Space", "Key: F6", "Key: 6", "Key: Y", "Key: H", "Key: B", "Lumière 43", "Key: F7", "Key: 7", "Key: U", "Key: J", "Key: N", "Lumière 49", "Key: F8", "Key: 8", "Key: I", "Key: K", "Key: M", "Lumière 55", "Key: F9", "Key: 9", "Key: O", "Key: L", "Key: ,", "Key: Right Alt", "Key: 0", "Key: -", "Key: P", "Key: ;", "Key: .", "Key: /", "Key: F10", "Key: =", "Key: [", "Key: '", "Lumière 72", "Key: Right Fn", "Key: F11", "Lumière 75", "Key: ]", "Key: #", "Key: Right Shift", "Key: Menu", "Key: F12", "Key: Backspace", "Key: \\ (ANSI)", "Key: Enter", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Up Arrow", "Key: Delete", "Key: Insert", "Key: Print Screen", "Lumière 92", "Lumière 93", "Key: Scroll Lock", "Key: Home", "Key: End", "Key: Page Down", "Lumière 98", "Key: Pause/Break", "Key: Page Up", "Lumière 101", "Lumière 102", "Lumière 103", "Key: Signature Plate", "Lumière 105", "Lumière 106"]
+modele = [
+  { vid = 0x2F0E, pid = 0x0102, interface = 1 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 40 01 00 00 00 00 0F 03"
+couleurs = [
+  { octet = 10, lampes = "0-17" },
+  { octet = 64, ordre = "R", lampes = "18" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 40 01 00 39"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "18" },
+  { octet = 10, lampes = "19-36" },
+  { octet = 64, ordre = "R", lampes = "37" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 40 01 00 72"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "37" },
+  { octet = 10, lampes = "38-55" },
+  { octet = 64, ordre = "R", lampes = "56" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 40 01 00 AB"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "56" },
+  { octet = 10, lampes = "57-74" },
+  { octet = 64, ordre = "R", lampes = "75" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 40 01 00 E4"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "75" },
+  { octet = 10, lampes = "76-93" },
+  { octet = 64, ordre = "R", lampes = "94" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0F 40 01 00 1D 01"
+couleurs = [
+  { octet = 8, ordre = "GB", lampes = "94" },
+  { octet = 10, lampes = "95-105" },
+]
+
+[[appareil]]
+nom = "Fnatic Streak65"
+marque = "Fnatic"
+type = "clavier"
+lumieres = ["Key: Fn Lock", "Key: Escape", "Key: `", "Key: Tab", "Key: Caps Lock", "Key: Left Shift", "Key: Left Control", "Key: F1", "Key: 1", "Key: Q", "Key: A", "Key: \\ (ISO)", "Key: Left Windows", "Key: F2", "Key: 2", "Key: W", "Key: S", "Key: Z", "Key: Left Alt", "Key: F3", "Key: 3", "Key: E", "Key: D", "Key: X", "Lumière 25", "Key: F4", "Key: 4", "Key: R", "Key: F", "Key: C", "Lumière 31", "Key: F5", "Key: 5", "Key: T", "Key: G", "Key: V", "Key: Space", "Key: F6", "Key: 6", "Key: Y", "Key: H", "Key: B", "Lumière 43", "Key: F7", "Key: 7", "Key: U", "Key: J", "Key: N", "Lumière 49", "Key: F8", "Key: 8", "Key: I", "Key: K", "Key: M", "Lumière 55", "Key: F9", "Key: 9", "Key: O", "Key: L", "Key: ,", "Key: Right Alt", "Key: 0", "Key: -", "Key: P", "Key: ;", "Key: .", "Key: /", "Key: F10", "Key: =", "Key: [", "Key: '", "Lumière 72", "Key: Right Fn", "Key: F11", "Lumière 75", "Key: ]", "Key: #", "Key: Right Shift", "Key: Menu", "Key: F12", "Key: Backspace", "Key: \\ (ANSI)", "Key: Enter", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Up Arrow", "Key: Delete", "Key: Insert", "Key: Print Screen", "Key: Mute Mic", "Key: Mute Speaker", "Key: Scroll Lock", "Key: Home", "Key: End", "Key: Page Down", "Key: Gaming Mode", "Key: Pause/Break", "Key: Page Up", "Key: Num Lock", "Key: Number Pad 7", "Key: Number Pad 4", "Key: Number Pad 1", "Key: Number Pad 0", "Key: Number Pad 2", "Key: Number Pad 5", "Key: Number Pad 8", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad 9", "Key: Number Pad 6", "Key: Number Pad 3", "Key: Number Pad .", "Key: Number Pad Enter", "Key: Number Pad +", "Key: Number Pad -", "Lumière 118", "Key: Volume Knob", "Lumière 120", "Key: Signature Plate", "Lumière 122", "Lumière 123", "Lumière 124"]
+modele = [
+  { vid = 0x2F0E, pid = 0x0105, interface = 1 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "0F 15 00 00 00 00 00 0F 03 FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF"
+couleurs = [{ octet = 25, lampes = "0" }]

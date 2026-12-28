@@ -1,0 +1,304 @@
+# Alienware : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Alienware AW410K"
+marque = "Alienware"
+type = "clavier"
+lumieres = ["Key: Escape", "Key: F1", "Key: F2", "Key: F3", "Key: F4", "Key: F5", "Key: F6", "Key: F7", "Key: F8", "Key: F9", "Key: F10", "Key: F11", "Key: F12", "Key: Print Screen", "Key: Scroll Lock", "Key: Pause/Break", "Key: Media Mute", "Key: Media Volume -", "Key: Media Volume +", "Key: `", "Key: 1", "Key: 2", "Key: 3", "Key: 4", "Key: 5", "Key: 6", "Key: 7", "Key: 8", "Key: 9", "Key: 0", "Key: -", "Key: =", "Key: Backspace", "Key: Insert", "Key: Home", "Key: Page Up", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Tab", "Key: Q", "Key: W", "Key: E", "Key: R", "Key: T", "Key: Y", "Key: U", "Key: I", "Key: O", "Key: P", "Key: [", "Key: ]", "Key: \\ (ANSI)", "Key: Delete", "Key: End", "Key: Page Down", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Caps Lock", "Key: A", "Key: S", "Key: D", "Key: F", "Key: G", "Key: H", "Key: J", "Key: K", "Key: L", "Key: ;", "Key: '", "Key: Enter", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Left Shift", "Key: Z", "Key: X", "Key: C", "Key: V", "Key: B", "Key: N", "Key: M", "Key: ,", "Key: .", "Key: /", "Key: Right Shift", "Key: Up Arrow", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Left Control", "Key: Left Windows", "Key: Left Alt", "Key: Space", "Key: Right Alt", "Key: Right Fn", "Key: Menu", "Key: Right Control", "Key: Left Arrow", "Key: Down Arrow", "Key: Right Arrow", "Key: Number Pad 0", "Key: Number Pad ."]
+modele = [
+  { vid = 0x04F2, pid = 0x1968, interface = 2, page = 0xFF00, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 05 01 00 00 00 00 00 00 00 10 0A 01 02 01"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 65
+octets = "00 05 01 51"
+pause = 10
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 01 AD 80 10 A5 00 0A 00 00 00 00 00 00 00 01"
+pause = 3
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 65
+octets = "00 05 01 51"
+pause = 10
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 05 01 00 00 00 00 00 00 00 10 0A 01 02 01"
+pause = 20
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 65
+octets = "00 0E 6B 00 01"
+pause = 10
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 01 B0 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 98 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 90 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 88 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 02 80 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 70 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 68 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 60 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 03 58 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 50 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 48 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 40 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 04 38 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 30 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 28 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 20 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 05 18 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 10 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 08 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B1 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 06 A1 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 99 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 91 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 89 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 07 81 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 79 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 71 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 69 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 08 61 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 59 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 51 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 49 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 09 39 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 31 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 29 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 21 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0A 19 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 11 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 09 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 01 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0B B2 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 A2 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 9A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 92 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0C 8A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 82 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 7A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 72 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0D 6A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 62 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 52 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0E 4A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 42 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 32 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 2A 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0F 22 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 12 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 0A 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 10 03 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B3 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 A3 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 9B 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 11 93 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 8B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 83 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 7B 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 12 73 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 6B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 63 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5B 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 13 53 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 43 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 13 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 14 0B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B4 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 A4 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 9C 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 15 94 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 8C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 84 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 7C 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 16 74 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 6C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 64 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5C 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 17 4C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 2C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 14 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 18 0C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 05 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B5 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 AD 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 19 A5 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 85 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 65 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5D 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 1A 55 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 4D 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 35 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 2D 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 1B 25 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1D 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 0D 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 00 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 01 AD 80 10 A5 00 0A 00 00 00 00 00 00 00 01"
+pause = 3
+[[appareil.image]]
+envoi = "reglage"
+taille = 65
+octets = "00 05 01 51"
+pause = 10
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 05 01 00 00 00 00 00 00 00 10 0A 01 02 01"
+pause = 20
+[[appareil.image]]
+envoi = "reglage"
+taille = 65
+octets = "00 0E 6B 00 01"
+pause = 10
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 01 B0 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 98 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 90 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 88 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "0-3" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 02 80 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 70 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 68 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 60 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "4-7" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 03 58 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 50 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 48 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 40 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "8-11" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 04 38 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 30 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 28 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 20 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "12-15" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 05 18 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 10 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 08 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B1 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "16-19" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 06 A1 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 99 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 91 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 89 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "20-23" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 07 81 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 79 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 71 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 69 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "24-27" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 08 61 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 59 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 51 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 49 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "28-31" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 09 39 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 31 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 29 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 21 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "32-35" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0A 19 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 11 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 09 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 01 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "36-39" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0B B2 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 A2 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 9A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 92 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "40-43" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0C 8A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 82 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 7A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 72 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "44-47" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0D 6A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 62 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 52 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "48-51" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0E 4A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 42 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 32 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 2A 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "52-55" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 0F 22 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1A 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 12 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 0A 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "56-59" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 10 03 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B3 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 A3 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 9B 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "60-63" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 11 93 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 8B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 83 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 7B 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "64-67" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 12 73 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 6B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 63 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5B 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "68-71" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 13 53 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 43 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 13 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "72-75" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 14 0B 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B4 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 A4 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 9C 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "76-79" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 15 94 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 8C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 84 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 7C 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "80-83" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 16 74 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 6C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 64 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5C 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "84-87" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 17 4C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 2C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 14 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "88-91" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 18 0C 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 05 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 B5 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 AD 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "92-95" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 19 A5 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 85 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 65 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 5D 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "96-99" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 1A 55 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 4D 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 35 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 2D 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "100-103" }]
+[[appareil.image]]
+envoi = "sortie"
+taille = 65
+octets = "00 0E 01 00 1B 25 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 1D 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 0D 81 00 A5 00 0A 00 00 00 00 00 00 00 01 00 00 81 00 A5 00 0A 00 00 00 00 00 00 00 01"
+couleurs = [{ octet = 11, pas = 15, lampes = "104-106" }]

@@ -1,0 +1,40 @@
+# AOC : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "AOC GM500"
+marque = "AOC"
+type = "souris"
+lumieres = ["Logo", "Molette"]
+modele = [
+  { vid = 0x3938, pid = 0x1179, interface = 1, page = 0xFF19, usage = 0xFF19 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 60
+octets = "20 03 01 00 02 03 00 01 02 FF 00 00 00 01 03 FF 7F 00 00 01 04 00 00 FF 00 01 05 00 FF 00 00 01 06 FF 00 FF 00 01 07 FF FF 00 00 00 0A 0A 00 00 14 08 00 00 00 00 00 00 00 00 32 32"
+[[appareil.image]]
+envoi = "reglage"
+taille = 60
+octets = "20 03 01 00 02 03 00 01 02 FF 00 00 00 01 03 FF 7F 00 00 01 04 00 00 FF 00 01 05 00 FF 00 00 01 06 FF 00 FF 00 01 07 FF FF 00 00 00 0A 0A 00 00 14 08 00 00 00 00 00 00 00 00 32 32"
+couleurs = [{ octet = 51, lampes = "0,1" }]
+
+[[appareil]]
+nom = "AOC AGON AMM700"
+marque = "AOC"
+type = "tapis"
+lumieres = ["Mousemat"]
+modele = [
+  { vid = 0x3938, pid = 0x1162, interface = 1, page = 0xFF19, usage = 0xFF19 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 32
+octets = "20 03 02 00 01 00 00 00 00 FF 00 00 FF 3F 00 FF FF 00 00 FF 00 00 00 FF 00 FF FF FF 00 FF 32 32"
+[[appareil.image]]
+envoi = "reglage"
+taille = 32
+octets = "20 03 02 00 01 00 00 00 00 FF 00 00 FF 3F 00 FF FF 00 00 FF 00 00 00 FF 00 FF FF FF 00 FF 32 32"
+couleurs = [{ octet = 6, lampes = "0" }]

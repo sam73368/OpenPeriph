@@ -1,0 +1,233 @@
+//! Webcam et volumes, gérés par un fil séparé pour ne jamais figer l'interface.
+
+use crate::config::{CamValue, Config};
+use crate::platform::{self, Camera, Endpoint, Media, Picture, Session};
+use crate::state::Shared;
+use std::collections::BTreeMap;
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+pub enum Cmd {
+    ScanCameras,
+    Cam { cam: usize, control: &'static str, value: i32, auto: bool },
+    Volume(String, f32),
+    Mute(String, bool),
+    /// Suivre les volumes en direct (page Audio ouverte).
+    WatchAudio(bool),
+    Default(String),
+    Session(String, f32, bool),
+    ToggleMic,
+    NextOutput,
+}
+
+static TX: std::sync::OnceLock<Mutex<Sender<Cmd>>> = std::sync::OnceLock::new();
+
+/// Commande envoyée d'ailleurs que l'interface (raccourcis clavier).
+pub fn post(c: Cmd) {
+    if let Some(t) = TX.get() {
+        let _ = t.lock().unwrap().send(c);
+    }
+}
+
+#[derive(Default)]
+pub struct View {
+    pub cameras: Vec<Camera>,
+    pub scanned: bool,
+    pub endpoints: Vec<Endpoint>,
+    pub sessions: Vec<Session>,
+    pub picture: Option<Picture>,
+    pub picture_rev: u64,
+    pub mic_level: f32,
+    /// Son spatial actif sur la sortie par défaut.
+    pub spatial: Option<bool>,
+    /// Position en cours du test 3D.
+    pub tour: Option<usize>,
+    pub error: Option<String>,
+}
+
+pub struct MediaHandle {
+    tx: Sender<Cmd>,
+    pub view: Arc<Mutex<View>>,
+    pub preview: Arc<AtomicBool>,
+    pub mic_test: Arc<AtomicBool>,
+    pub tour: Arc<AtomicBool>,
+}
+
+impl MediaHandle {
+    pub fn start(cfg: &Config, shared: Shared) -> Self {
+        let (tx, rx) = channel();
+        let _ = TX.set(Mutex::new(tx.clone()));
+        let view: Arc<Mutex<View>> = Default::default();
+        let v = view.clone();
+        let restore = if cfg.settings.restore_cameras { cfg.cameras.clone() } else { BTreeMap::new() };
+        let _ = std::thread::Builder::new().name("media".into()).spawn(move || {
+            let mut m = Media::new();
+            let mut cams = m.cameras();
+            for (i, c) in cams.iter_mut().enumerate() {
+                let Some(saved) = restore.get(&c.name) else { continue };
+                for k in &mut c.controls {
+                    if let Some(s) = saved.get(k.name) {
+                        let val = s.value.clamp(k.min, k.max);
+                        if m.set_camera(i, k.name, val, s.auto).is_ok() {
+                            (k.value, k.auto) = (val, s.auto);
+                        }
+                    }
+                }
+            }
+            {
+                let mut g = v.lock().unwrap();
+                g.cameras = cams;
+                g.scanned = true;
+            }
+            let mut watch = false;
+            let mut spatial_at: Option<std::time::Instant> = None;
+            loop {
+                let first = match rx.recv_timeout(Duration::from_millis(if watch { 150 } else { 700 })) {
+                    Ok(c) => Some(c),
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                };
+                // Un curseur qu'on glisse envoie beaucoup de valeurs : seule la dernière compte.
+                let mut queue: Vec<Cmd> = first.into_iter().chain(rx.try_iter()).collect();
+                let same = |a: &Cmd, b: &Cmd| match (a, b) {
+                    (Cmd::Cam { cam, control, .. }, Cmd::Cam { cam: c2, control: k2, .. }) => cam == c2 && control == k2,
+                    (Cmd::Volume(a, _), Cmd::Volume(b, _)) => a == b,
+                    (Cmd::Session(a, ..), Cmd::Session(b, ..)) => a == b,
+                    _ => false,
+                };
+                let mut i = 0;
+                while i < queue.len() {
+                    if queue[i + 1..].iter().any(|n| same(&queue[i], n)) {
+                        queue.remove(i);
+                    } else {
+                        i += 1;
+                    }
+                }
+                let mut result = Ok(());
+                for c in queue {
+                    let r = match c {
+                        Cmd::ScanCameras => {
+                            let cams = m.cameras();
+                            v.lock().unwrap().cameras = cams;
+                            Ok(())
+                        }
+                        Cmd::Cam { cam, control, value, auto } => m.set_camera(cam, control, value, auto).map_err(|e| format!("{control} : {e}")),
+                        Cmd::Volume(id, x) => m.set_volume(&id, x),
+                        Cmd::Mute(id, x) => m.set_mute(&id, x),
+                        Cmd::Default(id) => m.set_default(&id),
+                        Cmd::Session(id, v, mute) => m.set_session(&id, v, mute),
+                        Cmd::ToggleMic => match m.endpoints().into_iter().find(|e| e.input && e.default) {
+                            Some(e) => m.set_mute(&e.id, !e.muted),
+                            None => Err("aucun micro".into()),
+                        },
+                        Cmd::NextOutput => {
+                            let mut o: Vec<_> = m.endpoints().into_iter().filter(|e| !e.input).collect();
+                            o.sort_by(|a, b| a.id.cmp(&b.id));
+                            match o.iter().position(|e| e.default) {
+                                Some(i) if o.len() > 1 => m.set_default(&o[(i + 1) % o.len()].id),
+                                _ => Ok(()),
+                            }
+                        }
+                        Cmd::WatchAudio(w) => {
+                            watch = w;
+                            Ok(())
+                        }
+                    };
+                    if r.is_err() {
+                        result = r;
+                    }
+                }
+                let lamp = shared.lock().cfg.settings.show_mic;
+                let ends = (watch || lamp).then(|| m.endpoints());
+                if let Some(e) = &ends {
+                    shared.lock().mic_muted = e.iter().any(|e| e.input && e.default && e.muted);
+                }
+                let apps = watch.then(|| m.sessions());
+                if watch && spatial_at.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
+                    spatial_at = Some(std::time::Instant::now());
+                    let id = ends.as_ref().and_then(|e| e.iter().find(|e| !e.input && e.default)).map(|e| e.id.clone());
+                    let on = id.and_then(|i| platform::spatial_active(&i));
+                    v.lock().unwrap().spatial = on;
+                }
+                let mut g = v.lock().unwrap();
+                g.error = result.err();
+                if let Some(e) = ends {
+                    g.endpoints = e;
+                }
+                if let Some(a) = apps {
+                    g.sessions = a;
+                }
+            }
+        });
+        Self { tx, view, preview: Default::default(), mic_test: Default::default(), tour: Default::default() }
+    }
+
+    /// Allume l'aperçu de la webcam dans son propre fil.
+    pub fn start_preview(&self, name: String) {
+        if self.preview.swap(true, Relaxed) {
+            return;
+        }
+        let (on, view) = (self.preview.clone(), self.view.clone());
+        std::thread::spawn(move || {
+            let run = on.clone();
+            let r = platform::camera_preview(&name, &move || run.load(Relaxed), &mut |p| {
+                let mut g = view.lock().unwrap();
+                g.picture = Some(p);
+                g.picture_rev += 1;
+            });
+            on.store(false, Relaxed);
+            let mut g = view.lock().unwrap();
+            g.picture = None;
+            g.error = r.err().map(|e| format!("Aperçu : {e}"));
+        });
+    }
+
+    /// Fait tourner un bruit autour de la tête, dans la sortie `id`.
+    pub fn start_tour(&self, id: String) {
+        if self.tour.swap(true, Relaxed) {
+            return;
+        }
+        let (on, view) = (self.tour.clone(), self.view.clone());
+        std::thread::spawn(move || {
+            let run = on.clone();
+            let r = platform::surround_test(&id, &move || run.load(Relaxed), &mut |i| view.lock().unwrap().tour = Some(i));
+            on.store(false, Relaxed);
+            let mut g = view.lock().unwrap();
+            g.tour = None;
+            if let Err(e) = r {
+                g.error = Some(format!("Test du son : {e}"));
+            }
+        });
+    }
+
+    /// Mesure le niveau du micro tant que le test est actif.
+    pub fn start_mic_test(&self) {
+        if self.mic_test.swap(true, Relaxed) {
+            return;
+        }
+        let (on, view) = (self.mic_test.clone(), self.view.clone());
+        std::thread::spawn(move || {
+            let run = on.clone();
+            let r = platform::listen(true, &move || run.load(Relaxed), &mut |s, _| {
+                let p = s.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+                let mut g = view.lock().unwrap();
+                g.mic_level = p.max(g.mic_level * 0.9);
+            });
+            on.store(false, Relaxed);
+            let mut g = view.lock().unwrap();
+            g.mic_level = 0.0;
+            g.error = r.err().map(|e| format!("Micro : {e}"));
+        });
+    }
+
+    pub fn send(&self, c: Cmd) {
+        let _ = self.tx.send(c);
+    }
+}
+
+/// Garde un réglage de webcam pour le réappliquer au prochain démarrage.
+pub fn remember(cfg: &mut Config, cam: &str, control: &str, value: i32, auto: bool) {
+    cfg.cameras.entry(cam.into()).or_default().insert(control.into(), CamValue { value, auto });
+}

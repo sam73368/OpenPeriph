@@ -1,0 +1,1326 @@
+//! Le moteur : calcule les images, les distribue aux appareils et surveille le PC.
+//! Tout tourne en dehors de l'interface, qui peut donc être fermée.
+
+use crate::color::Rgb;
+use crate::config::Config;
+use crate::config::{HotAction, OledPage};
+use crate::device::{Device, DeviceDesc, DeviceKind, Onboard, ScreenBits, Sound};
+use crate::drivers::steelseries as ss;
+use crate::alerts::{self, When};
+use crate::macros;
+use crate::media;
+use crate::oled;
+use crate::drivers;
+use crate::effects::{self, Effect, Lighting};
+use crate::platform;
+use crate::state::{DevView, Gpu, Job, Shared, State};
+use std::collections::HashMap;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+const CONFLICTS: &[(&str, &str)] = &[
+    ("lghub.exe", "Logitech G HUB"),
+    ("lghub_agent.exe", "Logitech G HUB"),
+    ("steelseriesgg.exe", "SteelSeries GG"),
+    ("steelseriesengine.exe", "SteelSeries GG"),
+    ("razer synapse 3.exe", "Razer Synapse"),
+    ("razer synapse service.exe", "Razer Synapse"),
+    ("razerappengine.exe", "Razer Synapse"),
+    ("openrgb.exe", "OpenRGB"),
+    ("signalrgb.exe", "SignalRGB"),
+    ("rgbfusion.exe", "RGB Fusion"),
+    ("selledv2.exe", "RGB Fusion"),
+    ("gigabytecontrolcenter.exe", "Gigabyte Control Center"),
+    ("icue.exe", "Corsair iCUE"),
+    ("armourycrate.exe", "ASUS Armoury Crate"),
+    ("ngenuity2.exe", "HyperX NGENUITY"),
+    ("masterplusapp.exe", "Cooler Master MasterPlus"),
+    ("roccat_swarm.exe", "Roccat Swarm"),
+];
+
+// ------------------------------------------------------------------ Appareils
+
+/// Ce que le moteur veut pour un appareil. Le fil de l'appareil s'en approche à son rythme.
+#[derive(Default)]
+struct Want {
+    frame: Vec<Rgb>,
+    dpi: Option<u16>,
+    rate: Option<u16>,
+    host: bool,
+    screen: Option<ScreenBits>,
+    job: Option<Job>,
+    sound: Option<Sound>,
+    stop: bool,
+}
+
+struct Worker {
+    want: Arc<(Mutex<Want>, Condvar)>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Worker {
+    fn start(dev: Box<dyn Device>, shared: Shared) -> Self {
+        let want: Arc<(Mutex<Want>, Condvar)> = Default::default();
+        let w = want.clone();
+        let thread = std::thread::Builder::new().name("appareil".into()).spawn(move || run_device(dev, w, shared)).ok();
+        Self { want, thread }
+    }
+    fn update(&self, f: impl FnOnce(&mut Want)) {
+        f(&mut self.want.0.lock().unwrap());
+        self.want.1.notify_one();
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.update(|w| w.stop = true);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, shared: Shared) {
+    let key = dev.desc().key.clone();
+    let period = Duration::from_secs_f32(1.0 / dev.desc().fps.max(1) as f32);
+    let mut sent: Vec<Rgb> = vec![];
+    let mut sent_at = Instant::now();
+    let (mut dpi, mut rate, mut host) = (None, None, false);
+    let mut screen: Option<ScreenBits> = None;
+    let mut sound: Option<Sound> = None;
+    let mut failures = 0u32;
+    // Certaines souris gardent leur DPI en mémoire : on attend la fin du geste avant d'écrire.
+    let mut settle: Option<(Option<u16>, Instant)> = None;
+
+    let report = |desc: Option<DeviceDesc>, error: Option<Option<String>>| {
+        let mut s = shared.lock();
+        if let Some(Some(e)) = &error {
+            s.note(format!("{key} : {e}"));
+        }
+        if let Some(v) = s.devices.iter_mut().find(|v| v.desc.key == key) {
+            if let Some(d) = desc {
+                v.desc = d;
+            }
+            if let Some(e) = error {
+                v.error = e;
+            }
+        }
+    };
+
+    loop {
+        let t0 = Instant::now();
+        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop) = {
+            let g = want.0.lock().unwrap();
+            // Rien de neuf : on dort jusqu'au prochain changement ou au rappel périodique.
+            let (mut g, _) = want
+                .1
+                .wait_timeout_while(g, Duration::from_secs(3), |w| {
+                    !w.stop && w.job.is_none() && w.screen == screen && w.sound == sound && w.frame == sent && w.dpi == dpi && w.rate == rate && w.host == host
+                })
+                .unwrap();
+            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop)
+        };
+        if stop {
+            dev.release();
+            return;
+        }
+
+        if let Some(j) = job {
+            let r = match j {
+                Job::ReadOnboard => dev.read_onboard(),
+                Job::WriteOnboard(p) => backup(&key, &*p, &mut *dev).and_then(|_| dev.write_onboard(&p)),
+            };
+            let desc = dev.desc().clone();
+            let mut s = shared.lock();
+            if let Err(e) = &r {
+                s.note(format!("{key} : mémoire interne : {e}"));
+            }
+            if let Some(v) = s.devices.iter_mut().find(|v| v.desc.key == key) {
+                v.desc = desc;
+                v.onboard = Some(r.map_err(|e| e.to_string()));
+                v.busy = false;
+            }
+            drop(s);
+            // La souris vient de recharger son profil : on remet les réglages d'OpenPeriph.
+            (dpi, rate) = (None, None);
+            sent.clear();
+        }
+        if w_screen != screen {
+            screen = w_screen;
+            if let Some(b) = &screen {
+                if let Err(e) = dev.draw_screen(b) {
+                    shared.lock().note(format!("{key} : écran : {e}"));
+                }
+            }
+        }
+
+        if w_sound != sound {
+            sound = w_sound;
+            if let Some(v) = &sound {
+                let r = dev.set_sound(v).err().map(|e| format!("Son du casque : {e}"));
+                report(None, Some(r));
+            }
+        }
+
+        if w_host != host {
+            host = w_host;
+            if dev.desc().host_mode.is_some() {
+                let r = dev.set_host_mode(host).err().map(|e| format!("Contrôle logiciel : {e}"));
+                report(Some(dev.desc().clone()), Some(r));
+                // Changer de mode remet les réglages de la souris : on les réapplique.
+                (dpi, rate) = (None, None);
+            }
+        }
+        if w_rate != rate {
+            rate = w_rate;
+            if let Some(hz) = rate {
+                let r = match dev.set_rate(hz) {
+                    Ok(now) if now == hz => None,
+                    Ok(now) => Some(format!("La souris est restée à {now} Hz. Active le contrôle logiciel dans la page Souris.")),
+                    Err(e) => Some(format!("Fréquence : {e}")),
+                };
+                report(Some(dev.desc().clone()), Some(r));
+            }
+        }
+        if w_dpi == dpi {
+            settle = None;
+        } else if settle.is_none_or(|x| x.0 != w_dpi) {
+            settle = Some((w_dpi, Instant::now()));
+        }
+        if settle.is_some_and(|x| x.1.elapsed() > Duration::from_millis(500)) {
+            settle = None;
+            dpi = w_dpi;
+            if let Some(v) = dpi {
+                let r = match dev.set_dpi(v) {
+                    Ok(now) if now.abs_diff(v) <= 50 => None,
+                    Ok(now) => Some(format!("La souris est restée à {now} DPI. Active le contrôle logiciel dans la page Souris.")),
+                    Err(e) => Some(format!("DPI : {e}")),
+                };
+                report(Some(dev.desc().clone()), Some(r));
+            }
+        }
+
+        let stale = sent_at.elapsed() > Duration::from_secs(3);
+        if !frame.is_empty() && (frame != sent || stale) {
+            match dev.write_leds(&frame) {
+                Ok(()) => {
+                    if failures > 0 {
+                        report(None, Some(None));
+                    }
+                    failures = 0;
+                }
+                Err(e) => {
+                    failures += 1;
+                    if failures == 3 {
+                        report(None, Some(Some(format!("Éclairage : {e}"))));
+                    }
+                    // Souvent un réveil de l'ordinateur : l'appareil a changé d'adresse.
+                    if failures % 5 == 0 && dev.desc().kind != DeviceKind::Lamp {
+                        let mut s = shared.lock();
+                        if s.auto_scan.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
+                            s.auto_scan = Some(Instant::now());
+                            s.want_rescan = true;
+                        }
+                    }
+                    if failures >= 3 {
+                        std::thread::sleep(Duration::from_secs(2));
+                    }
+                }
+            }
+            sent = frame;
+            sent_at = Instant::now();
+        }
+        std::thread::sleep(period.saturating_sub(t0.elapsed()));
+    }
+}
+
+/// Avant toute écriture, garde une copie exacte du profil qui se trouve dans la souris.
+fn backup(key: &str, new: &Onboard, dev: &mut dyn Device) -> crate::device::Res<()> {
+    let old = dev.read_onboard()?;
+    if old.raw == new.raw && old.buttons == new.buttons && old.dpi == new.dpi && old.default_dpi == new.default_dpi && old.shift_dpi == new.shift_dpi {
+        return Ok(());
+    }
+    let dir = backups();
+    let n = platform::now();
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let file = dir.join(format!("{}_{stamp}_{:02}-{:02}_{:02}h{:02}.bin", key.replace(':', "-"), n.month, n.day, n.hour, n.minute));
+    std::fs::create_dir_all(&dir)
+        .and_then(|_| std::fs::write(&file, [&old.sector.to_be_bytes()[..], &old.raw].concat()))
+        .map_err(|e| crate::device::DeviceError::Protocol(format!("copie de sécurité impossible, rien n'a été changé ({e})")))
+}
+
+pub fn backups() -> std::path::PathBuf {
+    Config::dir().join("sauvegardes")
+}
+
+/// Copies de sécurité d'une souris, de la plus récente à la plus ancienne.
+pub fn list_backups(key: &str) -> Vec<std::path::PathBuf> {
+    let prefix = key.replace(':', "-");
+    let mut v: Vec<_> = std::fs::read_dir(backups())
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&prefix)))
+        .collect();
+    v.sort();
+    v.reverse();
+    v
+}
+
+// -------------------------------------------------------------------- Images
+
+/// Place d'un appareil sur le bureau (x, y, largeur, hauteur), pour que les
+/// effets passent naturellement de l'un à l'autre.
+pub fn desk(kind: DeviceKind) -> [f32; 4] {
+    match kind {
+        DeviceKind::Keyboard => [0.0, 0.5, 0.67, 0.5],
+        DeviceKind::Mouse => [0.8, 0.2, 0.1, 0.6],
+        DeviceKind::Mousepad => [0.7, 0.05, 0.3, 0.95],
+        DeviceKind::Headset => [0.12, 0.2, 0.22, 0.25],
+        DeviceKind::Motherboard => [0.45, 0.0, 0.17, 0.48],
+        DeviceKind::Lamp | DeviceKind::Other => [0.0, 0.0, 1.0, 1.0],
+    }
+}
+
+#[derive(Default)]
+struct Renderer {
+    /// Temps d'animation de chaque éclairage (« » = éclairage commun).
+    phases: HashMap<String, f64>,
+    /// Effet et profil affichés : un changement déclenche un fondu.
+    signature: HashMap<String, (usize, Vec<Effect>)>,
+    fade: HashMap<String, (Instant, Vec<Rgb>)>,
+    level: f32,
+    dim: f32,
+    /// Touches enfoncées récemment : position sur le clavier et âge.
+    presses: Vec<(f32, f32, f32)>,
+    down: Vec<u8>,
+}
+
+const FADE: f32 = 0.35;
+
+impl Renderer {
+    fn phase(&mut self, id: &str, l: &Lighting, dt: f64) -> f32 {
+        let p = self.phases.entry(id.to_string()).or_insert(1.0);
+        *p = (*p + dt * effects::rate(l.speed) as f64) % 8192.0;
+        *p as f32
+    }
+
+    /// Temps du fond et de chaque calque.
+    fn phases(&mut self, id: &str, l: &Lighting, dt: f64) -> Vec<f32> {
+        let mut v = vec![self.phase(id, l, dt)];
+        for (i, y) in l.layers.iter().enumerate() {
+            v.push(self.phase(&format!("{id}#{i}"), &y.light, dt));
+        }
+        v
+    }
+
+    /// Calcule l'image de chaque appareil. Retourne vrai si quelque chose bouge encore.
+    fn render(&mut self, s: &mut State, dt: f64) -> bool {
+        let cur = s.current();
+        let Some(profile) = s.cfg.profiles.get(cur).cloned() else { return false };
+        let target = if s.lights_on && !s.idle { 1.0 } else { 0.0 };
+        self.level += (target - self.level).clamp(-dt as f32 * 3.0, dt as f32 * 3.0);
+        let set = &s.cfg.settings;
+        s.night = set.is_night(platform::now().hour);
+        let dim = if s.night { 1.0 - set.night_level } else { 0.0 };
+        self.dim += (dim - self.dim).clamp(-dt as f32, dt as f32);
+        let mut moving = (target - self.level).abs() > 1e-4 || (dim - self.dim).abs() > 1e-4;
+        let lamps = [
+            (set.show_caps && s.caps).then_some((&[52usize][..], set.caps_color)),
+            (set.show_mic && s.mic_muted).then_some((&[65usize, 66, 67][..], set.mic_color)),
+        ];
+
+        let shared_phase = profile.sync.then(|| self.phases("", &profile.lighting, dt));
+        let mut inputs = std::mem::take(&mut s.inputs);
+        self.poll_keys(s, &profile, dt as f32);
+        inputs.presses = self.presses.clone();
+        if profile.sync {
+            let [x, y, w, h] = desk(DeviceKind::Keyboard);
+            inputs.presses.iter_mut().for_each(|p| (p.0, p.1) = (x + p.0 * w, y + p.1 * h));
+        }
+        let now = Instant::now();
+        s.alerts.retain(|a| a.level(now).is_some());
+        moving |= !s.alerts.is_empty();
+        let shown: Vec<_> = s.alerts.iter().filter_map(|a| Some((a.alert.clone(), a.level(now)?))).collect();
+        for (n, v) in s.devices.iter_mut().enumerate() {
+            let key = v.desc.key.clone();
+            let l = profile.lighting_for(&key);
+            let phase = shared_phase.clone().unwrap_or_else(|| self.phases(&key, &l, dt));
+            moving |= l.uses(Effect::animated);
+
+            let sig = (cur, l.shape());
+            if self.signature.insert(key.clone(), sig.clone()).is_some_and(|old| old != sig) {
+                self.fade.insert(key.clone(), (Instant::now(), v.frame.clone()));
+            }
+
+            let [dx, dy, dw, dh] = if profile.sync { desk(v.desc.kind) } else { [0.0, 0.0, 1.0, 1.0] };
+            let mut frame: Vec<Rgb> = v
+                .desc
+                .leds
+                .iter()
+                .enumerate()
+                .map(|(i, led)| effects::compose(&l, effects::Spot { x: dx + led.x * dw, y: dy + led.y * dh, seed: (n * 1000 + i) as i32, kind: v.desc.kind, led: i }, &phase, &inputs))
+                .collect();
+            for p in profile.devices.get(&key).map(|d| d.painted.as_slice()).unwrap_or(&[]) {
+                if let Some(c) = frame.get_mut(p.led) {
+                    *c = p.color;
+                }
+            }
+            let k = profile.brightness * self.level * (1.0 - self.dim);
+            frame.iter_mut().for_each(|c| *c = c.scale(k));
+            if matches!(v.desc.layout, crate::device::Layout::Apex { .. }) {
+                for (leds, c) in lamps.into_iter().flatten() {
+                    leds.iter().for_each(|i| frame[*i] = c.scale(self.level));
+                }
+            }
+
+            if s.trial.as_ref().is_some_and(|t| t.key == drivers::base(&key)) {
+                frame.fill(crate::state::TRIAL_COLOR);
+                self.fade.remove(&key);
+            }
+            if let Some((t, from)) = self.fade.get(&key) {
+                let a = t.elapsed().as_secs_f32() / FADE;
+                if a < 1.0 && from.len() == frame.len() {
+                    frame.iter_mut().zip(from).for_each(|(c, f)| *c = f.mix(*c, a));
+                    moving = true;
+                } else {
+                    self.fade.remove(&key);
+                }
+            }
+            // Alertes : par-dessus tout, sauf pendant un essai et si les lumières sont éteintes.
+            if s.lights_on && s.trial.is_none() {
+                for (a, k) in &shown {
+                    for (i, c) in frame.iter_mut().enumerate() {
+                        if a.zone.has(v.desc.kind, i) {
+                            *c = c.mix(a.color.scale(1.0 - self.dim), *k);
+                        }
+                    }
+                }
+            }
+            v.frame = frame;
+        }
+        inputs.presses.clear();
+        s.inputs = inputs;
+        moving
+    }
+
+    /// Lit les touches seulement quand un effet réactif est affiché.
+    fn poll_keys(&mut self, s: &State, profile: &crate::config::Profile, dt: f32) {
+        let used = s.devices.iter().any(|d| profile.lighting_for(&d.desc.key).uses(|e| matches!(e, Effect::Reactif | Effect::Frappe)));
+        if !used {
+            self.presses.clear();
+            self.down.clear();
+            return;
+        }
+        self.presses.iter_mut().for_each(|p| p.2 += dt);
+        self.presses.retain(|p| p.2 < 3.5);
+        let mut now = vec![];
+        platform::keys_down(&mut now);
+        let leds = s.devices.iter().find(|d| matches!(d.desc.layout, crate::device::Layout::Apex { .. })).map(|d| &d.desc.leds);
+        for k in &now {
+            let Some(l) = leds.and_then(|l| l.get(ss::led_of(*k)?)) else { continue };
+            // Une touche tenue reste allumée.
+            self.presses.retain(|p| (p.0, p.1) != (l.x, l.y) || (self.down.contains(k) && p.2 > 0.0 && profile_is_wave(profile)));
+            if !self.down.contains(k) || !profile_is_wave(profile) {
+                self.presses.push((l.x, l.y, 0.0));
+            }
+        }
+        self.presses.truncate(40);
+        self.down = now;
+    }
+}
+
+// -------------------------------------------------------------------- Moteur
+
+fn profile_is_wave(p: &crate::config::Profile) -> bool {
+    if p.sync {
+        p.lighting.uses(|e| e == Effect::Frappe)
+    } else {
+        p.devices.values().any(|d| d.lighting.uses(|e| e == Effect::Frappe))
+    }
+}
+
+pub struct Engine {
+    threads: Vec<JoinHandle<()>>,
+    shared: Shared,
+}
+
+impl Engine {
+    pub fn start(shared: Shared) -> Self {
+        let mut threads = vec![];
+        let mut go = |name: &str, f: fn(Shared)| {
+            let s = shared.clone();
+            threads.extend(std::thread::Builder::new().name(name.into()).spawn(move || f(s)));
+        };
+        go("moteur", render_loop);
+        go("surveillance", monitor_loop);
+        go("ecran", screen_loop);
+        go("son", audio_loop);
+        go("raccourcis", hotkey_loop);
+        go("morceau", playing_loop);
+        go("touches", keys_loop);
+        go("alertes", flash_loop);
+        go("mises à jour", update_loop);
+        Self { threads, shared }
+    }
+
+    /// Rend l'éclairage aux appareils et enregistre les réglages.
+    pub fn stop(&mut self) {
+        self.shared.flags.quit.store(true, Relaxed);
+        for t in self.threads.drain(..) {
+            let _ = t.join();
+        }
+        let cfg = self.shared.lock().cfg.clone();
+        let _ = cfg.save();
+    }
+}
+
+/// Durée de la lumière pendant un essai.
+const TRIAL: Duration = Duration::from_secs(6);
+
+fn render_loop(shared: Shared) {
+    let mut catalog = drivers::catalog();
+    let builtin = catalog.len();
+    let mut workers: HashMap<String, Worker> = HashMap::new();
+    let mut r = Renderer::default();
+    let mut last = Instant::now();
+    let (mut saved_rev, mut seen_rev, mut dirty_at) = (0, 0, Instant::now());
+    // Au démarrage de Windows, un appareil peut ne pas être prêt : on réessaie.
+    let mut retry: Option<Instant> = None;
+    let mut tries = 0;
+    let start = Instant::now();
+    let mut oled_at = Instant::now();
+    shared.lock().oled_image = std::fs::read(Config::dir().join("ecran.bin")).ok().and_then(|b| b.try_into().ok());
+
+    while !shared.flags.quit.load(Relaxed) {
+        // Détection
+        let (scan, demo) = {
+            let mut s = shared.lock();
+            if retry.is_some_and(|t| Instant::now() > t) {
+                retry = None;
+                s.want_rescan = true;
+            }
+            let scan = std::mem::take(&mut s.want_rescan);
+            s.scanning = scan;
+            for (k, j) in std::mem::take(&mut s.jobs) {
+                if let Some(w) = workers.get(&k) {
+                    w.update(|w| w.job = Some(j));
+                }
+            }
+            (scan, s.demo)
+        };
+        if scan {
+            // Les fichiers de l'utilisateur sont relus à chaque recherche. Un pilote livré passe avant.
+            let (mut own, files) = drivers::fichier::user(&Config::dir().join("pilotes"));
+            catalog.truncate(builtin);
+            own.retain(|e| !catalog.iter().any(|c| (c.vid, c.pid) == (e.vid, e.pid)));
+            catalog.extend(own);
+            let (approved, trial, board) = {
+                let s = shared.lock();
+                (s.cfg.approved.clone(), s.trial.as_ref().filter(|t| t.until.is_some()).map(|t| t.key.clone()), s.cfg.settings.motherboard)
+            };
+            let permit = |v: u16, p: u16| {
+                let k = drivers::key(v, p);
+                if v == 0x048D && !board {
+                    drivers::Permit::Ignore
+                } else if approved.contains(&k) || trial.as_ref() == Some(&k) {
+                    drivers::Permit::Use
+                } else {
+                    drivers::Permit::Look
+                }
+            };
+            workers.clear(); // ferme les appareils avant de les rouvrir
+            let mut found = if demo {
+                drivers::detect_demo(&permit)
+            } else {
+                drivers::detect(&catalog, &permit)
+            };
+            let lamps: Vec<_> = shared.lock().cfg.connected.iter().filter(|c| c.on).cloned().collect();
+            for c in lamps {
+                match drivers::reseau::Lamp::open(&c, drivers::reseau::PORTS) {
+                    Ok(d) => found.devices.push(Box::new(d)),
+                    Err(e) => found.errors.push(format!("{} : {e}", c.name)),
+                }
+            }
+            if found.errors.is_empty() {
+                tries = 0;
+            } else if tries < 3 {
+                tries += 1;
+                retry = Some(Instant::now() + Duration::from_secs(4 * tries));
+            }
+            let mut s = shared.lock();
+            for e in &found.errors {
+                s.note(e.clone());
+            }
+            let names: Vec<_> = found.devices.iter().map(|d| d.desc().name.clone()).collect();
+            s.note(if names.is_empty() { "Aucun appareil pris en charge détecté".into() } else { format!("Détecté : {}", names.join(", ")) });
+            let old = std::mem::take(&mut s.devices);
+            s.devices = found
+                .devices
+                .iter()
+                .map(|d| {
+                    let desc = d.desc().clone();
+                    let frame = old.iter().find(|o| o.desc.key == desc.key).map(|o| o.frame.clone()).unwrap_or_default();
+                    DevView { desc, frame, error: None, onboard: None, busy: false }
+                })
+                .collect();
+            s.hid = found.hid;
+            s.pending = found.pending;
+            for f in &files {
+                if let Err(e) = &f.result {
+                    s.note(format!("Pilote {} refusé : {e}", f.name));
+                }
+            }
+            s.files = files;
+            let dark = |k: &str| {
+                let mut v = found.devices.iter().filter(|d| drivers::base(&d.desc().key) == k).peekable();
+                v.peek().is_some() && v.all(|d| d.desc().leds.is_empty())
+            };
+            if let Some(t) = &mut s.trial {
+                t.dark |= dark(&t.key);
+                // L'essai commence quand l'appareil est vraiment ouvert.
+                if t.until.is_some() {
+                    t.until = Some(Instant::now() + TRIAL);
+                    t.error = found.errors.iter().find(|e| e.starts_with(&t.name)).cloned();
+                }
+            }
+            s.scanning = false;
+            drop(s);
+            for d in found.devices {
+                workers.insert(d.desc().key.clone(), Worker::start(d, shared.clone()));
+            }
+        }
+
+        // Fin d'un essai : l'appareil est refermé, puis on pose la question.
+        {
+            let mut s = shared.lock();
+            if s.trial.as_ref().is_some_and(|t| t.until.is_some_and(|u| Instant::now() > u)) {
+                let k = s.trial.as_ref().map(|t| t.key.clone()).unwrap_or_default();
+                let err = s.devices.iter().find(|d| drivers::base(&d.desc.key) == k).and_then(|d| d.error.clone());
+                if let Some(t) = &mut s.trial {
+                    t.until = None;
+                    t.error = t.error.take().or(err);
+                }
+                s.want_rescan = true;
+            }
+        }
+
+        // Image
+        let t0 = Instant::now();
+        let dt = (t0 - last).as_secs_f64().min(0.25);
+        last = t0;
+        let (moving, fps, to_save) = {
+            let mut s = shared.lock();
+            if s.timer.is_some_and(|t| t.left().is_zero()) {
+                s.timer = None;
+                s.note("Minuteur terminé");
+                alerts::fire(&mut s, When::Minuteur, "Minuteur terminé".into(), None);
+            }
+            s.caps = s.cfg.settings.show_caps && platform::caps_lock();
+            let moving = r.render(&mut s, dt);
+            let cur = s.current();
+            let profile = s.cfg.profiles[cur].clone();
+            let uses = |e: Effect| s.devices.iter().any(|d| profile.lighting_for(&d.desc.key).uses(|x| x == e));
+            let has_screen = s.devices.iter().any(|d| d.desc.screen);
+            let oled_on = s.cfg.oled.on && has_screen && s.lights_on && !s.idle;
+            let pages = &s.cfg.oled.pages;
+            shared.flags.screen.store(uses(Effect::Ecran), Relaxed);
+            shared.flags.audio.store(uses(Effect::Musique) || uses(Effect::Spectre) || (oled_on && pages.contains(&OledPage::Spectre)), Relaxed);
+            shared.flags.music.store(oled_on && pages.contains(&OledPage::Morceau), Relaxed);
+            if has_screen && s.cfg.oled.on && oled_at.elapsed() > Duration::from_millis(90) {
+                oled_at = Instant::now();
+                let t = start.elapsed().as_secs_f32();
+                let bits = if oled_on { oled_image(&s, t) } else { [0; 640] };
+                s.oled_frame = Some(bits);
+            } else if !s.cfg.oled.on {
+                s.oled_frame = None;
+            }
+            let screen = s.oled_frame;
+            for v in &s.devices {
+                let Some(w) = workers.get(&v.desc.key) else { continue };
+                let d = profile.devices.get(&v.desc.key);
+                w.update(|w| {
+                    if w.frame != v.frame {
+                        w.frame.clone_from(&v.frame);
+                    }
+                    // Pendant un essai, seulement la couleur : aucun autre réglage n'est touché.
+                    let trial = s.trial.as_ref().is_some_and(|t| t.key == drivers::base(&v.desc.key));
+                    w.dpi = d.and_then(|d| d.dpi).filter(|_| !trial);
+                    w.rate = d.and_then(|d| d.rate).filter(|_| !trial);
+                    w.host = s.cfg.settings.host_mode && !trial;
+                    w.screen = screen.filter(|_| v.desc.screen && !trial);
+                    w.sound = v.desc.sound.then_some(profile.sound).filter(|_| !trial);
+                });
+            }
+            // Enregistrement, une seconde après la dernière modification
+            if s.cfg_rev != seen_rev {
+                seen_rev = s.cfg_rev;
+                dirty_at = Instant::now();
+            }
+            let save = seen_rev != saved_rev && dirty_at.elapsed() > Duration::from_secs(1);
+            (moving, s.cfg.settings.fps, save.then(|| s.cfg.clone()))
+        };
+        if let Some(c) = to_save {
+            saved_rev = seen_rev;
+            if let Err(e) = Config::save(&c) {
+                shared.lock().note(format!("Réglages non enregistrés : {e}"));
+            }
+        }
+
+        let period = if moving { Duration::from_secs_f32(1.0 / fps as f32) } else { Duration::from_millis(60) };
+        std::thread::sleep(period.saturating_sub(t0.elapsed()));
+    }
+    workers.clear();
+}
+
+/// Page affichée par le petit écran à l'instant `t`.
+fn oled_image(s: &State, t: f32) -> ScreenBits {
+    let o = &s.cfg.oled;
+    let every = o.seconds.max(3) as f32;
+    // Une alerte passe avant tout ; le minuteur s'ajoute aux pages.
+    if let Some(a) = s.alerts.iter().rev().find(|a| a.alert.oled) {
+        return oled::render(OledPage::Texte, &oled::Data { text: a.text.clone(), t: a.since.elapsed().as_secs_f32(), ..Default::default() });
+    }
+    let slot = (t / every) as usize % (o.pages.len() + s.timer.is_some() as usize).max(1);
+    if let (Some(m), true) = (s.timer, slot == o.pages.len()) {
+        return oled::shift(&oled::timer(&alerts::clock(m.left()), 1.0 - m.left().as_secs_f32() / m.total.as_secs_f32().max(1.0)), platform::now().minute);
+    }
+    if o.pages.is_empty() {
+        return [0; 640];
+    }
+    let page = o.pages[slot];
+    let st = &s.stats;
+    let now = platform::now();
+    let bits = oled::render(
+        page,
+        &oled::Data {
+            now,
+            cpu: st.cpu,
+            ram: st.ram_used as f32 / st.ram_total.max(1) as f32,
+            gpu: st.gpu.as_ref().map(|g| (g.usage, g.temp)),
+            playing: s.playing.clone(),
+            spectrum: s.inputs.spectrum,
+            profile: s.cfg.profiles[s.current()].name.clone(),
+            text: o.text.clone(),
+            image: s.oled_image,
+            t: if o.pages.len() > 1 { t % every } else { t },
+        },
+    );
+    oled::shift(&bits, now.minute)
+}
+
+fn hotkey_loop(shared: Shared) {
+    let run = || !shared.flags.quit.load(Relaxed);
+    let list = || shared.lock().cfg.hotkeys.iter().map(|h| (h.mods, h.vk)).collect();
+    let hit = |i: usize| {
+        let a = shared.lock().cfg.hotkeys.get(i).map(|h| h.action);
+        if let Some(a) = a {
+            act(&shared, a);
+        }
+    };
+    platform::hotkeys(&run, &list, &hit, &|bad| shared.lock().bad_hotkeys = bad);
+}
+
+pub fn act(shared: &Shared, a: HotAction) {
+    let mut s = shared.lock();
+    let cur = s.current();
+    match a {
+        HotAction::Lumieres => s.lights_on = !s.lights_on,
+        HotAction::ProfilSuivant => {
+            s.cfg.active = (cur + 1) % s.cfg.profiles.len();
+            s.auto_profile = None;
+        }
+        HotAction::PlusLumineux | HotAction::MoinsLumineux => {
+            let d = if a == HotAction::PlusLumineux { 0.1 } else { -0.1 };
+            let b = &mut s.cfg.profiles[cur].brightness;
+            *b = ((*b + d) * 10.0).round().clamp(0.0, 10.0) / 10.0;
+        }
+        HotAction::DpiSuivant => {
+            let m = s.devices.iter().find(|d| d.desc.dpi.is_some()).map(|d| (d.desc.key.clone(), d.desc.dpi.as_ref().map_or(0, |d| d.current)));
+            if let Some((k, now)) = m {
+                let c = s.cfg.profiles[cur].device(&k);
+                let v = c.dpi.unwrap_or(now);
+                c.dpi = Some([800, 1600, 3200].into_iter().find(|x| *x > v).unwrap_or(800));
+            }
+        }
+        HotAction::MicroCoupe => media::post(media::Cmd::ToggleMic),
+        HotAction::SortieSuivante => media::post(media::Cmd::NextOutput),
+        HotAction::Minuteur => {
+            s.timer = if s.timer.is_some() { None } else { Some(alerts::Timer::start(s.cfg.timer)) };
+            return;
+        }
+        HotAction::Ouvrir => {
+            drop(s);
+            #[cfg(windows)]
+            platform::show_window(true);
+            return;
+        }
+    }
+    s.touch();
+}
+
+/// Titre en cours, demandé à Windows seulement quand une page de l'écran l'affiche.
+fn playing_loop(shared: Shared) {
+    while !shared.flags.quit.load(Relaxed) {
+        if shared.flags.music.load(Relaxed) {
+            let p = platform::now_playing();
+            shared.lock().playing = p;
+        }
+        for _ in 0..10 {
+            if shared.flags.quit.load(Relaxed) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+/// Capteurs, jeu au premier plan, inactivité, branchements et logiciels concurrents.
+/// Une question à GitHub par jour, si l'utilisateur le veut et si un dépôt est connu.
+fn update_loop(shared: Shared) {
+    use crate::update::{self, Status};
+    let mut next = Instant::now() + Duration::from_secs(20);
+    while !shared.flags.quit.load(Relaxed) {
+        std::thread::sleep(Duration::from_millis(500));
+        if Instant::now() < next {
+            continue;
+        }
+        next = Instant::now() + Duration::from_secs(24 * 3600);
+        let repo = {
+            let s = shared.lock();
+            let quiet = matches!(s.update, Status::Idle | Status::UpToDate | Status::Failed(_));
+            (s.cfg.settings.check_updates && quiet && !s.demo).then(|| update::repo(&s.cfg.settings.repo)).flatten()
+        };
+        let Some(r) = repo else { continue };
+        match update::check(&r) {
+            Ok(Some(v)) => {
+                let mut s = shared.lock();
+                s.note(format!("Nouvelle version disponible : {}", v.version));
+                s.update = Status::Available(v);
+            }
+            Ok(None) => {}
+            // Un échec automatique ne dérange pas : une ligne au journal suffit.
+            Err(e) => shared.lock().note(format!("Mises à jour : {e}")),
+        }
+    }
+}
+
+/// Applications qui clignotent dans la barre des tâches.
+fn flash_loop(shared: Shared) {
+    let run = || !shared.flags.quit.load(Relaxed);
+    let want = || shared.lock().cfg.alerts.iter().any(|a| a.on && a.when == When::Appli);
+    platform::flashes(&run, &want, &|exe| {
+        let mut s = shared.lock();
+        // Seul le nom de la dernière application est retenu, pour aider à choisir.
+        let name = exe.strip_suffix(".exe").unwrap_or(&exe).to_string();
+        alerts::fire(&mut s, When::Appli, name, Some(&exe));
+    });
+}
+
+/// Macros actives maintenant : profil en cours, et rien en plein écran sauf accord.
+fn active_macros(s: &State) -> Vec<macros::Macro> {
+    if s.in_game && !s.cfg.settings.macros_in_game {
+        return vec![];
+    }
+    let name = &s.cfg.profiles[s.current()].name;
+    s.cfg.macros.iter().filter(|m| m.ready() && (m.profile.is_empty() || m.profile == *name)).cloned().collect()
+}
+
+/// Touches reprogrammées et macros.
+fn keys_loop(shared: Shared) {
+    let run = || !shared.flags.quit.load(Relaxed);
+    let list = std::cell::RefCell::new(Arc::new(vec![]));
+    let want = || {
+        // Relu à chaque tour : les macros doivent se couper dès que le jeu apparaît.
+        let full = platform::fullscreen();
+        let mut s = shared.lock();
+        s.in_game = full;
+        platform::allow_in_game(s.cfg.settings.macros_in_game);
+        let v = active_macros(&s);
+        let mut l = list.borrow_mut();
+        if **l != v {
+            *l = Arc::new(v);
+        }
+        (l.clone(), s.capture)
+    };
+    let running = std::cell::RefCell::new(macros::Running::default());
+    let mut last = Instant::now();
+    let mut event = |e: platform::KeyEvent| {
+        use platform::KeyEvent::*;
+        match e {
+            Captured(vk, down) => {
+                let mut s = shared.lock();
+                let ms = if s.captured.is_empty() { 0 } else { last.elapsed().as_millis() as u32 };
+                last = Instant::now();
+                // La répétition automatique d'une touche tenue ne compte pas.
+                let held = s.captured.iter().rev().find(|c| c.0 == vk).is_some_and(|c| c.1);
+                if s.captured.len() < macros::MAX_STEPS && !(down && held) {
+                    s.captured.push((vk, down, ms));
+                }
+            }
+            CaptureLost => shared.lock().capture = false,
+            Released(i) => {
+                if let Some(m) = list.borrow().get(i) {
+                    running.borrow_mut().release(i, m.repeat);
+                }
+            }
+            Run(i) => {
+                let Some(m) = list.borrow().get(i).cloned() else { return };
+                run_macro(&shared, m, i, &mut running.borrow_mut());
+            }
+        }
+    };
+    platform::listen_keys(&run, &want, &mut event, &mut || running.borrow_mut().stop_all());
+    running.borrow_mut().stop_all();
+}
+
+fn run_macro(shared: &Shared, m: macros::Macro, i: usize, running: &mut macros::Running) {
+    let steps = match m.action {
+        macros::Action::Texte { text } => vec![macros::Step::Texte { text }],
+        macros::Action::Suite { steps } => steps,
+        macros::Action::Commande { action } => return act(shared, action),
+        macros::Action::Lancer { path } => {
+            let shared = shared.clone();
+            // Un programme lent à s'ouvrir ne doit pas retenir le clavier.
+            std::thread::spawn(move || {
+                if let Err(e) = platform::launch(&path) {
+                    shared.lock().note(format!("Macro : {e}"));
+                }
+            });
+            return;
+        }
+        macros::Action::Touche { .. } | macros::Action::Rien => return,
+    };
+    if let Some(stop) = running.press(i, m.repeat) {
+        std::thread::spawn(move || {
+            platform::release_mods();
+            macros::play(&steps, m.repeat != macros::Repeat::UneFois, &stop, &platform::RealKeys);
+        });
+    }
+}
+
+fn monitor_loop(shared: Shared) {
+    let mut before = platform::cpu_times();
+    shared.lock().stats.cpu_name = platform::cpu_name();
+    let nvml = nvml_wrapper::Nvml::init().ok();
+    let mut hid = platform::hid_signature();
+    let mut net = (platform::net_totals(), Instant::now());
+    let mut tick = 0u32;
+    let mut watch = alerts::Watch::default();
+
+    while !shared.flags.quit.load(Relaxed) {
+        // Interroger la carte graphique pour rien l'empêcherait de se mettre au repos.
+        let want_gpu = {
+            let s = shared.lock();
+            let p = &s.cfg.profiles[s.current()];
+            let oled = s.cfg.oled.on && s.cfg.oled.pages.contains(&OledPage::Systeme) && s.devices.iter().any(|d| d.desc.screen);
+            s.visible || oled || p.lighting.uses(|e| e == Effect::Temperature) || p.devices.values().any(|d| d.lighting.uses(|e| e == Effect::Temperature)) || s.cfg.alerts.iter().any(|a| a.on && a.when == When::CarteGraphique)
+        };
+        let gpu = nvml.as_ref().filter(|_| want_gpu).and_then(|n| {
+            let d = n.device_by_index(0).ok()?;
+            let m = d.memory_info().ok()?;
+            Some(Gpu {
+                name: d.name().unwrap_or_default(),
+                temp: d.temperature(nvml_wrapper::enum_wrappers::device::TemperatureSensor::Gpu).ok()? as f32,
+                usage: d.utilization_rates().map_or(0.0, |u| u.gpu as f32),
+                mem_used: m.used,
+                mem_total: m.total,
+                fan: d.fan_speed(0).ok(),
+                watts: d.power_usage().ok().map(|w| w as f32 / 1000.0),
+                clock: d.clock_info(nvml_wrapper::enum_wrappers::device::Clock::Graphics).ok(),
+            })
+        });
+
+        let conflicts = (tick % 10 == 0).then(|| {
+            let open = platform::processes();
+            let mut v: Vec<String> = CONFLICTS.iter().filter(|c| open.iter().any(|o| o == c.0)).map(|c| c.1.to_string()).collect();
+            v.sort();
+            v.dedup();
+            v
+        });
+
+        // Charge = part du temps écoulé qui n'était pas inactif.
+        let now = platform::cpu_times();
+        let load = |a: (u64, u64), b: (u64, u64)| {
+            let total = b.1.saturating_sub(a.1);
+            if total == 0 { 0.0 } else { 100.0 - b.0.saturating_sub(a.0) as f32 / total as f32 * 100.0 }.clamp(0.0, 100.0)
+        };
+        let cores: Vec<f32> = before.iter().zip(&now).map(|(a, b)| load(*a, *b)).collect();
+        before = now;
+        let ram = platform::memory();
+        let total = platform::net_totals();
+        let secs = net.1.elapsed().as_secs_f32().max(0.1);
+        let speed = (total.0.saturating_sub((net.0).0) as f32 / secs, total.1.saturating_sub((net.0).1) as f32 / secs);
+        net = (total, Instant::now());
+        let disks = (tick % 30 == 0).then(platform::disks);
+
+        let fg = platform::foreground_exe();
+        let idle = platform::idle_seconds();
+        let full = platform::fullscreen();
+        let count = platform::hid_signature();
+
+        {
+            let mut s = shared.lock();
+            if count != hid {
+                hid = count;
+                s.want_rescan = true;
+            }
+            if let Some(c) = conflicts {
+                s.conflicts = c;
+            }
+            let limit = s.cfg.settings.idle_minutes as f32 * 60.0;
+            s.idle = limit > 0.0 && idle > limit;
+
+            if let Some(f) = fg {
+                // OpenPeriph au premier plan ne change rien : on peut régler le profil du jeu.
+                if !f.starts_with("openperiph") {
+                    let auto = s.cfg.settings.auto_profiles.then(|| find_profile(&s.cfg, &f)).flatten();
+                    if auto != s.auto_profile {
+                        s.auto_profile = auto;
+                        if let Some(i) = auto {
+                            let n = s.cfg.profiles[i].name.clone();
+                            s.note(format!("Profil « {n} » activé par {f}"));
+                        }
+                    }
+                    s.foreground = Some(f);
+                }
+            }
+
+            s.inputs.gpu_temp = gpu.as_ref().map(|g| g.temp);
+            let st = &mut s.stats;
+            st.net = speed;
+            st.uptime = platform::uptime();
+            if let Some(d) = disks {
+                st.disks = d;
+            }
+            st.self_ram = platform::own_memory();
+            st.cpu = cores.iter().sum::<f32>() / cores.len().max(1) as f32;
+            st.cores = cores;
+            (st.ram_used, st.ram_total) = ram;
+            let ram = st.ram_used as f32 / st.ram_total.max(1) as f32 * 100.0;
+            let cpu = st.cpu;
+            let add = |h: &mut std::collections::VecDeque<f32>, v: f32| {
+                h.push_back(v);
+                while h.len() > 90 {
+                    h.pop_front();
+                }
+            };
+            add(&mut st.cpu_hist, cpu);
+            add(&mut st.ram_hist, ram);
+            add(&mut st.net_hist, speed.0 + speed.1);
+            if let Some(g) = &gpu {
+                add(&mut st.gpu_hist, g.usage);
+                add(&mut st.temp_hist, g.temp);
+            }
+            st.gpu = gpu;
+            s.inputs.cpu = cpu / 100.0;
+            s.in_game = full;
+            let temp = s.inputs.gpu_temp;
+            let rules: Vec<_> = s.cfg.alerts.iter().filter(|a| a.on).map(|a| (a.when, a.limit)).collect();
+            for (when, limit) in rules {
+                let (value, text) = match when {
+                    When::Processeur => (cpu, format!("Processeur à {cpu:.0} %")),
+                    When::Memoire => (ram, format!("Mémoire à {ram:.0} %")),
+                    When::CarteGraphique => (temp.unwrap_or(0.0), format!("Carte graphique à {:.0} °C", temp.unwrap_or(0.0))),
+                    _ => continue,
+                };
+                if watch.step(when, value, limit) {
+                    s.note(format!("Alerte : {text}"));
+                    alerts::fire(&mut s, when, text, None);
+                }
+            }
+        }
+        tick += 1;
+        for _ in 0..10 {
+            if shared.flags.quit.load(Relaxed) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+pub fn find_profile(cfg: &Config, exe: &str) -> Option<usize> {
+    let norm = |s: &str| s.trim().to_lowercase().trim_end_matches(".exe").to_string();
+    let exe = norm(exe);
+    cfg.profiles.iter().position(|p| p.apps.iter().any(|a| !a.trim().is_empty() && norm(a) == exe))
+}
+
+fn screen_loop(shared: Shared) {
+    let mut img = vec![];
+    while !shared.flags.quit.load(Relaxed) {
+        if shared.flags.screen.load(Relaxed) {
+            let ok = platform::capture_screen(&mut img);
+            let mut s = shared.lock();
+            if ok {
+                // Lissage : évite les sautes brusques d'une image à l'autre.
+                if s.inputs.screen.len() == img.len() {
+                    s.inputs.screen.iter_mut().zip(&img).for_each(|(a, b)| *a = a.mix(*b, 0.45));
+                } else {
+                    s.inputs.screen.clone_from(&img);
+                }
+            }
+            drop(s);
+            std::thread::sleep(Duration::from_millis(66));
+        } else {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+/// Analyse de fréquences : 16 bandes logarithmiques de 40 Hz à 14 kHz.
+pub struct Spectrum {
+    ring: Vec<f32>,
+    peak: f32,
+    out: [f32; 16],
+}
+
+const FFT: usize = 2048;
+
+impl Default for Spectrum {
+    fn default() -> Self {
+        Self { ring: vec![0.0; FFT], peak: 0.0, out: [0.0; 16] }
+    }
+}
+
+impl Spectrum {
+    pub fn feed(&mut self, samples: &[f32], rate: f32) -> [f32; 16] {
+        self.ring.extend(samples.iter().map(|s| if s.is_finite() { *s } else { 0.0 }));
+        if samples.is_empty() {
+            self.ring.extend([0.0; 720]);
+        }
+        let cut = self.ring.len() - FFT;
+        self.ring.drain(..cut);
+        let mut re: Vec<f32> = self.ring.iter().enumerate().map(|(i, s)| s * (0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / FFT as f32).cos())).collect();
+        let mut im = vec![0.0; FFT];
+        fft(&mut re, &mut im);
+        let mut v = [0.0f32; 16];
+        for (b, out) in v.iter_mut().enumerate() {
+            let hz = |k: f32| 40.0 * 350f32.powf(k / 16.0);
+            let bin = |f: f32| (f * FFT as f32 / rate.max(8000.0)) as usize;
+            let lo = bin(hz(b as f32)).clamp(1, FFT / 2 - 2);
+            let hi = bin(hz(b as f32 + 1.0)).clamp(lo + 1, FFT / 2 - 1);
+            let m = (lo..hi).map(|i| re[i].hypot(im[i])).fold(0.0, f32::max);
+            // Les aigus portent moins d'énergie : on les remonte.
+            *out = m * (1.0 + b as f32 * 0.22);
+        }
+        let top = v.iter().copied().fold(0.0, f32::max);
+        self.peak = (self.peak * 0.995).max(top).max(0.8);
+        for (o, x) in self.out.iter_mut().zip(v) {
+            let x = (x / self.peak).powf(0.6);
+            *o = if x > *o { x * 0.75 + *o * 0.25 } else { *o * 0.85 + x * 0.15 };
+        }
+        self.out
+    }
+}
+
+fn fft(re: &mut [f32], im: &mut [f32]) {
+    let n = re.len();
+    let mut j = 0;
+    for i in 1..n {
+        let mut bit = n >> 1;
+        while j & bit != 0 {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j |= bit;
+        if i < j {
+            re.swap(i, j);
+            im.swap(i, j);
+        }
+    }
+    let mut len = 2;
+    while len <= n {
+        let a = -std::f32::consts::TAU / len as f32;
+        for i in (0..n).step_by(len) {
+            for k in 0..len / 2 {
+                let (s, c) = (a * k as f32).sin_cos();
+                let (p, q) = (i + k, i + k + len / 2);
+                let (x, y) = (re[q] * c - im[q] * s, re[q] * s + im[q] * c);
+                (re[q], im[q]) = (re[p] - x, im[p] - y);
+                re[p] += x;
+                im[p] += y;
+            }
+        }
+        len <<= 1;
+    }
+}
+
+/// Sépare le son en graves, médiums et aigus, avec un gain automatique.
+pub struct Bands {
+    low: f32,
+    mid: f32,
+    peak: [f32; 3],
+    out: [f32; 3],
+}
+
+impl Default for Bands {
+    fn default() -> Self {
+        Self { low: 0.0, mid: 0.0, peak: [0.02; 3], out: [0.0; 3] }
+    }
+}
+
+impl Bands {
+    pub fn feed(&mut self, samples: &[f32], rate: f32) -> [f32; 3] {
+        let k = |f: f32| 1.0 - (-std::f32::consts::TAU * f / rate.max(8000.0)).exp();
+        let (kl, km) = (k(180.0), k(2200.0));
+        let mut e = [0.0f32; 3];
+        for &s in samples {
+            let s = if s.is_finite() { s } else { 0.0 };
+            self.low += (s - self.low) * kl;
+            self.mid += (s - self.mid) * km;
+            for (a, v) in e.iter_mut().zip([self.low, self.mid - self.low, s - self.mid]) {
+                *a += v * v;
+            }
+        }
+        for i in 0..3 {
+            let rms = (e[i] / samples.len().max(1) as f32).sqrt();
+            self.peak[i] = (self.peak[i] * 0.997).max(rms).max(0.004);
+            let v = (rms / self.peak[i]).clamp(0.0, 1.0);
+            // Monte vite, redescend doucement.
+            self.out[i] = if v > self.out[i] { v * 0.7 + self.out[i] * 0.3 } else { self.out[i] * 0.88 + v * 0.12 };
+        }
+        self.out
+    }
+}
+
+fn audio_loop(shared: Shared) {
+    let run = {
+        let f = shared.flags.clone();
+        move || f.audio.load(Relaxed) && !f.quit.load(Relaxed)
+    };
+    while !shared.flags.quit.load(Relaxed) {
+        if run() {
+            let mut b = Bands::default();
+            let mut sp = Spectrum::default();
+            let r = platform::listen(false, &run, &mut |s, rate| {
+                let v = b.feed(s, rate);
+                let f = sp.feed(s, rate);
+                let mut st = shared.lock();
+                (st.inputs.bands, st.inputs.spectrum) = (v, f);
+            });
+            let mut s = shared.lock();
+            s.inputs.bands = [0.0; 3];
+            s.inputs.spectrum = [0.0; 16];
+            s.audio_error = r.err();
+            let wait = s.audio_error.is_some();
+            drop(s);
+            for _ in 0..if wait { 20 } else { 1 } {
+                if shared.flags.quit.load(Relaxed) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wait(what: &str, f: impl Fn() -> bool) {
+        let t = Instant::now();
+        while !f() {
+            assert!(t.elapsed() < Duration::from_secs(10), "délai dépassé : {what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn moteur_complet_en_demo() {
+        std::env::set_var("XDG_CONFIG_HOME", std::env::temp_dir().join("openperiph-test"));
+        let shared = Shared::new(Config::default());
+        shared.lock().demo = true;
+        let mut e = Engine::start(shared.clone());
+        wait("détection", || shared.lock().devices.len() == 5);
+        wait("images", || shared.lock().devices.iter().all(|d| d.frame.len() == d.desc.leds.len() && d.frame.iter().any(|c| *c != Rgb::BLACK)));
+
+        // DPI relus dans la souris simulée
+        {
+            let mut s = shared.lock();
+            let d = s.cfg.profiles[0].device("046d:c08b");
+            (d.dpi, d.rate) = (Some(3200), Some(500));
+            s.touch();
+        }
+        let mouse = |f: &dyn Fn(&DeviceDesc) -> bool| shared.lock().devices.iter().any(|d| d.desc.key == "046d:c08b" && f(&d.desc));
+        wait("DPI", || mouse(&|d| d.dpi.as_ref().unwrap().current == 3200 && d.rate == 500));
+        shared.lock().cfg.settings.host_mode = true;
+        wait("mode logiciel", || mouse(&|d| d.host_mode == Some(true)));
+
+        // Une touche peinte garde sa couleur par-dessus l'effet
+        {
+            let mut s = shared.lock();
+            s.cfg.profiles[0].device("1038:161c").painted.push(crate::config::Painted { led: 0, color: Rgb::new(1, 250, 3) });
+        }
+        wait("touche peinte", || shared.lock().devices.iter().any(|d| d.desc.key == "1038:161c" && d.frame[0] == Rgb::new(1, 250, 3)));
+
+        // Écran, mémoire de la souris et copie de sécurité
+        wait("écran", || shared.lock().oled_frame.is_some_and(|b| b.iter().any(|x| *x != 0)));
+        let _ = std::fs::remove_dir_all(backups());
+        shared.lock().jobs.push(("046d:c08b".into(), Job::ReadOnboard));
+        let onboard = || shared.lock().devices.iter().find(|d| d.desc.key == "046d:c08b").and_then(|d| d.onboard.clone());
+        wait("lecture", || matches!(onboard(), Some(Ok(_))));
+        let mut p = onboard().unwrap().unwrap();
+        let first = p.raw.clone();
+        p.buttons[7] = crate::device::Action::Media(0xCD);
+        shared.lock().jobs.push(("046d:c08b".into(), Job::WriteOnboard(Box::new(p.clone()))));
+        wait("écriture", || matches!(onboard(), Some(Ok(q)) if q.buttons == p.buttons && q.raw != first));
+        let copies = list_backups("046d:c08b");
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(&copies[0]).unwrap()[2..], first);
+
+        // Raccourcis
+        act(&shared, HotAction::ProfilSuivant);
+        assert_eq!(shared.lock().current(), 1);
+        act(&shared, HotAction::MoinsLumineux);
+        assert!((shared.lock().cfg.profiles[1].brightness - 0.4).abs() < 0.06);
+
+        // Extinction en douceur
+        shared.lock().lights_on = false;
+        wait("extinction", || shared.lock().devices.iter().all(|d| d.frame.iter().all(|c| *c == Rgb::BLACK)));
+        wait("enregistrement", || Config::load().0.profiles[0].devices.contains_key("046d:c08b"));
+        e.stop();
+    }
+
+    #[test]
+    fn profil_selon_le_jeu() {
+        let mut c = Config::default();
+        c.profiles[2].apps = vec!["".into(), " CS2.exe ".into()];
+        assert_eq!(find_profile(&c, "cs2.exe"), Some(2));
+        assert_eq!(find_profile(&c, "notepad.exe"), None);
+        assert_eq!(find_profile(&c, ""), None);
+    }
+
+    #[test]
+    fn spectre_trouve_la_bonne_bande() {
+        let band = |f: f32| {
+            let mut s = Spectrum::default();
+            let w: Vec<f32> = (0..4096).map(|i| (i as f32 / 48000.0 * f * std::f32::consts::TAU).sin() * 0.5).collect();
+            let v = s.feed(&w, 48000.0);
+            (0..16).max_by(|a, b| v[*a].total_cmp(&v[*b])).unwrap()
+        };
+        let (a, b, c) = (band(80.0), band(1000.0), band(9000.0));
+        assert!(a < 4 && (7..11).contains(&b) && c > 12, "{a} {b} {c}");
+        assert!(Spectrum::default().feed(&[], 0.0).iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn bandes_audio() {
+        let sine = |f: f32| (0..4800).map(|i| (i as f32 / 48000.0 * f * std::f32::consts::TAU).sin() * 0.5).collect::<Vec<_>>();
+        let mut b = Bands::default();
+        let mut raw = |f: f32| {
+            b = Bands::default();
+            b.feed(&sine(f), 48000.0);
+            b.peak
+        };
+        let (l, h) = (raw(60.0), raw(9000.0));
+        assert!(l[0] > l[2] && h[2] > h[0], "{l:?} {h:?}");
+        assert!(Bands::default().feed(&[], 48000.0).iter().all(|v| v.is_finite()));
+        assert!(Bands::default().feed(&[f32::NAN], 0.0).iter().all(|v| v.is_finite()));
+    }
+}

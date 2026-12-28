@@ -1,0 +1,21 @@
+# Lexip : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Np93 ALPHA - Gaming Mouse"
+marque = "Lexip"
+type = "souris"
+lumieres = ["Lumière 1"]
+modele = [
+  { vid = 0x04D8, pid = 0xFD0A, interface = 0, page = 0x0001, usage = 0x0002 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 64
+octets = "00 24 01 00 00 00 00 64 80"
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "00 24 01 00 00 00 00 64 80"
+couleurs = [{ octet = 3, lampes = "0" }]

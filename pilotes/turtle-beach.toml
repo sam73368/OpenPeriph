@@ -1,0 +1,33 @@
+# Turtle Beach : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "Turtle Beach Command Series KP7"
+marque = "Turtle Beach"
+type = "clavier"
+lumieres = ["Num Lock Indicator", "Shift Mode Indicator", "Key: Shift Mode", "Key: F13", "Key: F14", "Key: F15", "Key: Profile Switch", "Key: Num Lock", "Key: Number Pad /", "Key: Number Pad *", "Key: Number Pad -", "Key: Mode 1", "Key: Number Pad 7", "Key: Number Pad 8", "Key: Number Pad 9", "Key: Number Pad +", "Key: Mode 2", "Key: Number Pad 4", "Key: Number Pad 5", "Key: Number Pad 6", "Key: Number Pad +", "Key: Mode 3", "Key: Number Pad 1", "Key: Number Pad 2", "Key: Number Pad 3", "Key: Number Pad Enter", "Key: Mode 4", "Key: Number Pad 0", "Key: Number Pad .", "Key: Number Pad Enter", "Key: Space", "Wrist Rest 1", "Wrist Rest 2"]
+places = [[0.5, 1.0], [0.5, 1.0], [0.5, 1.0], [0.0, 0.0], [0.25, 0.0], [0.5, 0.0], [0.75, 0.0], [0.0, 0.167], [0.25, 0.167], [0.5, 0.167], [0.75, 0.167], [1.0, 0.167], [0.0, 0.333], [0.25, 0.333], [0.5, 0.333], [0.75, 0.333], [1.0, 0.333], [0.0, 0.5], [0.25, 0.5], [0.5, 0.5], [0.75, 0.5], [1.0, 0.5], [0.0, 0.667], [0.25, 0.667], [0.5, 0.667], [0.75, 0.667], [1.0, 0.667], [0.0, 0.833], [0.5, 0.833], [0.75, 0.833], [0.75, 1.0], [0.5, 1.0], [0.5, 1.0]]
+modele = [
+  { vid = 0x10F5, pid = 0x503A, interface = 4 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 5
+octets = "0E 00 01"
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "EF"
+couleurs = [
+  { octet = 2, lampes = "4,10,13,23,15,21,28,5,7,14,17,11,25,24,6,9,19,22,16,26" },
+  { octet = 62, ordre = "RG", lampes = "29" },
+]
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "EF 01"
+couleurs = [
+  { octet = 2, ordre = "B", lampes = "29" },
+  { octet = 3, lampes = "3,8,12,18,20,30,27,0-2,31,32" },
+]

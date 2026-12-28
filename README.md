@@ -1,0 +1,168 @@
+# OpenPeriph
+
+*Appelée « Prisme » jusqu'à la version 1.4. Les réglages sont repris au premier démarrage.*
+
+Une seule application pour l'éclairage et les réglages de tes périphériques PC. Elle remplace
+SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
+100 % Rust, sans publicité, sans compte. OpenPeriph utilise le réseau pour deux choses : les lumières que tu
+ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable).
+
+![OpenPeriph : accueil, calques, touches et alertes](docs/apercu.png)
+
+## Télécharger
+
+[**Dernière version**](https://github.com/sam73368/OpenPeriph/releases/latest) pour Windows 10 et 11, 64 bits :
+
+- `OpenPeriph-Installation.exe` : installateur, sans droits d'administrateur.
+- `OpenPeriph.exe` : version portable, rien à installer.
+
+Les fichiers ne sont pas signés, donc Windows SmartScreen peut afficher un avertissement. Le mode `--demo` montre
+toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
+
+> **Projet jeune.** Les messages envoyés sont comparés à ceux d'OpenRGB, mais aucun appareil n'a encore été essayé en vrai
+> avec cette version. Logiciel fourni sans garantie, et sans lien avec les marques citées.
+
+## Ce qu'elle fait
+
+- **Éclairage :** 24 effets, synchronisés sur tout le bureau ou réglés appareil par appareil. Jusqu'à 6 calques, chacun sur une
+  partie du bureau ou quelques touches. Effets partageables par fichier. Mode nuit.
+- **Clavier :** couleur de chaque touche, voyants Verr. Maj et micro coupé.
+- **Écran OLED (Apex) :** heure, état du PC, musique en cours, spectre, profil, texte ou image.
+- **Souris :** DPI, fréquence, et boutons enregistrés dans la mémoire de la souris (avec copie de sécurité).
+- **Carte mère Gigabyte :** couleurs des zones RGB Fusion 2 reliées par USB.
+- **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
+- **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
+- **Casque (Arctis 5) :** égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
+- **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
+- **Mon PC :** processeur, mémoire, carte graphique NVIDIA, réseau, disques.
+- **Touches et macros :** une touche peut en devenir une autre, écrire un texte, ouvrir un programme ou jouer une
+  suite enregistrée. Coupé en plein écran, sauf si tu l'autorises.
+- **Alertes :** minuteur, application qui clignote dans la barre des tâches, processeur, mémoire ou carte graphique au-dessus d'une limite.
+- **Raccourcis :** combinaisons actives partout dans Windows.
+- **Mises à jour :** OpenPeriph signale une nouvelle version et l'installe si tu acceptes.
+- **Profils :** changement automatique selon le jeu ouvert, partage par fichier.
+
+## Appareils
+
+| Appareil | Éclairage | Autres réglages |
+|---|---|---|
+| SteelSeries Apex 5, 7, 7 TKL, Pro, Pro TKL 2023 et Gen 3 | touche par touche | écran OLED (Apex 5, 7 et Pro de première génération) |
+| SteelSeries Arctis 5 | gauche et droite | égaliseur 5 bandes, retour de voix |
+| SteelSeries QcK Prism | 2 zones | |
+| Logitech G : 11 souris vérifiées, plus tout modèle qui suit le protocole HID++ 2.0, par câble ou récepteur | par zone ou par touche | DPI, fréquence, boutons |
+| Cartes mères Gigabyte (puces 048D:8297 et 048D:5702) | 6 zones | |
+| Razer Chroma (175 modèles, dont Goliathus et Firefly) | par lumière | DPI de 52 souris, fréquence de la plupart |
+| 276 modèles de 27 marques : Corsair, ASUS, HyperX, Cooler Master, Roccat, SteelSeries… (`pilotes/`) | par lumière ou par touche | |
+| Tout appareil à la norme LampArray (éclairage dynamique de Windows) | par lumière | |
+| WLED, Philips Hue, Govee (contrôle LAN) | par lumière, par ampoule, par lampe | |
+
+Les protocoles sont portés d'OpenRGB, d'OpenRazer et de libratbag. Les tests comparent, octet par octet,
+l'éclairage d'OpenPeriph à ce qu'envoie le vrai code d'OpenRGB branché sur un faux USB (`tests/reference`).
+Le DPI des souris Razer suit le code d'OpenRazer, relu mais pas exécuté. L'égaliseur de l'Arctis 5 vient de deux
+projets qui le décrivent sans l'avoir confirmé sur un casque. **Aucun appareil n'a encore été essayé en vrai
+avec cette version.**
+
+### Écarts voulus avec OpenRGB
+
+Sur les Logitech récents, OpenRGB demande de garder l'extinction des zones et règle les délais de veille.
+OpenPeriph ne fait ni l'un ni l'autre, pour ne rien laisser dans l'appareil.
+
+Pas pris en charge : surround DTS (logiciel sous licence ; Windows Sonic le remplace), température
+du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la carte graphique
+(bus SMBus, risque réel d'abîmer le matériel), refroidissement (les mêmes commandes règlent la pompe),
+écrans et portables d'autres marques.
+
+## Précautions
+
+- **Rien n'est envoyé sans accord.** Au premier lancement, OpenPeriph regarde seulement. Chaque appareil passe
+  par un essai de 6 secondes, et n'est géré qu'ensuite si tu confirmes.
+- **Garde-fou (`guard.rs`).** Chaque message doit figurer dans une liste courte de commandes sans mémoire
+  permanente, et être déclaré par l'appareil dans son descripteur HID. Sinon, il est bloqué.
+
+- Les couleurs restent en mémoire vive. Rien n'est écrit dans la mémoire permanente du clavier ni de la carte mère.
+- Une souris Razer garde le DPI et la fréquence que tu choisis. OpenPeriph les envoie seulement quand tu les changes,
+  une fois le geste terminé, et jamais si la souris a déjà la bonne valeur.
+- Pont Hue : la clé et l'empreinte du certificat restent dans `%APPDATA%\OpenPeriph`. Un autre appareil à la même
+  adresse est refusé. À la fermeture, chaque lampe retrouve son état.
+- La mémoire de la souris n'est écrite que sur demande confirmée, après une copie de l'ancien contenu
+  dans `%APPDATA%\OpenPeriph\sauvegardes`, puis relue pour vérifier.
+- Les effets « Réactif » et « Ondes de frappe » lisent l'état des touches seulement quand ils sont affichés. Rien n'est gardé.
+- **Macros.** OpenPeriph n'écoute le clavier que s'il existe une touche reprogrammée ou pendant un relevé dans la page Touches.
+  Les frappes ne sont ni gardées ni envoyées. En plein écran, l'écoute s'arrête, et le plein écran est relu avant chaque
+  frappe envoyée. Un jeu en fenêtre n'est pas reconnu. Certains jeux en ligne interdisent les macros.
+- **Alertes d'application.** OpenPeriph lit le nom du programme dont le bouton clignote, jamais le contenu d'une notification.
+  Une application qui affiche une notification sans faire clignoter son bouton ne déclenche rien.
+- **Mises à jour.** OpenPeriph ne parle qu'à GitHub, en HTTPS, et refuse un fichier dont l'empreinte SHA-256 diffère de celle
+  donnée par GitHub. L'exécutable n'a pas de signature numérique : la confiance repose sur le compte GitHub du projet.
+
+## Publier une version
+
+1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
+2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
+3. Pousser une étiquette du même numéro : `git tag v1.5.0 && git push origin v1.5.0`.
+
+GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
+ses mises à jour. Pour une autre copie, écrire `nom/depot` dans Réglages.
+
+## Compiler
+
+Avec [Rust](https://rustup.rs) installé sous Windows :
+
+```
+cargo test
+cargo build --release
+```
+
+Le programme se trouve dans `target\release\openperiph.exe`. Sur GitHub, le fichier
+`.github/workflows/compiler.yml` le compile tout seul à chaque envoi.
+
+Installateur (facultatif, avec NSIS) :
+`makensis /DEXE=..\target\release\openperiph.exe installateur\openperiph.nsi`
+
+Options : `--demo` (appareils fictifs), `--demarrage` (démarre caché).
+
+## Organisation du code
+
+```
+src/
+  main.rs            démarrage
+  engine.rs          moteur : images, appareils, surveillance (un fil par appareil)
+  effects.rs         les effets, en fonctions pures
+  device.rs          trait Device, commun à tous les appareils
+  guard.rs           garde-fou : liste des commandes permises
+  transport.rs       USB HID réel ou simulé
+  alerts.rs          alertes et minuteur
+  macros.rs          touches reprogrammées et macros (décisions seulement)
+  update.rs          mises à jour depuis GitHub
+  http.rs            petit client HTTP et TLS
+  config.rs          réglages et profils (TOML)
+  oled.rs            pages de l'écran du clavier
+  media.rs           webcam et volumes
+  tray.rs            icône près de l'horloge
+  drivers/           logitech.rs, steelseries.rs, gigabyte.rs, razer/, lamparray.rs (norme),
+                     fichier.rs (pilotes par fichier), reseau.rs (WLED, Hue, Govee)
+  platform/          win.rs (Windows) et other.rs (développement sous Linux)
+  ui/                mod.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
+                     reseau.rs, draw.rs, widgets.rs
+pilotes/             un fichier par marque, et exemple.txt
+outils/              bancs de comparaison avec OpenRGB
+```
+
+## Ajouter un appareil
+
+1. Page **Diagnostic** : noter l'identifiant (`VID:PID`) et l'interface.
+2. Trouver le protocole dans OpenRGB, ou capturer le trafic du logiciel officiel avec Wireshark et USBPcap.
+3. Appareil simple : copier `pilotes/exemple.txt` en `.toml` dans `%APPDATA%\OpenPeriph\pilotes` et le remplir. Rien à compiler.
+4. Sinon, écrire un pilote qui implémente `Device`, et l'ajouter au `catalog()` de sa marque.
+5. Écrire un test avec `Sim` qui vérifie les octets envoyés.
+
+## Licence et remerciements
+
+GPL-3.0-or-later. Pilotes portés d'[OpenRGB](https://openrgb.org) (Adam Honse, Eric Samuelson,
+Florian Heilmann, Joseph East, Filipe S., Morgan Guimard, Edbgon, Chris M. et contributeurs, GPL-2.0-or-later),
+qui s'appuie sur [OpenRazer](https://openrazer.github.io), et de
+[libratbag](https://github.com/libratbag/libratbag) (MIT). Arctis 5 : protocole décrit par
+[Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) (GPL-3.0) et openSteel (MIT).
+Images des appareils : rendus 3D originaux (`assets/rendu`).
+Carte mère : pilote OpenRGB de jackun et megadjc. Écran OLED : protocole documenté par apex-tux.
+Polices : Inter et JetBrains Mono (OFL 1.1). Icônes : Lucide (ISC).

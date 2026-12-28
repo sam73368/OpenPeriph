@@ -1,0 +1,29 @@
+# MadCatz : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.
+# Généré par outils/, ne pas modifier à la main.
+
+[[appareil]]
+nom = "MadCatz Cyborg Gaming Light"
+marque = "MadCatz"
+type = "autre"
+lumieres = ["LED"]
+modele = [
+  { vid = 0x06A3, pid = 0x0DC5 },
+]
+
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 2
+octets = "A1"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 3
+octets = "A6 00 64"
+[[appareil.ouverture]]
+envoi = "reglage"
+taille = 3
+octets = "A6 00 64"
+[[appareil.image]]
+envoi = "reglage"
+taille = 9
+octets = "A2"
+couleurs = [{ octet = 2, lampes = "0" }]
