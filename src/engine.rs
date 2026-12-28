@@ -1234,7 +1234,10 @@ mod tests {
     #[test]
     fn moteur_complet_en_demo() {
         std::env::set_var("XDG_CONFIG_HOME", std::env::temp_dir().join("openperiph-test"));
-        let shared = Shared::new(Config::default());
+        let mut cfg = Config::default();
+        // Sur un serveur, personne ne touche au clavier : les lumières s'éteindraient pour absence.
+        cfg.settings.idle_minutes = 0;
+        let shared = Shared::new(cfg);
         shared.lock().demo = true;
         let mut e = Engine::start(shared.clone());
         wait("détection", || shared.lock().devices.len() == 5);
