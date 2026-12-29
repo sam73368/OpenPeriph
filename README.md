@@ -19,8 +19,8 @@ ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub
 Les fichiers ne sont pas signés, donc Windows SmartScreen peut afficher un avertissement. Le mode `--demo` montre
 toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 
-> **Projet jeune.** Les messages envoyés sont comparés à ceux d'OpenRGB, mais aucun appareil n'a encore été essayé en vrai
-> avec cette version. Logiciel fourni sans garantie, et sans lien avec les marques citées.
+> **Projet jeune.** Les messages envoyés sont comparés à ceux d'OpenRGB. En vrai, seule la Logitech G502 HERO a réussi
+> l'essai pour l'instant. Logiciel fourni sans garantie, et sans lien avec les marques citées.
 
 ## Ce qu'elle fait
 
@@ -39,6 +39,8 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
   suite enregistrée. Coupé en plein écran, sauf si tu l'autorises.
 - **Alertes :** minuteur, application qui clignote dans la barre des tâches, processeur, mémoire ou carte graphique au-dessus d'une limite.
 - **Raccourcis :** combinaisons actives partout dans Windows.
+- **Logiciels en conflit :** OpenPeriph propose de fermer de force SteelSeries GG, Synapse, G HUB et d'autres, ou le fait seul au
+  démarrage si tu l'actives. Rien n'est désinstallé.
 - **Mises à jour :** OpenPeriph signale une nouvelle version et l'installe si tu acceptes.
 - **Profils :** changement automatique selon le jeu ouvert, partage par fichier.
 
@@ -87,6 +89,9 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 - La mémoire de la souris n'est écrite que sur demande confirmée, après une copie de l'ancien contenu
   dans `%APPDATA%\OpenPeriph\sauvegardes`, puis relue pour vérifier.
 - Les effets « Réactif » et « Ondes de frappe » lisent l'état des touches seulement quand ils sont affichés. Rien n'est gardé.
+- **Fermer un autre logiciel.** Seuls les programmes de la liste de `src/conflits.rs` peuvent être fermés, après
+  confirmation. Certains tournent comme services de Windows : OpenPeriph demande alors l'accord d'un administrateur, le
+  temps de cette action seulement. Ne ferme rien pendant la mise à jour d'un appareil.
 - **Macros.** OpenPeriph n'écoute le clavier que s'il existe une touche reprogrammée ou pendant un relevé dans la page Touches.
   Les frappes ne sont ni gardées ni envoyées. En plein écran, l'écoute s'arrête, et le plein écran est relu avant chaque
   frappe envoyée. Un jeu en fenêtre n'est pas reconnu. Certains jeux en ligne interdisent les macros.
@@ -99,7 +104,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.5.0 && git push origin v1.5.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.6.0 && git push origin v1.6.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -136,6 +141,7 @@ src/
   macros.rs          touches reprogrammées et macros (décisions seulement)
   update.rs          mises à jour depuis GitHub
   http.rs            petit client HTTP et TLS
+  conflits.rs        logiciels qui commandent les mêmes appareils
   config.rs          réglages et profils (TOML)
   oled.rs            pages de l'écran du clavier
   media.rs           webcam et volumes

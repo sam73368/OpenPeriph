@@ -3,10 +3,11 @@
 use super::*;
 use crate::drivers::arctis_eq as eq;
 use crate::drivers::Pending;
-use super::pages::{no_device, percent};
+use super::pages::percent;
 use crate::platform::{self, TOUR};
 use crate::drivers::{base, Trust};
-use crate::state::Trial;
+use crate::conflits;
+use crate::state::{Trial, Tried, TRIAL_COLORS};
 use std::sync::atomic::Ordering::Relaxed;
 
 const PRESETS: [(&str, [f32; 5]); 7] = [
@@ -32,10 +33,13 @@ impl App {
         }
         card(ui, |ui| {
             title(ui, if s.pending.len() == 1 { "Un appareil à essayer" } else { "Appareils à essayer, un à la fois" });
-            dim(ui, "OpenPeriph les a reconnus, mais ne leur a encore rien envoyé. L'essai dure 6 secondes : l'appareil devient orange, puis OpenPeriph le relâche et te demande ton avis.");
+            dim(ui, "OpenPeriph les a reconnus, mais ne leur a encore rien envoyé. L'essai dure 6 secondes : l'appareil devient rouge, puis vert, puis bleu. Ensuite, OpenPeriph le relâche et te demande ce que tu as vu.");
             ui.add_space(4.0);
             let w = ui.available_width() - 190.0;
             for Pending { key, name, check, trust } in s.pending.clone() {
+                let blockers = conflits::blocking(&s.conflicts, &key);
+                let old = s.tried.get(&key).cloned();
+                let mut go = false;
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(w);
@@ -50,16 +54,61 @@ impl App {
                             Trust::Standard(n) => Some((DIM, format!("Modèle reconnu par {n}, pas vérifié un par un"))),
                             Trust::File(f) => Some((WARN, format!("Pilote du fichier {f}, que personne n'a vérifié"))),
                         };
-                        if let Some((c, t)) = extra {
+                        let last = old.as_ref().map(|o| {
+                            let how = match (&o.error, o.refused, o.sent) {
+                                (Some(e), ..) => format!("il a refusé : {e}"),
+                                (_, 0, 0) => "rien n'a pu être envoyé".into(),
+                                (_, _, n) => format!("il a accepté {n} messages sans erreur"),
+                            };
+                            (WARN, format!("Dernier essai : « {} », pourtant {how}.", o.answer).replace(", pourtant il a refusé", " ; il a refusé").replace(", pourtant rien", " ; rien"))
+                        });
+                        for (c, t) in extra.into_iter().chain(last) {
                             ui.add(Label::new(RichText::new(t).color(c).size(13.0)).wrap());
                         }
                     });
-                    if check.is_ok() && primary(ui, "Essayer 6 secondes").clicked() {
-                        s.trial = Some(Trial { key: key.clone(), name: name.clone(), until: Some(Instant::now() + Duration::from_secs(30)), error: None, dark: false });
-                        s.note(format!("Essai : {name}"));
-                        s.want_rescan = true;
+                    if check.is_ok() && self.trial_ask.as_ref() != Some(&key) && primary(ui, if old.is_some() { "Réessayer" } else { "Essayer 6 secondes" }).clicked() {
+                        if blockers.is_empty() { go = true } else { self.trial_ask = Some(key.clone()) }
                     }
                 });
+                if self.trial_ask.as_ref() == Some(&key) {
+                    if blockers.is_empty() {
+                        // Le logiciel gênant vient d'être fermé.
+                        self.trial_ask = None;
+                        go = true;
+                    } else {
+                        ui.add(Label::new(RichText::new(format!("{} commande aussi cet appareil et peut effacer aussitôt les couleurs d'OpenPeriph. Ferme-le d'abord, sinon l'essai ne prouve rien.", conflits::names(&blockers))).color(WARN)).wrap());
+                        ui.horizontal(|ui| {
+                            if primary(ui, "Le fermer d'abord…").clicked() {
+                                self.dismissed_conflict = false;
+                                s.closing = None;
+                                self.to_close = Some(blockers.clone());
+                            }
+                            if ui.button("Essayer quand même").clicked() {
+                                self.trial_ask = None;
+                                go = true;
+                            }
+                            if ui.button("Annuler").clicked() {
+                                self.trial_ask = None;
+                            }
+                        });
+                    }
+                }
+                if let Some(o) = old.filter(|o| o.sent > 0 && o.refused == 0) {
+                    ui.horizontal(|ui| {
+                        if ui.button("Le gérer quand même").on_hover_text("OpenPeriph lui enverra tes couleurs en continu. À utiliser si le logiciel du fabricant est maintenant fermé.").clicked() {
+                            s.cfg.approved.push(key.clone());
+                            s.tried.remove(&key);
+                            s.note(format!("{name} : accepté malgré l'essai ({})", o.answer));
+                            s.want_rescan = true;
+                        }
+                    });
+                }
+                if go {
+                    self.seen = None;
+                    s.trial = Some(Trial { key: key.clone(), name: name.clone(), until: Some(Instant::now() + Duration::from_secs(30)), ..Default::default() });
+                    s.note(format!("Essai : {name}{}", if blockers.is_empty() { String::new() } else { format!(" (avec {} ouvert)", conflits::names(&blockers)) }));
+                    s.want_rescan = true;
+                }
                 ui.add_space(2.0);
             }
             CollapsingHeader::new("Pourquoi le risque est très faible").id_salt("sûreté").show(ui, |ui| {
@@ -80,21 +129,23 @@ impl App {
     }
 
     fn trial_card(&mut self, ui: &mut Ui, s: &mut State, t: Trial) {
-        let mut end = false;
+        let (mut end, mut again) = (false, false);
         card(ui, |ui| {
             if let Some(u) = t.until {
                 title(ui, &format!("Regarde : {}", t.name));
                 let left = u.saturating_duration_since(Instant::now()).as_secs_f32();
+                let (color, name) = TRIAL_COLORS[t.step()];
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 11.0, c32(crate::state::TRIAL_COLOR));
                     let open = s.devices.iter().any(|d| base(&d.desc.key) == t.key);
+                    ui.painter().circle_filled(r.center(), 11.0, if open && !t.dark { c32(color) } else { RAISED });
                     ui.label(match (open, t.dark) {
                         (false, _) => "Ouverture de l'appareil…".into(),
                         (_, true) => "Cet appareil n'a pas de lumière : OpenPeriph lit seulement ses réglages.".into(),
-                        _ => format!("Il devrait être orange. Encore {:.0} s…", left.ceil()),
+                        _ => format!("Il devrait être {name}. Encore {:.0} s…", left.ceil()),
                     });
                 });
+                ui.ctx().request_repaint_after(Duration::from_millis(100));
                 if ui.button("Arrêter tout de suite").clicked() {
                     if let Some(x) = &mut s.trial {
                         x.until = Some(Instant::now());
@@ -102,29 +153,88 @@ impl App {
                 }
                 return;
             }
-            title(ui, &if t.dark { format!("{} : fonctionne-t-il toujours normalement ?", t.name) } else { format!("{} : est-il devenu orange ?", t.name) });
-            if let Some(e) = &t.error {
-                ui.add(Label::new(RichText::new(e).color(WARN)).wrap());
+            title(ui, &if t.dark { format!("{} : fonctionne-t-il toujours normalement ?", t.name) } else { format!("{} : qu'as-tu vu ?", t.name) });
+            match &t.error {
+                Some(e) => {
+                    ui.add(Label::new(RichText::new(format!("L'appareil a refusé {} message(s) : {e}", t.refused.max(1))).color(WARN)).wrap());
+                }
+                None if !t.dark => {
+                    dim(ui, format!("{} messages envoyés, aucun refus.", t.sent));
+                }
+                None => {}
             }
-            ui.horizontal_wrapped(|ui| {
-                if primary(ui, if t.dark { "Oui, normalement" } else { "Oui, orange" }).clicked() {
-                    s.cfg.approved.push(t.key.clone());
-                    s.note(format!("{} : essai réussi, accepté", t.name));
-                    self.say(format!("{} est maintenant géré par OpenPeriph", t.name));
-                    end = true;
+            let mut accept = None;
+            if let Some(seen) = &mut self.seen {
+                ui.label("Dis ce que tu as vu : OpenPeriph remettra les couleurs dans le bon ordre.");
+                for (i, n) in ["D'abord", "Puis"].into_iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.add_sized([64.0, 20.0], Label::new(n));
+                        for (c, (rgb, name)) in TRIAL_COLORS.iter().enumerate() {
+                            let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
+                            ui.painter().circle_filled(r.center(), 6.0, c32(*rgb));
+                            if pill(ui, seen[i] == Some(c as u8), *name).clicked() {
+                                seen[i] = Some(c as u8);
+                            }
+                        }
+                    });
                 }
-                for a in ["Une autre couleur", "Rien n'a changé", "Autre problème"] {
-                    if ui.button(a).clicked() {
-                        s.note(format!("{} : essai non concluant ({a})", t.name));
-                        self.say("Noté. OpenPeriph ne lui enverra plus rien. Envoie le rapport de la page Diagnostic.");
-                        end = true;
+                let order = match *seen {
+                    [Some(a), Some(b)] if a != b => Some([a, b, 3 - a - b]),
+                    _ => None,
+                };
+                ui.horizontal(|ui| {
+                    if ui.add_enabled_ui(order.is_some(), |ui| primary(ui, "Corriger et accepter")).inner.clicked() {
+                        accept = order;
                     }
+                    if ui.button("Je ne sais plus : recommencer").clicked() {
+                        accept = None;
+                        again = true;
+                    }
+                });
+                if order.is_none() {
+                    dim(ui, "Une autre couleur, comme du blanc ou de l'orange ? Un autre logiciel s'en mêle sûrement : recommence après l'avoir fermé.");
                 }
-            });
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    if primary(ui, if t.dark { "Oui, normalement" } else { "Rouge, vert, bleu" }).clicked() {
+                        accept = Some([0, 1, 2]);
+                    }
+                    if !t.dark && ui.button("D'autres couleurs").clicked() {
+                        s.note(format!("{} : d'autres couleurs", t.name));
+                        self.seen = Some([None; 2]);
+                    }
+                    for a in ["Rien n'a changé", "Autre problème"] {
+                        if !(t.dark && a.starts_with("Rien")) && ui.button(a).clicked() {
+                            s.note(format!("{} : essai non concluant ({a})", t.name));
+                            s.tried.insert(t.key.clone(), Tried { answer: a.into(), sent: t.sent, refused: t.refused, error: t.error.clone() });
+                            self.say("Noté. OpenPeriph ne lui envoie plus rien.");
+                            end = true;
+                        }
+                    }
+                });
+            }
+            if let Some(o) = accept {
+                s.cfg.approved.push(t.key.clone());
+                s.tried.remove(&t.key);
+                if o == [0, 1, 2] {
+                    s.cfg.color_order.remove(&t.key);
+                    s.note(format!("{} : essai réussi, accepté", t.name));
+                } else {
+                    s.cfg.color_order.insert(t.key.clone(), o);
+                    s.note(format!("{} : accepté, couleurs remises en ordre {o:?}", t.name));
+                }
+                self.say(format!("{} est maintenant géré par OpenPeriph", t.name));
+                end = true;
+            }
             dim(ui, "OpenPeriph a déjà relâché l'appareil. S'il garde une couleur, débranche-le et rebranche-le : il reviendra comme avant.");
         });
         ui.add_space(6.0);
-        if end {
+        if again {
+            self.seen = None;
+            s.trial = Some(Trial { key: t.key, name: t.name, until: Some(Instant::now() + Duration::from_secs(30)), ..Default::default() });
+            s.want_rescan = true;
+        } else if end {
+            self.seen = None;
             s.trial = None;
             s.want_rescan = true;
         }
@@ -136,7 +246,7 @@ impl App {
         let cur = s.current();
         let Some(v) = s.devices.iter().find(|d| d.desc.kind == DeviceKind::Headset) else {
             self.trials(ui, s);
-            return no_device(ui, s, icons::HEADPHONES, "casque");
+            return self.no_device(ui, s, icons::HEADPHONES, "casque");
         };
         if let Some(e) = &v.error {
             banner(ui, WARN, icons::TRIANGLE_ALERT, |ui| {

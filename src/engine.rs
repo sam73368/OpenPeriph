@@ -3,6 +3,7 @@
 
 use crate::color::Rgb;
 use crate::config::Config;
+use crate::conflits;
 use crate::config::{HotAction, OledPage};
 use crate::device::{Device, DeviceDesc, DeviceKind, Onboard, ScreenBits, Sound};
 use crate::drivers::steelseries as ss;
@@ -13,32 +14,13 @@ use crate::oled;
 use crate::drivers;
 use crate::effects::{self, Effect, Lighting};
 use crate::platform;
-use crate::state::{DevView, Gpu, Job, Shared, State};
+use crate::state::{DevView, Gpu, Job, Shared, State, TRIAL, TRIAL_COLORS};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-const CONFLICTS: &[(&str, &str)] = &[
-    ("lghub.exe", "Logitech G HUB"),
-    ("lghub_agent.exe", "Logitech G HUB"),
-    ("steelseriesgg.exe", "SteelSeries GG"),
-    ("steelseriesengine.exe", "SteelSeries GG"),
-    ("razer synapse 3.exe", "Razer Synapse"),
-    ("razer synapse service.exe", "Razer Synapse"),
-    ("razerappengine.exe", "Razer Synapse"),
-    ("openrgb.exe", "OpenRGB"),
-    ("signalrgb.exe", "SignalRGB"),
-    ("rgbfusion.exe", "RGB Fusion"),
-    ("selledv2.exe", "RGB Fusion"),
-    ("gigabytecontrolcenter.exe", "Gigabyte Control Center"),
-    ("icue.exe", "Corsair iCUE"),
-    ("armourycrate.exe", "ASUS Armoury Crate"),
-    ("ngenuity2.exe", "HyperX NGENUITY"),
-    ("masterplusapp.exe", "Cooler Master MasterPlus"),
-    ("roccat_swarm.exe", "Roccat Swarm"),
-];
 
 // ------------------------------------------------------------------ Appareils
 
@@ -53,6 +35,10 @@ struct Want {
     job: Option<Job>,
     sound: Option<Sound>,
     stop: bool,
+    /// Essai en cours : renvoyer l'image sans arrêt, et compter.
+    hold: bool,
+    /// Un autre logiciel peut repeindre l'appareil : renvoyer plus souvent.
+    contested: bool,
 }
 
 struct Worker {
@@ -111,16 +97,23 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
 
     loop {
         let t0 = Instant::now();
-        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop) = {
+        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, every) = {
             let g = want.0.lock().unwrap();
+            // Le casque demande douze messages par image : on le ménage un peu.
+            let every = Duration::from_millis(match (g.hold, g.contested) {
+                (true, _) if dev.desc().kind == DeviceKind::Headset => 250,
+                (true, _) => 100,
+                (_, true) => 1000,
+                _ => 3000,
+            });
             // Rien de neuf : on dort jusqu'au prochain changement ou au rappel périodique.
             let (mut g, _) = want
                 .1
-                .wait_timeout_while(g, Duration::from_secs(3), |w| {
+                .wait_timeout_while(g, every.saturating_sub(sent_at.elapsed()).max(Duration::from_millis(5)), |w| {
                     !w.stop && w.job.is_none() && w.screen == screen && w.sound == sound && w.frame == sent && w.dpi == dpi && w.rate == rate && w.host == host
                 })
                 .unwrap();
-            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop)
+            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, if g.contested || g.hold { every } else { Duration::from_secs(3) })
         };
         if stop {
             dev.release();
@@ -202,9 +195,33 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             }
         }
 
-        let stale = sent_at.elapsed() > Duration::from_secs(3);
+        let stale = sent_at.elapsed() >= every;
         if !frame.is_empty() && (frame != sent || stale) {
-            match dev.write_leds(&frame) {
+            if stale && every < Duration::from_secs(3) {
+                dev.refresh();
+            }
+            let result = dev.write_leds(&frame);
+            if hold {
+                // Un essai ne dure que quelques secondes : un refus se dit tout de suite.
+                let mut s = shared.lock();
+                let mut first = None;
+                if let Some(t) = &mut s.trial {
+                    match &result {
+                        Ok(()) => t.sent += 1,
+                        Err(e) => {
+                            t.refused += 1;
+                            if t.error.is_none() {
+                                t.error = Some(e.to_string());
+                                first = Some(format!("{key} : {e}"));
+                            }
+                        }
+                    }
+                }
+                if let Some(m) = first {
+                    s.note(m);
+                }
+            }
+            match result {
                 Ok(()) => {
                     if failures > 0 {
                         report(None, Some(None));
@@ -213,18 +230,18 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
                 }
                 Err(e) => {
                     failures += 1;
-                    if failures == 3 {
+                    if failures == 3 && !hold {
                         report(None, Some(Some(format!("Éclairage : {e}"))));
                     }
                     // Souvent un réveil de l'ordinateur : l'appareil a changé d'adresse.
-                    if failures % 5 == 0 && dev.desc().kind != DeviceKind::Lamp {
+                    if failures % 5 == 0 && !hold && dev.desc().kind != DeviceKind::Lamp {
                         let mut s = shared.lock();
                         if s.auto_scan.is_none_or(|t| t.elapsed() > Duration::from_secs(30)) {
                             s.auto_scan = Some(Instant::now());
                             s.want_rescan = true;
                         }
                     }
-                    if failures >= 3 {
+                    if failures >= 3 && !hold {
                         std::thread::sleep(Duration::from_secs(2));
                     }
                 }
@@ -376,8 +393,8 @@ impl Renderer {
                 }
             }
 
-            if s.trial.as_ref().is_some_and(|t| t.key == drivers::base(&key)) {
-                frame.fill(crate::state::TRIAL_COLOR);
+            if let Some(t) = s.trial.as_ref().filter(|t| t.key == drivers::base(&key)) {
+                frame.fill(TRIAL_COLORS[t.step()].0);
                 self.fade.remove(&key);
             }
             if let Some((t, from)) = self.fade.get(&key) {
@@ -477,9 +494,6 @@ impl Engine {
     }
 }
 
-/// Durée de la lumière pendant un essai.
-const TRIAL: Duration = Duration::from_secs(6);
-
 fn render_loop(shared: Shared) {
     let mut catalog = drivers::catalog();
     let builtin = catalog.len();
@@ -555,7 +569,13 @@ fn render_loop(shared: Shared) {
                 s.note(e.clone());
             }
             let names: Vec<_> = found.devices.iter().map(|d| d.desc().name.clone()).collect();
-            s.note(if names.is_empty() { "Aucun appareil pris en charge détecté".into() } else { format!("Détecté : {}", names.join(", ")) });
+            let waiting: Vec<_> = found.pending.iter().map(|p| p.name.clone()).collect();
+            s.note(match (names.is_empty(), waiting.is_empty()) {
+                (true, true) => "Aucun appareil pris en charge détecté".into(),
+                (true, false) => format!("Reconnu, à essayer : {}", waiting.join(", ")),
+                (false, true) => format!("Géré : {}", names.join(", ")),
+                (false, false) => format!("Géré : {}. À essayer : {}", names.join(", "), waiting.join(", ")),
+            });
             let old = std::mem::take(&mut s.devices);
             s.devices = found
                 .devices
@@ -599,10 +619,13 @@ fn render_loop(shared: Shared) {
             if s.trial.as_ref().is_some_and(|t| t.until.is_some_and(|u| Instant::now() > u)) {
                 let k = s.trial.as_ref().map(|t| t.key.clone()).unwrap_or_default();
                 let err = s.devices.iter().find(|d| drivers::base(&d.desc.key) == k).and_then(|d| d.error.clone());
+                let mut done = String::new();
                 if let Some(t) = &mut s.trial {
                     t.until = None;
                     t.error = t.error.take().or(err);
+                    done = format!("Essai terminé : {} image(s) acceptée(s), {} refusée(s)", t.sent, t.refused);
                 }
+                s.note(done);
                 s.want_rescan = true;
             }
         }
@@ -641,12 +664,22 @@ fn render_loop(shared: Shared) {
             for v in &s.devices {
                 let Some(w) = workers.get(&v.desc.key) else { continue };
                 let d = profile.devices.get(&v.desc.key);
+                let trying = s.trial.as_ref().is_some_and(|t| t.key == drivers::base(&v.desc.key));
+                // Pendant un essai, les couleurs partent telles quelles : c'est elles qu'on vérifie.
+                let order = s.cfg.color_order.get(drivers::base(&v.desc.key)).filter(|_| !trying);
                 w.update(|w| {
-                    if w.frame != v.frame {
-                        w.frame.clone_from(&v.frame);
+                    w.hold = trying && s.trial.as_ref().is_some_and(|t| t.until.is_some());
+                    w.contested = !s.conflicts.is_empty();
+                    match order {
+                        Some(o) => {
+                            w.frame.clear();
+                            w.frame.extend(v.frame.iter().map(|c| c.reorder(*o)));
+                        }
+                        None if w.frame != v.frame => w.frame.clone_from(&v.frame),
+                        None => {}
                     }
                     // Pendant un essai, seulement la couleur : aucun autre réglage n'est touché.
-                    let trial = s.trial.as_ref().is_some_and(|t| t.key == drivers::base(&v.desc.key));
+                    let trial = trying;
                     w.dpi = d.and_then(|d| d.dpi).filter(|_| !trial);
                     w.rate = d.and_then(|d| d.rate).filter(|_| !trial);
                     w.host = s.cfg.settings.host_mode && !trial;
@@ -909,6 +942,8 @@ fn monitor_loop(shared: Shared) {
     let mut net = (platform::net_totals(), Instant::now());
     let mut tick = 0u32;
     let mut watch = alerts::Watch::default();
+    let started = Instant::now();
+    let mut tried: Vec<usize> = vec![];
 
     while !shared.flags.quit.load(Relaxed) {
         // Interroger la carte graphique pour rien l'empêcherait de se mettre au repos.
@@ -933,13 +968,7 @@ fn monitor_loop(shared: Shared) {
             })
         });
 
-        let conflicts = (tick % 10 == 0).then(|| {
-            let open = platform::processes();
-            let mut v: Vec<String> = CONFLICTS.iter().filter(|c| open.iter().any(|o| o == c.0)).map(|c| c.1.to_string()).collect();
-            v.sort();
-            v.dedup();
-            v
-        });
+        let conflicts = (tick % 10 == 0).then(|| conflits::found(&platform::processes()));
 
         // Charge = part du temps écoulé qui n'était pas inactif.
         let now = platform::cpu_times();
@@ -969,6 +998,12 @@ fn monitor_loop(shared: Shared) {
             }
             if let Some(c) = conflicts {
                 s.conflicts = c;
+                // Au démarrage seulement : un logiciel rouvert plus tard l'est exprès.
+                let auto: Vec<usize> = s.conflicts.iter().copied().filter(|i| !tried.contains(i)).collect();
+                if s.cfg.settings.close_conflicts && !s.demo && s.closing.is_none() && started.elapsed().as_secs() < 180 && !auto.is_empty() {
+                    tried.extend(&auto);
+                    conflits::start(&shared, &mut s, auto, false);
+                }
             }
             let limit = s.cfg.settings.idle_minutes as f32 * 60.0;
             s.idle = limit > 0.0 && idle > limit;
@@ -1288,6 +1323,47 @@ mod tests {
         wait("extinction", || shared.lock().devices.iter().all(|d| d.frame.iter().all(|c| *c == Rgb::BLACK)));
         wait("enregistrement", || Config::load().0.profiles[0].devices.contains_key("046d:c08b"));
         e.stop();
+    }
+
+    /// Faux appareil : compte les images, et peut les refuser.
+    struct Compteur(DeviceDesc, Arc<Mutex<(u32, u32)>>, bool);
+    impl Device for Compteur {
+        fn desc(&self) -> &DeviceDesc {
+            &self.0
+        }
+        fn write_leds(&mut self, _c: &[Rgb]) -> crate::device::Res<()> {
+            self.1.lock().unwrap().0 += 1;
+            if self.2 { Err(crate::device::DeviceError::Timeout) } else { Ok(()) }
+        }
+        fn refresh(&mut self) {
+            self.1.lock().unwrap().1 += 1;
+        }
+    }
+
+    #[test]
+    fn un_essai_insiste_et_dit_les_refus() {
+        let desc = || drivers::demo().remove(0).desc().clone();
+        for refuse in [false, true] {
+            let shared = Shared::new(Config::default());
+            shared.lock().trial = Some(crate::state::Trial { until: Some(Instant::now() + TRIAL), ..Default::default() });
+            let n = Arc::new(Mutex::new((0, 0)));
+            let w = Worker::start(Box::new(Compteur(desc(), n.clone(), refuse)), shared.clone());
+            w.update(|w| (w.frame, w.hold) = (vec![Rgb::new(255, 0, 0); 3], true));
+            std::thread::sleep(Duration::from_millis(1500));
+            w.update(|w| w.hold = false);
+            std::thread::sleep(Duration::from_millis(200));
+            let (writes, refreshed) = *n.lock().unwrap();
+            // L'image ne change jamais : sans insister, elle ne partirait qu'une fois.
+            assert!((6..=17).contains(&writes) && refreshed >= 5, "{writes} {refreshed}");
+            let t = shared.lock().trial.clone().unwrap();
+            assert_eq!((t.sent > 5, t.refused > 5, t.error.is_some()), (!refuse, refuse, refuse));
+        }
+    }
+
+    #[test]
+    fn l_essai_montre_trois_couleurs() {
+        let at = |s: f32| crate::state::Trial { until: Some(Instant::now() + TRIAL - Duration::from_secs_f32(s)), ..Default::default() }.step();
+        assert_eq!([at(0.2), at(1.8), at(2.2), at(3.8), at(4.2), at(5.9), at(5.99)], [0, 0, 1, 1, 2, 2, 2]);
     }
 
     #[test]

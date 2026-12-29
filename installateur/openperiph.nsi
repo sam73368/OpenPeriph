@@ -15,10 +15,10 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "French"
-VIProductVersion "1.5.0.0"
+VIProductVersion "1.6.0.0"
 VIAddVersionKey /LANG=1036 "ProductName" "OpenPeriph"
 VIAddVersionKey /LANG=1036 "FileDescription" "Installation d'OpenPeriph"
-VIAddVersionKey /LANG=1036 "FileVersion" "1.5.0"
+VIAddVersionKey /LANG=1036 "FileVersion" "1.6.0"
 VIAddVersionKey /LANG=1036 "LegalCopyright" "GPL-3.0-or-later"
 !define U "Software\Microsoft\Windows\CurrentVersion\Uninstall\OpenPeriph"
 ; Nom de l'application jusqu'à la version 1.4.
@@ -52,7 +52,7 @@ Section
   CreateShortcut "$DESKTOP\OpenPeriph.lnk" "$INSTDIR\openperiph.exe"
   WriteUninstaller "$INSTDIR\Desinstaller.exe"
   WriteRegStr HKCU "${U}" "DisplayName" "OpenPeriph"
-  WriteRegStr HKCU "${U}" "DisplayVersion" "1.5.0"
+  WriteRegStr HKCU "${U}" "DisplayVersion" "1.6.0"
   WriteRegStr HKCU "${U}" "DisplayIcon" "$INSTDIR\openperiph.exe"
   WriteRegStr HKCU "${U}" "UninstallString" '"$INSTDIR\Desinstaller.exe"'
   WriteRegDWORD HKCU "${U}" "NoModify" 1

@@ -172,22 +172,33 @@ fn lighting_options(ui: &mut Ui, l: &mut Lighting, level: (&str, &mut f32)) {
     percent(ui, level.1, level.0);
 }
 
-pub(super) fn no_device(ui: &mut Ui, s: &mut State, i: &str, what: &str) {
-    empty(ui, i, &format!("Aucun {what} détecté"), "Vérifie qu'il est branché en USB et que le logiciel du fabricant est fermé. La page Diagnostic montre tout ce qu'OpenPeriph voit.");
-    ui.add_space(8.0);
-    ui.vertical_centered(|ui| {
-        if icon_button(ui, icons::REFRESH_CW, "Chercher à nouveau").clicked() {
-            s.want_rescan = true;
-        }
-    });
-}
-
 /// Nom sans la marque.
 fn model(d: &crate::device::DeviceDesc) -> &str {
     d.name.strip_prefix(d.vendor.as_str()).unwrap_or(&d.name).trim()
 }
 
 impl App {
+    pub(super) fn no_device(&mut self, ui: &mut Ui, s: &mut State, i: &str, what: &str) {
+        if !s.pending.is_empty() {
+            let names: Vec<_> = s.pending.iter().map(|p| p.name.as_str()).collect();
+            empty(ui, i, &format!("Pas encore de {what} accepté"), &format!("OpenPeriph a reconnu : {}. Il attend un essai réussi avant de leur envoyer des couleurs.", names.join(", ")));
+            ui.add_space(8.0);
+            ui.vertical_centered(|ui| {
+                if primary(ui, "Faire l'essai").clicked() {
+                    self.page = Page::Home;
+                }
+            });
+            return;
+        }
+        empty(ui, i, &format!("Aucun {what} détecté"), "Vérifie qu'il est branché en USB et que le logiciel du fabricant est fermé. La page Diagnostic montre tout ce qu'OpenPeriph voit.");
+        ui.add_space(8.0);
+        ui.vertical_centered(|ui| {
+            if icon_button(ui, icons::REFRESH_CW, "Chercher à nouveau").clicked() {
+                s.want_rescan = true;
+            }
+        });
+    }
+
     // ------------------------------------------------------------- Accueil
     pub(super) fn home(&mut self, ui: &mut Ui, s: &mut State) {
         page_header(ui, "Ton bureau", "Les couleurs affichées ici sont celles envoyées à tes appareils, en direct.");
@@ -283,7 +294,7 @@ impl App {
         page_header(ui, "Éclairage", "Choisis un effet : il s'applique tout de suite et s'enregistre tout seul.");
         let cur = s.current();
         if s.devices.is_empty() {
-            return no_device(ui, s, icons::LIGHTBULB, "appareil lumineux");
+            return self.no_device(ui, s, icons::LIGHTBULB, "appareil lumineux");
         }
         if !s.devices.iter().any(|d| d.desc.key == self.selected) {
             self.selected = s.devices[0].desc.key.clone();
@@ -395,7 +406,7 @@ impl App {
         let cur = s.current();
         self.choose(ui, s, DeviceKind::Keyboard);
         let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Keyboard) else {
-            return no_device(ui, s, icons::KEYBOARD, "clavier");
+            return self.no_device(ui, s, icons::KEYBOARD, "clavier");
         };
         if let Some(e) = &v.error {
             banner(ui, WARN, icons::TRIANGLE_ALERT, |ui| {
@@ -511,7 +522,7 @@ impl App {
         let cur = s.current();
         self.choose(ui, s, DeviceKind::Mouse);
         let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Mouse) else {
-            return no_device(ui, s, icons::MOUSE, "souris");
+            return self.no_device(ui, s, icons::MOUSE, "souris");
         };
         if let Some(e) = &v.error {
             banner(ui, WARN, icons::TRIANGLE_ALERT, |ui| {
@@ -1088,7 +1099,8 @@ impl App {
                     }
                 });
             });
-            switch(ui, &mut c.warn_conflicts, "Avertir des logiciels en conflit", "SteelSeries GG, Razer Synapse, G HUB, RGB Fusion, OpenRGB et SignalRGB.");
+            switch(ui, &mut c.warn_conflicts, "Avertir des logiciels en conflit", "SteelSeries GG, Razer Synapse, G HUB, RGB Fusion, OpenRGB, SignalRGB et d'autres.");
+            switch(ui, &mut c.close_conflicts, "Les fermer tout seul au démarrage", "Seulement dans les trois minutes après l'ouverture d'OpenPeriph, et sans droits d'administrateur. À éviter si tu fais des mises à jour d'appareils avec ces logiciels.");
             let was = c.motherboard;
             switch(ui, &mut c.motherboard, "Contrôler la carte mère Gigabyte", "Remplace RGB Fusion. OpenPeriph change seulement les couleurs du moment, jamais la mémoire permanente de la carte.");
             rescan = c.motherboard != was;
@@ -1174,15 +1186,25 @@ impl App {
                 let t = match &p.check { Ok(_) => "à essayer depuis l'accueil".to_string(), Err(e) => e.clone() };
                 dim(ui, format!("{}  {}  {t}", p.name, p.key.to_uppercase()));
             }
+            let mut again = None;
             for d in &s.devices {
                 ui.horizontal(|ui| {
                     ui.label(icon(kind_icon(d.desc.kind), 17.0));
                     ui.label(&d.desc.name);
                     dim(ui, format!("{}   {} lumière(s)", d.desc.key.to_uppercase(), d.desc.leds.len()));
+                    if s.cfg.approved.iter().any(|k| k == crate::drivers::base(&d.desc.key)) && ui.button("Refaire l'essai").on_hover_text("Si ses couleurs ne sont pas les bonnes").clicked() {
+                        again = Some(crate::drivers::base(&d.desc.key).to_string());
+                    }
                 });
                 if let Some(e) = &d.error {
                     ui.add(Label::new(RichText::new(e).color(WARN).size(13.0)).wrap());
                 }
+            }
+            if let Some(k) = again {
+                s.cfg.approved.retain(|x| *x != k);
+                s.cfg.color_order.remove(&k);
+                s.want_rescan = true;
+                self.page = Page::Home;
             }
         });
         self.files(ui, s);
@@ -1250,7 +1272,13 @@ fn report(s: &State) -> String {
             }
         );
     }
-    o += &format!("\nLogiciels en conflit : {}\n\nPériphériques USB\n", if s.conflicts.is_empty() { "aucun".into() } else { s.conflicts.join(", ") });
+    for p in &s.pending {
+        o += &format!("- {} [{}] pas accepté ; messages={:?} ; dernier essai={:?}\n", p.name, p.key, p.check, s.tried.get(&p.key));
+    }
+    if !s.cfg.color_order.is_empty() {
+        o += &format!("Ordre des couleurs : {:?}\n", s.cfg.color_order);
+    }
+    o += &format!("\nLogiciels en conflit : {}\n\nPériphériques USB\n", if s.conflicts.is_empty() { "aucun".into() } else { crate::conflits::names(&s.conflicts) });
     for h in &s.hid {
         o += &format!("{}  {}{}\n", h.id, h.text, if h.supported { "  [pris en charge]" } else { "" });
     }

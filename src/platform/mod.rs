@@ -153,3 +153,19 @@ mod tests {
         assert!(b[TOUR.len() * STEP * 8..].iter().all(|v| *v == 0.0));
     }
 }
+
+/// Programme ouvert. Nom et chemin en minuscules ; chemin vide si Windows le cache.
+pub struct Proc {
+    pub pid: u32,
+    pub exe: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Kill {
+    Closed,
+    /// Déjà fermé, ou ce n'est plus le même programme.
+    Gone,
+    Denied,
+}

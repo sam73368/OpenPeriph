@@ -20,8 +20,14 @@ pub struct DevView {
     pub busy: bool,
 }
 
-/// Essai guidé d'un appareil : quelques secondes de lumière orange, puis une question.
-#[derive(Debug, Clone, PartialEq)]
+/// Durée de la lumière pendant un essai : deux secondes par couleur.
+pub const TRIAL: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// Les couleurs pures de l'essai. Une bande dont les couleurs sont inversées se voit tout de suite.
+pub const TRIAL_COLORS: [(Rgb, &str); 3] = [(Rgb { r: 255, g: 0, b: 0 }, "rouge"), (Rgb { r: 0, g: 255, b: 0 }, "vert"), (Rgb { r: 0, g: 0, b: 255 }, "bleu")];
+
+/// Essai guidé d'un appareil : rouge, vert, bleu, puis une question.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Trial {
     pub key: String,
     pub name: String,
@@ -31,10 +37,27 @@ pub struct Trial {
     pub error: Option<String>,
     /// L'appareil ouvert n'a aucune lumière.
     pub dark: bool,
+    /// Images envoyées et acceptées, et images refusées.
+    pub sent: u32,
+    pub refused: u32,
 }
 
-/// Couleur de l'essai. Rouge et bleu inversés donneraient du bleu : on le verrait tout de suite.
-pub const TRIAL_COLOR: Rgb = Rgb { r: 255, g: 80, b: 0 };
+impl Trial {
+    /// Numéro de la couleur demandée en ce moment.
+    pub fn step(&self) -> usize {
+        let left = self.until.map_or(0.0, |u| u.saturating_duration_since(std::time::Instant::now()).as_secs_f32());
+        (((TRIAL.as_secs_f32() - left) / 2.0).max(0.0) as usize).min(2)
+    }
+}
+
+/// Dernier essai d'un appareil qui n'a pas été accepté.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tried {
+    pub answer: String,
+    pub sent: u32,
+    pub refused: u32,
+    pub error: Option<String>,
+}
 
 /// Travail ponctuel demandé à un appareil.
 #[derive(Clone)]
@@ -84,9 +107,12 @@ pub struct State {
     /// Reconnus, mais pas encore essayés : OpenPeriph ne leur envoie rien.
     pub pending: Vec<Pending>,
     pub trial: Option<Trial>,
+    pub tried: std::collections::BTreeMap<String, Tried>,
     pub scanning: bool,
     pub log: VecDeque<String>,
-    pub conflicts: Vec<String>,
+    /// Logiciels ouverts qui commandent les mêmes appareils (indices dans `conflits::APPS`).
+    pub conflicts: Vec<usize>,
+    pub closing: Option<crate::conflits::Closing>,
     /// Profil imposé par l'application au premier plan.
     pub auto_profile: Option<usize>,
     pub foreground: Option<String>,

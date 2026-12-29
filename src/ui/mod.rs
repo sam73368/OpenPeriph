@@ -7,6 +7,7 @@ mod extra;
 mod icons;
 mod alertes;
 mod atelier;
+mod conflits;
 mod maj;
 mod pages;
 mod reseau;
@@ -87,6 +88,12 @@ pub struct App {
     #[cfg(windows)]
     pub tray: Option<crate::tray::Tray>,
     dismissed_conflict: bool,
+    /// Logiciels cochés dans la confirmation de fermeture.
+    to_close: Option<Vec<usize>>,
+    /// Essai retenu parce qu'un logiciel commande le même appareil.
+    trial_ask: Option<String>,
+    /// Couleurs vues pendant l'essai, quand elles étaient mélangées.
+    seen: Option<[Option<u8>; 2]>,
     draft: Option<extra::Draft>,
     backups: Option<(Instant, Vec<std::path::PathBuf>)>,
     hot_capture: Option<crate::config::HotAction>,
@@ -128,6 +135,9 @@ impl App {
             #[cfg(windows)]
             tray: None,
             dismissed_conflict: false,
+            to_close: None,
+            trial_ask: None,
+            seen: None,
             draft: None,
             backups: None,
             hot_capture: None,
@@ -203,19 +213,7 @@ impl App {
 
     fn banners(&mut self, ui: &mut Ui, s: &mut State) {
         self.update_banner(ui, s);
-        if !s.conflicts.is_empty() && s.cfg.settings.warn_conflicts && !self.dismissed_conflict {
-            let names = s.conflicts.join(", ");
-            banner(ui, WARN, icons::TRIANGLE_ALERT, |ui| {
-                let w = ui.available_width() - 110.0;
-                ui.allocate_ui(vec2(w, 0.0), |ui| {
-                    ui.add(Label::new(format!("{names} est ouvert et peut se battre avec OpenPeriph pour les lumières. Ferme-le pour éviter les clignotements.")).wrap())
-                });
-                if ui.button("Compris").clicked() {
-                    self.dismissed_conflict = true;
-                }
-            });
-            ui.add_space(6.0);
-        }
+        self.conflict_banner(ui, s);
         if let Some(i) = s.auto_profile {
             if self.page != Page::Settings && self.page != Page::Help {
                 let n = s.cfg.profiles[i].name.clone();

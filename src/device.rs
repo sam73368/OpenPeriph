@@ -142,6 +142,9 @@ pub trait Device: Send {
     fn desc(&self) -> &DeviceDesc;
     /// Une couleur par lumière, dans l'ordre de `desc().leds`.
     fn write_leds(&mut self, colors: &[Rgb]) -> Res<()>;
+    /// Oublie ce qui a déjà été envoyé : la prochaine image repart en entier, même identique.
+    /// Sert quand un autre logiciel a pu repeindre l'appareil.
+    fn refresh(&mut self) {}
     /// Retourne la valeur relue dans l'appareil.
     fn set_dpi(&mut self, _dpi: u16) -> Res<u16> {
         Err(DeviceError::Unsupported)

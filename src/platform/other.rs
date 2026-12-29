@@ -76,6 +76,16 @@ pub fn own_memory() -> u64 {
 pub fn processes() -> Vec<String> {
     vec![]
 }
+pub fn process_list() -> Vec<super::Proc> {
+    vec![]
+}
+pub fn kill(_pid: u32, _exe: &str) -> super::Kill {
+    super::Kill::Gone
+}
+pub fn stop_service(_pid: u32) {}
+pub fn run_as_admin(_args: &str) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
 pub fn foreground_exe() -> Option<String> {
     None
 }

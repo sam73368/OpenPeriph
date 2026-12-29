@@ -301,6 +301,10 @@ impl Device for Arctis5 {
         Ok(())
     }
 
+    fn refresh(&mut self) {
+        self.last = [None; 2];
+    }
+
     fn attach_audio(&mut self, t: Box<dyn Transport>) {
         self.audio = Some(t);
         self.desc.sound = true;

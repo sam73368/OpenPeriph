@@ -1,4 +1,4 @@
-use super::{CamControl, Camera, Disk, Endpoint, Now, Picture, Session};
+use super::{CamControl, Camera, Disk, Endpoint, Kill, Now, Picture, Proc, Session};
 use crate::oled::NowPlaying;
 use crate::color::Rgb;
 use crate::effects::{SCREEN_H, SCREEN_W};
@@ -195,6 +195,10 @@ pub fn idle_seconds() -> f32 {
 }
 
 fn exe_name(pid: u32) -> Option<String> {
+    exe_path(pid)?.rsplit('\\').next().map(str::to_string)
+}
+
+fn exe_path(pid: u32) -> Option<String> {
     if pid == 0 {
         return None;
     }
@@ -205,7 +209,7 @@ fn exe_name(pid: u32) -> Option<String> {
         let r = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n);
         let _ = CloseHandle(h);
         r.ok()?;
-        String::from_utf16_lossy(&buf[..n as usize]).rsplit('\\').next().map(str::to_string)
+        Some(String::from_utf16_lossy(&buf[..n as usize]))
     }
 }
 
@@ -269,6 +273,110 @@ pub fn own_memory() -> u64 {
 
 /// Noms des programmes ouverts, en minuscules.
 pub fn processes() -> Vec<String> {
+    snapshot().into_iter().map(|p| p.1).collect()
+}
+
+/// Programmes ouverts, avec leur chemin quand Windows accepte de le donner. En minuscules.
+pub fn process_list() -> Vec<Proc> {
+    snapshot().into_iter().map(|(pid, exe)| Proc { path: exe_path(pid).unwrap_or_default().to_lowercase(), pid, exe }).collect()
+}
+
+/// Ferme un programme sans lui demander son avis.
+pub fn kill(pid: u32, exe: &str) -> Kill {
+    unsafe {
+        if pid == 0 || pid == GetCurrentProcessId() {
+            return Kill::Gone;
+        }
+        let h = match OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(h) => h,
+            Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => return Kill::Denied,
+            Err(_) => return Kill::Gone,
+        };
+        // Windows réutilise les numéros : on revérifie le nom avec ce programme sous la main.
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let same = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n).is_ok()
+            && String::from_utf16_lossy(&buf[..n as usize]).to_lowercase().rsplit('\\').next() == Some(exe);
+        let r = if !same {
+            Kill::Gone
+        } else {
+            match TerminateProcess(h, 1) {
+                Ok(()) => {
+                    WaitForSingleObject(h, 3000);
+                    Kill::Closed
+                }
+                Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() => Kill::Denied,
+                Err(_) => Kill::Gone,
+            }
+        };
+        let _ = CloseHandle(h);
+        r
+    }
+}
+
+/// Arrête proprement le service qui tourne dans ce programme, s'il y en a un.
+/// Sans ça, Windows croirait à une panne et le relancerait.
+pub fn stop_service(pid: u32) {
+    use windows::Win32::System::Services::*;
+    unsafe {
+        let Ok(m) = OpenSCManagerW(None, None, SC_MANAGER_ENUMERATE_SERVICE) else { return };
+        let (mut need, mut count) = (0, 0);
+        let _ = EnumServicesStatusExW(m, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_ACTIVE, None, &mut need, &mut count, None, None);
+        // Marge : un service peut démarrer entre les deux appels. En u64 pour l'alignement.
+        let mut buf = vec![0u64; need as usize / 8 + 512];
+        let bytes = std::slice::from_raw_parts_mut(buf.as_mut_ptr().cast::<u8>(), buf.len() * 8);
+        if EnumServicesStatusExW(m, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_ACTIVE, Some(bytes), &mut need, &mut count, None, None).is_ok() {
+            let list = std::slice::from_raw_parts(buf.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(), count as usize);
+            for s in list.iter().filter(|s| s.ServiceStatusProcess.dwProcessId == pid) {
+                let Ok(h) = OpenServiceW(m, PCWSTR(s.lpServiceName.0), SERVICE_STOP | SERVICE_QUERY_STATUS) else { continue };
+                let mut st = SERVICE_STATUS::default();
+                if ControlService(h, SERVICE_CONTROL_STOP, &mut st).is_ok() {
+                    for _ in 0..50 {
+                        if QueryServiceStatus(h, &mut st).is_err() || st.dwCurrentState == SERVICE_STOPPED {
+                            break;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                    }
+                }
+                let _ = CloseServiceHandle(h);
+            }
+        }
+        let _ = CloseServiceHandle(m);
+    }
+}
+
+/// Relance OpenPeriph en administrateur avec `args` et attend la fin. Windows demande
+/// lui-même l'accord ; sans lui, rien ne se passe.
+pub fn run_as_admin(args: &str) -> std::result::Result<(), String> {
+    use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (exe, args) = (HSTRING::from(exe.as_os_str()), HSTRING::from(args));
+    unsafe {
+        let mut i = SHELLEXECUTEINFOW {
+            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+            fMask: SEE_MASK_NOCLOSEPROCESS,
+            lpVerb: w!("runas"),
+            lpFile: PCWSTR(exe.as_ptr()),
+            lpParameters: PCWSTR(args.as_ptr()),
+            nShow: SW_HIDE.0,
+            ..Default::default()
+        };
+        // Recommandé par Microsoft avant ShellExecuteEx.
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let r = ShellExecuteExW(&mut i);
+        if com {
+            CoUninitialize();
+        }
+        r.map_err(|e| if e.code() == ERROR_CANCELLED.to_hresult() { "tu as refusé la demande de Windows".to_string() } else { err(e) })?;
+        if !i.hProcess.is_invalid() {
+            WaitForSingleObject(i.hProcess, 45_000);
+            let _ = CloseHandle(i.hProcess);
+        }
+    }
+    Ok(())
+}
+
+fn snapshot() -> Vec<(u32, String)> {
     let mut v = vec![];
     unsafe {
         let Ok(h) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return v };
@@ -276,7 +384,7 @@ pub fn processes() -> Vec<String> {
         let mut more = Process32FirstW(h, &mut e).is_ok();
         while more {
             let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
-            v.push(String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase());
+            v.push((e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..n]).to_lowercase()));
             more = Process32NextW(h, &mut e).is_ok();
         }
         let _ = CloseHandle(h);

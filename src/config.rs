@@ -80,6 +80,8 @@ pub struct Settings {
     pub iso_keyboard: bool,
     pub restore_cameras: bool,
     pub warn_conflicts: bool,
+    /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
+    pub close_conflicts: bool,
     pub host_mode: bool,
     pub motherboard: bool,
     pub night: bool,
@@ -111,6 +113,7 @@ impl Default for Settings {
             iso_keyboard: false,
             restore_cameras: true,
             warn_conflicts: true,
+            close_conflicts: false,
             host_mode: false,
             motherboard: true,
             night: false,
@@ -221,6 +224,8 @@ pub struct Config {
     pub hotkeys: Vec<Hotkey>,
     /// Appareils (« vid:pid ») que l'utilisateur a essayés puis acceptés. Les autres ne reçoivent rien.
     pub approved: Vec<String>,
+    /// Appareils dont les couleurs sont mélangées : quelle couleur envoyer à chaque place.
+    pub color_order: BTreeMap<String, [u8; 3]>,
     /// L'égaliseur du casque a déjà été essayé à bas volume.
     pub sound_tried: bool,
     /// Lumières du réseau ajoutées par l'utilisateur.
@@ -263,7 +268,7 @@ impl SavedEffect {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], timer: 25, macros: vec![], effects: vec![] }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], timer: 25, macros: vec![], effects: vec![] }
     }
 }
 
@@ -341,6 +346,7 @@ impl Config {
             self.profiles.push(Profile::default());
         }
         self.active = self.active.min(self.profiles.len() - 1);
+        self.color_order.retain(|_, o| (0..3).all(|i| o.contains(&i)));
         for p in &mut self.profiles {
             let l = crate::drivers::arctis_eq::LIMIT;
             p.sound.bands.iter_mut().for_each(|b| *b = if b.is_finite() { b.clamp(-l, l) } else { 0.0 });

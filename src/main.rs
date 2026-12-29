@@ -4,6 +4,7 @@
 mod alerts;
 mod color;
 mod config;
+mod conflits;
 mod device;
 mod drivers;
 mod effects;
@@ -25,6 +26,12 @@ use std::sync::{Arc, Mutex};
 
 fn main() {
     let arg = |a: &str| std::env::args().any(|x| x == a);
+    // Relancé en administrateur pour fermer un service : rien d'autre ne s'ouvre.
+    if arg("--fermer") {
+        let list = std::env::args().skip_while(|a| a != "--fermer").nth(1).unwrap_or_default();
+        conflits::admin_main(&list);
+        return;
+    }
     // Après une mise à jour, l'ancien OpenPeriph est encore en train de se fermer.
     if !platform::single_instance(arg("--apres-maj")) {
         return;

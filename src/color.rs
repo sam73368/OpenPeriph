@@ -17,6 +17,13 @@ impl Rgb {
         Self { r, g, b }
     }
 
+    /// Échange les canaux : la place `i` reçoit la couleur `o[i]` (0 rouge, 1 vert, 2 bleu).
+    pub fn reorder(self, o: [u8; 3]) -> Self {
+        let c = [self.r, self.g, self.b];
+        let at = |i: usize| c[(o[i] as usize).min(2)];
+        Self::new(at(0), at(1), at(2))
+    }
+
     /// Teinte (0..1, circulaire), saturation et valeur (0..1).
     pub fn hsv(h: f32, s: f32, v: f32) -> Self {
         let h = h.rem_euclid(1.0) * 6.0;
@@ -105,6 +112,18 @@ impl<'de> Deserialize<'de> for Rgb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remet_les_couleurs_dans_l_ordre() {
+        // Une bande qui échange le rouge et le vert : on demande du rouge, elle montre du vert.
+        let device = |c: Rgb| Rgb::new(c.g, c.r, c.b);
+        assert_eq!(device(Rgb::new(255, 0, 0)), Rgb::new(0, 255, 0));
+        let seen = [1, 0, 2];
+        assert_eq!(device(Rgb::new(10, 20, 30).reorder(seen)), Rgb::new(10, 20, 30));
+        // Une rotation complète aussi : rouge vu bleu, vert vu rouge, bleu vu vert.
+        let device = |c: Rgb| Rgb::new(c.g, c.b, c.r);
+        assert_eq!(device(Rgb::new(10, 20, 30).reorder([2, 0, 1])), Rgb::new(10, 20, 30));
+    }
 
     #[test]
     fn hex_aller_retour() {
