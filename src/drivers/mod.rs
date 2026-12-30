@@ -490,11 +490,12 @@ pub mod tests {
     fn chaque_modele_a_son_dessin() {
         let all = showcase();
         assert!(all.len() > 350, "{}", all.len());
-        let mut boards = 0;
+        let (mut boards, mut known) = (0, 0);
         for d in &all {
             assert!(d.leds.iter().all(|l| (0.0..=1.0).contains(&l.x) && (0.0..=1.0).contains(&l.y)), "{}", d.name);
             let crate::device::Layout::Keys(b) = d.layout else { continue };
             boards += 1;
+            known += b.each as usize;
             for iso in [false, true] {
                 let k = b.keys(iso);
                 assert!(k.len() >= 15, "{} : {} touches", d.name, k.len());
@@ -508,7 +509,7 @@ pub mod tests {
                 }
             }
         }
-        println!("{} modèles, dont {boards} claviers dessinés", all.len());
+        println!("{} modèles, {boards} claviers dessinés, {known} avec leur disposition documentée", all.len());
     }
 
     #[test]

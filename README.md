@@ -27,7 +27,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 
 - **Ton bureau, en vrai :** l'accueil montre tes appareils avec leurs couleurs du moment. Un clic ouvre la page d'un appareil, où tout ce
   qui le concerne est réuni : couleurs, touches, petit écran, son, sensibilité, fiche. Un clic sur la table envoie une vague de lumière sur le vrai matériel.
-- **Ton modèle, dessiné :** 468 modèles, dont 212 claviers avec leur propre disposition de touches. Les souris et casques suivent la
+- **Ton modèle, dessiné :** 468 modèles, dont 212 claviers : 167 avec la disposition documentée de leurs touches, les autres selon leur format. Les souris et casques suivent la
   forme de leur famille. Ce sont des dessins originaux, sans logo de marque.
 - **Ta photo à la place du dessin :** prends ton appareil en photo, place les lumières dessus, et elles brillent en direct. Le fond uni
   s'efface tout seul. La photo reste sur ton PC.
