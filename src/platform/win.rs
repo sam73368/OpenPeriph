@@ -1906,3 +1906,27 @@ mod tests {
         }
     }
 }
+
+/// Fenêtre « Ouvrir » de Windows, limitée aux images. Bloque le fil qui l'appelle.
+pub fn pick_image() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+    unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
+        let pick = || -> windows::core::Result<std::path::PathBuf> {
+            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
+            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Images"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp") }])?;
+            d.SetOptions(d.GetOptions()? | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)?;
+            d.SetTitle(w!("Choisis la photo de ton appareil"))?;
+            d.Show(Some(GetForegroundWindow()))?;
+            let name = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = name.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(name.0 as _));
+            Ok(path.into())
+        };
+        let r = pick().ok();
+        if com {
+            CoUninitialize();
+        }
+        r
+    }
+}

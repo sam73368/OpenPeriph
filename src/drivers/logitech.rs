@@ -444,7 +444,8 @@ impl Logi {
                 let tkl = !map.iter().any(|m| Some(m.1) == ss::led_of(0x59));
                 (F_KEYS, map, tkl)
             };
-            (leds, layout) = (ss::key_leds(tkl), Layout::Apex { tkl });
+            let board = crate::clavier::apex(tkl);
+            (leds, layout) = (board.leds.clone(), Layout::Keys(board));
             lights = Lights::Keys { feature, map, last: vec![] };
         } else if let Some((feature, zones)) = h.zones()? {
             for (_, _, place) in &zones {

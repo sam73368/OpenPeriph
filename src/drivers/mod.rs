@@ -301,6 +301,26 @@ pub fn demo() -> Vec<Box<dyn Device>> {
     ]
 }
 
+/// Fiche de chaque modèle pris en charge, ouverte sur un faux canal : rien ne touche au matériel.
+pub fn showcase() -> Vec<crate::device::DeviceDesc> {
+    let mut v = vec![];
+    for e in catalog() {
+        let Some(pid) = e.pid else { continue };
+        let vid = e.vid;
+        let open = |_: Rules| -> Res<Box<dyn Transport>> { Ok(Box::new(Sim::silent())) };
+        let c = Ctx { vid, pid, product: &e.name, descriptor: None, transport: &open, second: &|_, _| None };
+        v.extend((e.open)(&c).into_iter().flatten().map(|d| d.desc().clone()));
+    }
+    for m in logitech::MICE {
+        if let Ok(d) = logitech::Logi::open(Box::new(logitech::simulated()), 0xFF, key(logitech::VID, m.pid), Some(m.name)) {
+            v.push(d.desc().clone());
+        }
+    }
+    v.sort_by(|a, b| a.name.cmp(&b.name));
+    v.dedup_by(|a, b| a.name == b.name);
+    v
+}
+
 /// Le mode démo accepte tout, sauf si on veut voir l'essai guidé (OPENPERIPH_ESSAI=1).
 pub fn detect_demo(permit: &dyn Fn(u16, u16) -> Permit) -> Found {
     let mut f = Found { devices: demo(), ..Default::default() };
@@ -446,7 +466,12 @@ pub mod tests {
         for (k, steps) in reference.iter().filter(|r| r.0.starts_with("1532")) {
             let Some(s) = razer::spec(u16::from_str_radix(&k[5..], 16).unwrap()) else { continue };
             let n = s.rows as usize * s.cols as usize;
-            let (start, f, _) = run(Sim::silent(), 0x1532, &|t| Box::new(razer::Razer::open(t, s).unwrap()), vec![(0..n).map(col).collect()]);
+            let (start, f, _) = run(Sim::silent(), 0x1532, &|t| {
+                let mut d = razer::Razer::open(t, s).unwrap();
+                // On compare case par case : l'ordre d'affichage n'entre pas en jeu.
+                d.map = (0..n).collect();
+                Box::new(d)
+            }, vec![(0..n).map(col).collect()]);
             let want: Vec<_> = steps.iter().flat_map(|s| s.1.clone()).collect();
             let got: Vec<_> = start.into_iter().filter(|m| m[8] != 0 && m[9] != 0x85).chain(f.into_iter().flatten()).collect();
             if got != want {
@@ -458,6 +483,32 @@ pub mod tests {
         assert!(different.is_empty(), "{} identiques, différents :\n{}", checked, different.join("\n"));
         println!("{checked} appareils identiques");
         assert!(checked > 180, "{checked}");
+    }
+
+    /// Chaque modèle a un dessin complet : lumières placées, touches à leur place, sans chevauchement.
+    #[test]
+    fn chaque_modele_a_son_dessin() {
+        let all = showcase();
+        assert!(all.len() > 350, "{}", all.len());
+        let mut boards = 0;
+        for d in &all {
+            assert!(d.leds.iter().all(|l| (0.0..=1.0).contains(&l.x) && (0.0..=1.0).contains(&l.y)), "{}", d.name);
+            let crate::device::Layout::Keys(b) = d.layout else { continue };
+            boards += 1;
+            for iso in [false, true] {
+                let k = b.keys(iso);
+                assert!(k.len() >= 15, "{} : {} touches", d.name, k.len());
+                for (i, a) in k.iter().enumerate() {
+                    assert!(a.led < d.leds.len(), "{} {}", d.name, a.label);
+                    assert!(a.x >= -0.01 && a.y >= -0.01 && a.x + a.w <= b.w + 0.01 && a.y + a.h <= b.h + 0.01, "{} : {} dépasse", d.name, a.label);
+                    for z in &k[i + 1..] {
+                        let (w, h) = ((a.x + a.w).min(z.x + z.w) - a.x.max(z.x), (a.y + a.h).min(z.y + z.h) - a.y.max(z.y));
+                        assert!(w < 0.02 || h < 0.02, "{} : {} et {} se chevauchent", d.name, a.label, z.label);
+                    }
+                }
+            }
+        }
+        println!("{} modèles, dont {boards} claviers dessinés", all.len());
     }
 
     #[test]

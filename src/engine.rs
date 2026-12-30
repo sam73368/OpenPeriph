@@ -366,7 +366,9 @@ impl Renderer {
         let mut inputs = std::mem::take(&mut s.inputs);
         self.poll_keys(s, &profile, dt as f32);
         inputs.presses = self.presses.clone();
-        if profile.sync {
+        // Un appareil avec son propre effet voit les touches à leur place sur lui, pas sur le bureau.
+        let alone = s.devices.iter().any(|d| profile.own(&d.desc.key)).then(|| inputs.clone());
+        {
             let [x, y, w, h] = desk(DeviceKind::Keyboard);
             inputs.presses.iter_mut().for_each(|p| (p.0, p.1) = (x + p.0 * w, y + p.1 * h));
         }
@@ -380,7 +382,8 @@ impl Renderer {
         for (n, v) in s.devices.iter_mut().enumerate() {
             let key = v.desc.key.clone();
             let l = profile.lighting_for(&key);
-            let phase = shared_phase.clone().unwrap_or_else(|| self.phases(&key, &l, dt));
+            let own = profile.own(&key);
+            let phase = shared_phase.clone().filter(|_| !own).unwrap_or_else(|| self.phases(&key, &l, dt));
             moving |= l.uses(Effect::animated);
 
             let sig = (cur, l.shape());
@@ -388,22 +391,23 @@ impl Renderer {
                 self.fade.insert(key.clone(), (Instant::now(), v.frame.clone()));
             }
 
-            let [dx, dy, dw, dh] = if profile.sync { desk(v.desc.kind) } else { [0.0, 0.0, 1.0, 1.0] };
+            let inputs = alone.as_ref().filter(|_| own).unwrap_or(&inputs);
+            let [dx, dy, dw, dh] = if !own { desk(v.desc.kind) } else { [0.0, 0.0, 1.0, 1.0] };
             let mut frame: Vec<Rgb> = v
                 .desc
                 .leds
                 .iter()
                 .enumerate()
-                .map(|(i, led)| effects::compose(&l, effects::Spot { x: dx + led.x * dw, y: dy + led.y * dh, seed: (n * 1000 + i) as i32, kind: v.desc.kind, led: i }, &phase, &inputs))
+                .map(|(i, led)| effects::compose(&l, effects::Spot { x: dx + led.x * dw, y: dy + led.y * dh, seed: (n * 1000 + i) as i32, kind: v.desc.kind, led: i }, &phase, inputs))
                 .collect();
             for p in profile.devices.get(&key).map(|d| d.painted.as_slice()).unwrap_or(&[]) {
                 if let Some(c) = frame.get_mut(p.led) {
                     *c = p.color;
                 }
             }
-            let k = profile.brightness * self.level * (1.0 - self.dim);
+            let k = profile.level_of(&key) * self.level * (1.0 - self.dim);
             frame.iter_mut().for_each(|c| *c = c.scale(k));
-            if matches!(v.desc.layout, crate::device::Layout::Apex { .. }) {
+            if matches!(v.desc.layout, crate::device::Layout::Keys(b) if b.each) {
                 for (leds, c) in lamps.into_iter().flatten() {
                     leds.iter().for_each(|i| frame[*i] = c.scale(self.level));
                 }
@@ -460,7 +464,7 @@ impl Renderer {
         self.presses.retain(|p| p.2 < 3.5);
         let mut now = vec![];
         platform::keys_down(&mut now);
-        let leds = s.devices.iter().find(|d| matches!(d.desc.layout, crate::device::Layout::Apex { .. })).map(|d| &d.desc.leds);
+        let leds = s.devices.iter().find(|d| matches!(d.desc.layout, crate::device::Layout::Keys(b) if b.each)).map(|d| &d.desc.leds);
         for k in &now {
             let Some(l) = leds.and_then(|l| l.get(ss::led_of(*k)?)) else { continue };
             // Une touche tenue reste allumée.
@@ -477,11 +481,8 @@ impl Renderer {
 // -------------------------------------------------------------------- Moteur
 
 fn profile_is_wave(p: &crate::config::Profile) -> bool {
-    if p.sync {
-        p.lighting.uses(|e| e == Effect::Frappe)
-    } else {
-        p.devices.values().any(|d| d.lighting.uses(|e| e == Effect::Frappe))
-    }
+    let wave = |l: &Lighting| l.uses(|e| e == Effect::Frappe);
+    wave(&p.lighting) || p.devices.iter().any(|(k, d)| p.own(k) && wave(&d.lighting))
 }
 
 pub struct Engine {

@@ -6,9 +6,11 @@ mod extra;
 #[allow(dead_code)]
 mod icons;
 mod alertes;
+mod appareil;
 mod atelier;
 mod barre;
 mod bureau;
+mod catalogue;
 mod conflits;
 mod maj;
 mod pages;
@@ -40,15 +42,21 @@ pub enum Page {
     Drivers,
     Profiles,
     Keys,
+    /// Couleurs d'un appareil sans page à lui.
+    Colors,
+    /// Fiche et photo d'un appareil.
+    Info,
     Net,
     Alerts,
     Settings,
+    /// Modèles pris en charge.
+    Catalog,
     Help,
 }
 
-const ALL_PAGES: [Page; 16] = [
+const ALL_PAGES: [Page; 19] = [
     Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
-    Page::Pc, Page::Drivers, Page::Profiles, Page::Keys, Page::Net, Page::Alerts, Page::Settings, Page::Help,
+    Page::Pc, Page::Drivers, Page::Profiles, Page::Keys, Page::Colors, Page::Info, Page::Net, Page::Alerts, Page::Settings, Page::Catalog, Page::Help,
 ];
 
 pub struct App {
@@ -75,6 +83,16 @@ pub struct App {
     waved: bool,
     /// Appareil choisi dans la page Éclairage.
     selected: String,
+    /// La page commune (touches, casque) a été ouverte depuis l'appareil.
+    hub: bool,
+    /// Appareil dont on compose les couleurs à lui seul.
+    alone: Option<String>,
+    /// Poignée tenue sur une photo.
+    held: Option<usize>,
+    /// Choix d'une photo en cours.
+    picked: Option<(String, std::sync::mpsc::Receiver<Option<std::path::PathBuf>>)>,
+    /// Lumière de la pièce, à gauche, au centre et à droite.
+    air: [Color32; 3],
     brush: Rgb,
     eraser: bool,
     new_app: String,
@@ -113,6 +131,8 @@ pub struct App {
     drv_license: Vec<String>,
     drv_open: Option<usize>,
     drv_find: String,
+    cat_find: String,
+    cat_kind: Option<DeviceKind>,
     drv_confirm: bool,
     testing: bool,
     /// Amener le rôle qui vient de s'ouvrir à l'écran.
@@ -147,6 +167,11 @@ impl App {
             surprise: None,
             waved: false,
             selected: String::new(),
+            hub: std::env::var_os("OPENPERIPH_APPAREIL").is_some(),
+            alone: None,
+            held: None,
+            picked: None,
+            air: [Color32::BLACK; 3],
             brush: Rgb::new(0xFF, 0x3D, 0x7F),
             eraser: false,
             new_app: String::new(),
@@ -176,6 +201,8 @@ impl App {
             drv_license: vec![],
             drv_open: None,
             drv_find: String::new(),
+            cat_find: std::env::var("OPENPERIPH_CHERCHE").unwrap_or_default(),
+            cat_kind: None,
             drv_confirm: false,
             testing: false,
             reveal: false,
@@ -195,6 +222,9 @@ impl App {
             return;
         }
         self.last_page = self.page;
+        if self.page != Page::Lights {
+            self.alone = None;
+        }
         self.media.send(Cmd::WatchAudio(matches!(self.page, Page::Audio | Page::Headset)));
         self.confirm_delete = false;
         self.stop_capture(s);
@@ -281,11 +311,21 @@ impl eframe::App for App {
         let look = if s.cfg.settings.live_accent && s.lights_on { crate::ambiances::tint(&s.cfg.profiles[cur].lighting) } else { None };
         follow(&ctx, look);
 
-        Panel::top("barre").exact_size(60.0).frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(20, 0))).show_separator_line(false).show(ui, |ui| self.top_bar(ui, s));
+        draw::load_shots(&ctx, &s.cfg.photos);
+        self.choose_device(s);
+        // La pièce glisse doucement vers la lumière des appareils.
+        let goal = draw::air(&s.devices);
+        let k = 1.0 - (-ui.input(|i| i.stable_dt).min(0.5) * 3.0).exp();
+        for (a, g) in self.air.iter_mut().zip(goal) {
+            *a = blend(*a, g, k.clamp(0.02, 1.0));
+        }
+        draw::backdrop(&ctx.layer_painter(LayerId::background()), ctx.content_rect(), &self.air);
+
+        Panel::top("barre").exact_size(64.0).frame(Frame::new().inner_margin(Margin::symmetric(20, 0))).show_separator_line(false).show(ui, |ui| self.top_bar(ui, s));
         if self.page == Page::Home {
-            CentralPanel::default().frame(Frame::new().fill(BG)).show(ui, |ui| self.home(ui, s));
+            CentralPanel::default().frame(Frame::new()).show(ui, |ui| self.home(ui, s));
         } else {
-            CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin { left: 26, right: 12, top: 6, bottom: 0 })).show(ui, |ui| {
+            CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 26, right: 12, top: 6, bottom: 0 })).show(ui, |ui| {
                 ScrollArea::vertical().id_salt((self.page as u8, self.compose)).auto_shrink([false, false]).show(ui, |ui| {
                     let full = ui.available_width() - 14.0;
                     let w = full.min(1120.0);
@@ -296,7 +336,7 @@ impl eframe::App for App {
                             ui.spacing_mut().item_spacing.x = 10.0;
                             ui.set_width(w);
                             self.banners(ui, s);
-                            self.sub_tabs(ui, s);
+                            if self.in_device() { self.device_head(ui, s) } else { self.sub_tabs(ui) }
                             match self.page {
                                 Page::Home => {}
                                 Page::Lights if self.compose => self.lights(ui, s),
@@ -312,8 +352,11 @@ impl eframe::App for App {
                                 Page::Profiles => self.profiles(ui, s),
                                 Page::Keys => self.hotkeys(ui, s),
                                 Page::Net => self.net(ui, s),
+                                Page::Colors => self.colors(ui, s),
+                                Page::Info => self.info(ui, s),
                                 Page::Alerts => self.alerts(ui, s),
                                 Page::Settings => self.settings(ui, s),
+                                Page::Catalog => self.catalog(ui, s),
                                 Page::Help => self.help(ui, s),
                             }
                             ui.add_space(24.0);
@@ -352,11 +395,14 @@ impl eframe::App for App {
             }
         }
         if shown {
-            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset) || self.media.preview.load(Relaxed);
+            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Colors | Page::Info | Page::Keys) || self.media.preview.load(Relaxed);
             let ms = if live {
                 33
             } else if matches!(self.page, Page::Audio | Page::Oled) {
                 90
+            } else if ui.input(|i| i.focused) {
+                // Assez pour que la lumière de la pièce glisse sans à-coups.
+                120
             } else {
                 400
             };

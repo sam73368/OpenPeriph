@@ -1,6 +1,6 @@
 //! Recherche (Ctrl + K) et retour en arrière (Ctrl + Z).
 
-use super::barre::{GEAR, TABS};
+use super::barre::{DEVICE, GEAR, TABS};
 use super::*;
 use crate::alerts::{Alert, Timer, When};
 use crate::ambiances;
@@ -16,6 +16,7 @@ pub struct Search {
 #[derive(Clone)]
 enum Do {
     Go(Page),
+    Device(String),
     Mood(usize),
     Mine(usize),
     Profile(usize),
@@ -178,6 +179,8 @@ impl App {
             Page::Oled => "oled heure image texte",
             Page::Mouse => "dpi sensibilité fréquence boutons g502",
             Page::Camera => "luminosité contraste zoom",
+            Page::Colors => "lumière tapis casque carte mère éteindre un seul",
+            Page::Info => "photo image modèle logo pilote identifiant",
             Page::Net => "wled hue govee lampe",
             Page::Lights => "éclairage effet couleur rgb",
             Page::Audio => "son micro volume sortie haut-parleur",
@@ -188,6 +191,7 @@ impl App {
             Page::Drivers => "drivers pilotes mise à jour nvidia amd intel realtek gestionnaire de périphériques micrologiciel firmware",
             Page::Pc => "température processeur carte graphique mémoire disque réseau",
             Page::Settings => "démarrage windows mise à jour nuit conflit démo",
+            Page::Catalog => "modèles pris en charge liste marque razer logitech steelseries corsair",
             Page::Help => "rapport journal essai usb problème",
         };
         for (tab, pages) in TABS {
@@ -195,7 +199,10 @@ impl App {
                 add(icons::ARROW_RIGHT, if name.is_empty() { tab.to_string() } else { name.to_string() }, "Aller à", words(*p), Do::Go(*p));
             }
         }
-        for (p, name) in GEAR {
+        for d in s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp) {
+            add(kind_icon(d.desc.kind), d.desc.name.clone(), "Appareil", appareil::kind_name(d.desc.kind), Do::Device(d.desc.key.clone()));
+        }
+        for (p, name) in DEVICE.iter().chain(GEAR) {
             add(icons::ARROW_RIGHT, name.to_string(), "Aller à", words(*p), Do::Go(*p));
         }
         add(icons::SLIDERS_HORIZONTAL, "Composer un éclairage".into(), "Aller à", "calque effet zone", Do::Compose);
@@ -225,7 +232,12 @@ impl App {
     fn run(&mut self, s: &mut State, d: Do) {
         let cur = s.current();
         match d {
-            Do::Go(p) => self.page = p,
+            Do::Go(p) => (self.page, self.hub) = (p, false),
+            Do::Device(k) => {
+                if let Some(d) = s.devices.iter().find(|d| d.desc.key == k) {
+                    self.open_device(&d.desc, None);
+                }
+            }
             Do::Compose => (self.page, self.compose) = (Page::Lights, true),
             Do::Mood(i) => self.wear(s, ambiances::ALL[i].lighting()),
             Do::Mine(i) => self.wear(s, s.cfg.effects[i].lighting.clone()),

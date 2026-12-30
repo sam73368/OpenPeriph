@@ -389,6 +389,12 @@ impl App {
     pub(super) fn dropped(&mut self, ctx: &egui::Context, s: &mut State) {
         let files = ctx.input(|i| i.raw.dropped_files.clone());
         for f in files.iter().map(|f| f.path()) {
+            // Sur la fiche d'un appareil, une image devient sa photo.
+            if self.page == Page::Info && !self.selected.is_empty() && f.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) {
+                let k = self.selected.clone();
+                self.use_photo(s, &k, f.to_path_buf());
+                continue;
+            }
             let r = if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml")) {
                 std::fs::read_to_string(f).map_err(|e| e.to_string()).and_then(|t| {
                     if let Ok(e) = crate::config::SavedEffect::import(&t) {
@@ -424,7 +430,7 @@ impl App {
             let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("glisser")));
             let r = ctx.content_rect();
             p.rect_filled(r, 0, Color32::from_black_alpha(190));
-            p.text(r.center(), Align2::CENTER_CENTER, "Dépose un profil, un effet (.toml) ou une image pour l'écran du clavier", semi(19.0), TEXT);
+            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else { "Dépose un profil, un effet (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
         }
     }
 }

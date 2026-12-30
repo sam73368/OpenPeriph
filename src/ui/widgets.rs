@@ -6,6 +6,8 @@ use eframe::egui::{self, *};
 
 pub const BG: Color32 = Color32::from_rgb(0x0B, 0x0C, 0x10);
 pub const CARD: Color32 = Color32::from_rgb(0x15, 0x17, 0x1D);
+/// Fond des cartes, à demi transparent.
+pub const GLASS: Color32 = Color32::from_rgba_premultiplied(0x12, 0x13, 0x1A, 0xBE);
 pub const RAISED: Color32 = Color32::from_rgb(0x23, 0x26, 0x2F);
 pub const LINE: Color32 = Color32::from_rgb(0x2E, 0x32, 0x3D);
 pub const TEXT: Color32 = Color32::from_rgb(0xEC, 0xEE, 0xF6);
@@ -152,19 +154,72 @@ pub fn setup(ctx: &egui::Context) {
 }
 
 pub fn card<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) -> R {
-    Frame::new()
-        .fill(CARD)
-        .corner_radius(14)
-        .inner_margin(Margin::same(18))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.with_layout(Layout::top_down(Align::Min), body).inner
-        })
-        .inner
+    // Verre fumé : la lumière de la pièce passe un peu à travers.
+    let f = Frame::new().fill(GLASS).corner_radius(18).inner_margin(Margin::symmetric(20, 18)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.with_layout(Layout::top_down(Align::Min), body).inner
+    });
+    edge(ui.painter(), f.response.rect, 18.0);
+    f.inner
+}
+
+/// Reflet sur la tranche du verre : clair en haut, presque rien en bas.
+pub fn edge(p: &Painter, r: Rect, round: f32) {
+    p.rect_stroke(r, round, Stroke::new(1.0, Color32::from_white_alpha(12)), StrokeKind::Inside);
+    let q = r.shrink(0.5);
+    let mut m = Mesh::default();
+    for (x, a) in [(q.left() + round, 0u8), (q.left() + q.width() * 0.3, 46), (q.right() - round, 0)] {
+        m.colored_vertex(pos2(x, q.top()), Color32::from_white_alpha(a));
+        m.colored_vertex(pos2(x, q.top() + 1.2), Color32::from_white_alpha(a));
+    }
+    for k in [0u32, 2] {
+        m.add_triangle(k, k + 1, k + 2);
+        m.add_triangle(k + 1, k + 2, k + 3);
+    }
+    p.add(m);
 }
 
 pub fn title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(semi(15.5)));
+    let Some(i) = glyph(text) else {
+        ui.label(RichText::new(text).font(semi(16.0)));
+        return;
+    };
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 10.0;
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+        ui.painter().rect_filled(r, 9, accent().gamma_multiply(0.20));
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, i, icon_font(16.0), blend(accent(), TEXT, 0.35));
+        ui.label(RichText::new(text).font(semi(16.0)));
+    });
+    ui.add_space(2.0);
+}
+
+/// Icône des grandes sections. Les petites restent sans.
+fn glyph(t: &str) -> Option<&'static str> {
+    Some(match t {
+        "Sorties" => icons::VOLUME_2,
+        "Micros" | "Entendre sa propre voix" => icons::MIC,
+        "Applications" => icons::LAYERS,
+        "Processeur" => icons::CPU,
+        "Mémoire vive" => icons::ACTIVITY,
+        "Carte graphique" => icons::MONITOR,
+        "Réseau" | "Ajouter une lumière" => icons::HOUSE_WIFI,
+        "Disques" => icons::DOWNLOAD,
+        "Pinceau" => icons::SPARKLES,
+        "Peindre un groupe" | "Raccourcis d'OpenPeriph" => icons::COMMAND,
+        "Sensibilité (DPI)" => icons::MOUSE,
+        "Fréquence d'interrogation" => icons::ZAP,
+        "Minuteur" => icons::TIMER,
+        "Ajouter une alerte" => icons::PLUS,
+        "Démarrage et fenêtre" => icons::POWER,
+        "Lumières" | "Ses lumières" => icons::SUN,
+        "Ta photo" => icons::CAMERA,
+        "Fiche" => icons::LINK,
+        "Tester une touche" => icons::KEYBOARD,
+        "À propos" => icons::LIGHTBULB,
+        "Son 3D (surround 7.1)" => icons::HEADPHONES,
+        _ => return None,
+    })
 }
 
 pub fn dim(ui: &mut Ui, text: impl Into<String>) -> Response {

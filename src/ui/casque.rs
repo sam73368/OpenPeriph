@@ -243,7 +243,7 @@ impl App {
     // ------------------------------------------------------------------ Casque
     pub(super) fn headset(&mut self, ui: &mut Ui, s: &mut State) {
         let cur = s.current();
-        let Some(v) = s.devices.iter().find(|d| d.desc.kind == DeviceKind::Headset) else {
+        let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Headset).or(s.devices.iter().find(|d| d.desc.kind == DeviceKind::Headset)) else {
             self.trials(ui, s);
             return self.no_device(ui, s, icons::HEADPHONES, "casque");
         };

@@ -16,27 +16,24 @@ fn on_desk(s: &State, hit: Option<(usize, Rect)>, scene: Rect, at: Pos2) -> (f32
     (x + k.x.clamp(0.0, 1.0) * w, y + k.y.clamp(0.0, 1.0) * h)
 }
 
-pub(super) fn page_of(k: DeviceKind) -> Page {
-    match k {
-        DeviceKind::Keyboard => Page::Keyboard,
-        DeviceKind::Mouse => Page::Mouse,
-        DeviceKind::Headset => Page::Headset,
-        DeviceKind::Lamp => Page::Net,
-        _ => Page::Lights,
-    }
-}
-
-/// Aperçu fondu d'un éclairage, bord à bord dans une tuile arrondie.
-pub(super) fn mood(ui: &Ui, r: Rect, l: &Lighting, inp: &effects::Inputs, moving: bool) {
+/// Aperçu fondu d'un éclairage, dans une tuile vraiment arrondie.
+pub(super) fn mood(ui: &Ui, r: Rect, round: f32, l: &Lighting, inp: &effects::Inputs, moving: bool) {
     let (l, inp, t) = super::pages::sample_of(ui, l, inp, moving);
     let phases = vec![t; l.layers.len() + 1];
-    let (nx, ny) = (20usize, 8usize);
+    // Rangées serrées dans les coins, espacées ailleurs.
+    let k = round / r.height();
+    let arc = [0.0f32, 0.04, 0.13, 0.29, 0.5, 0.75, 1.0].map(|x| x * k);
+    let rows: Vec<f32> = arc.into_iter().chain([0.28f32, 0.42, 0.58, 0.72].into_iter().filter(|y| *y > k && *y < 1.0 - k)).chain(arc.iter().rev().map(|x| 1.0 - x)).collect();
+    let nx = 20usize;
     let mut m = Mesh::default();
-    for j in 0..ny {
+    for (j, v) in rows.iter().enumerate() {
+        let edge = (v.min(1.0 - v) * r.height()).min(round);
+        let inset = round - (round * round - (round - edge).powi(2)).max(0.0).sqrt();
         for i in 0..nx {
-            let (u, v) = (i as f32 / (nx - 1) as f32, j as f32 / (ny - 1) as f32);
-            let spot = effects::Spot { x: u, y: v, seed: (j * nx + i) as i32, kind: DeviceKind::Keyboard, led: j * nx + i };
-            m.colored_vertex(r.lerp_inside(vec2(u, v)), blend(Color32::from_rgb(0x12, 0x13, 0x18), c32(effects::compose(&l, spot, &phases, &inp)), 0.92));
+            let x = egui::lerp(r.left() + inset..=r.right() - inset, i as f32 / (nx - 1) as f32);
+            let u = (x - r.left()) / r.width();
+            let spot = effects::Spot { x: u, y: *v, seed: ((v * 7.0) as usize * nx + i) as i32, kind: DeviceKind::Keyboard, led: j * nx + i };
+            m.colored_vertex(pos2(x, r.top() + v * r.height()), blend(Color32::from_rgb(0x12, 0x13, 0x18), c32(effects::compose(&l, spot, &phases, &inp)), 0.92));
             if i > 0 && j > 0 {
                 let k = (j * nx + i) as u32;
                 let n = nx as u32;
@@ -49,31 +46,23 @@ pub(super) fn mood(ui: &Ui, r: Rect, l: &Lighting, inp: &effects::Inputs, moving
 }
 
 /// Tuile d'ambiance. Le nom reste lisible sur n'importe quelle couleur.
-pub(super) fn tile(ui: &mut Ui, size: Vec2, name: &str, l: &Lighting, inp: &effects::Inputs, on: bool, back: Color32) -> Response {
+pub(super) fn tile(ui: &mut Ui, size: Vec2, name: &str, l: &Lighting, inp: &effects::Inputs, on: bool) -> Response {
     let (r, resp) = ui.allocate_exact_size(size, Sense::click());
     resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
     if !ui.is_rect_visible(r) {
         return resp;
     }
     let hot = resp.hovered() || resp.has_focus();
-    mood(ui, r, l, inp, on || hot);
+    let t = ui.ctx().animate_bool_responsive(resp.id, hot);
+    let r = r.shrink(1.5 - 1.5 * t);
+    mood(ui, r, 15.0, l, inp, on || hot);
     let p = ui.painter();
-    // Bande sombre sous le nom.
-    let mut m = Mesh::default();
-    let top = r.bottom() - 46.0;
-    for (y, a) in [(top, 0u8), (r.bottom(), 190)] {
-        m.colored_vertex(pos2(r.left(), y), Color32::from_black_alpha(a));
-        m.colored_vertex(pos2(r.right(), y), Color32::from_black_alpha(a));
-    }
-    m.add_triangle(0, 1, 2);
-    m.add_triangle(1, 2, 3);
-    p.add(m);
-    p.text(r.left_bottom() + vec2(13.0, -11.0), Align2::LEFT_BOTTOM, name, semi(14.5), Color32::WHITE);
-    // Le contour, de la couleur du fond, arrondit les coins.
-    p.rect_stroke(r, 14, Stroke::new(7.0, back), StrokeKind::Outside);
-    if on || hot {
-        p.rect_stroke(r.shrink(1.0), 13, Stroke::new(2.5, if on { Color32::WHITE } else { Color32::from_white_alpha(110) }), StrokeKind::Inside);
-    }
+    // Pastille sombre sous le nom.
+    let g = p.layout_no_wrap(name.into(), semi(if size.y < 80.0 { 13.0 } else { 14.0 }), Color32::WHITE);
+    let b = Rect::from_min_size(r.left_bottom() + vec2(8.0, -8.0 - g.size().y - 8.0), g.size() + vec2(18.0, 8.0));
+    p.rect_filled(b.intersect(r.shrink(4.0)), 9, Color32::from_black_alpha(150));
+    p.with_clip_rect(r.shrink(6.0).intersect(p.clip_rect())).galley(b.min + vec2(9.0, 4.0), g, Color32::WHITE);
+    p.rect_stroke(r, 15, Stroke::new(if on { 3.0 } else { 1.5 }, if on { Color32::WHITE } else { Color32::from_white_alpha(28 + (90.0 * t) as u8) }), StrokeKind::Inside);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -82,7 +71,6 @@ impl App {
     pub(super) fn wear(&mut self, s: &mut State, l: Lighting) {
         let cur = s.current();
         let p = &mut s.cfg.profiles[cur];
-        p.sync = true;
         p.lighting = l;
         s.lights_on = true;
         self.layer = 0;
@@ -101,9 +89,6 @@ impl App {
     /// Nom de l'éclairage en cours, s'il en a un.
     pub(super) fn mood_name(&self, s: &State) -> Option<String> {
         let p = &s.cfg.profiles[s.current()];
-        if !p.sync {
-            return Some("Chaque appareil à part".into());
-        }
         let l = &p.lighting;
         s.cfg.effects.iter().find(|e| e.lighting == *l).map(|e| e.effect_name.clone())
             .or_else(|| ambiances::ALL.iter().find(|a| a.lighting() == *l).map(|a| a.name.to_string()))
@@ -162,7 +147,7 @@ impl App {
     fn scene(&mut self, ui: &mut Ui, s: &mut State, scene: Rect) {
         let resp = ui.interact(scene, ui.scope_id().with("bureau"), Sense::click_and_drag());
         resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Ton bureau"));
-        let places = draw::scene(ui, scene, &s.devices, s.cfg.settings.iso_keyboard, accent());
+        let places = draw::scene(ui, scene, &s.devices, s.cfg.settings.iso_keyboard, &self.air);
         let at = resp.hover_pos().or(resp.interact_pointer_pos());
         let hit = at.and_then(|p| places.iter().find(|x| x.1.contains(p)).copied());
         let p = ui.painter();
@@ -173,17 +158,17 @@ impl App {
             let hot = hit.is_some_and(|h| h.0 == *i);
             let t = ui.ctx().animate_bool_responsive(resp.id.with(i), hot);
             let bad = v.error.is_some();
-            if t < 0.02 && !bad {
-                continue;
-            }
-            let t = if bad { 1.0 } else { t };
             let name = v.desc.name.strip_prefix(v.desc.vendor.as_str()).unwrap_or(&v.desc.name).trim();
             let text = if bad { format!("{name} : à vérifier") } else { name.to_string() };
-            let g = p.layout_no_wrap(text, semi(14.0), if bad { WARN } else { TEXT });
-            let c = pos2(r.center().x, (r.top() + 14.0).max(scene.top() + 20.0) - 6.0 * t);
-            let b = Rect::from_center_size(c, g.size() + vec2(24.0, 12.0));
-            p.rect(b, 9, Color32::from_rgb(0x1C, 0x1E, 0x26).gamma_multiply(t), Stroke::new(1.0, LINE.gamma_multiply(t)), StrokeKind::Inside);
-            p.galley(b.center() - g.size() / 2.0, g, TEXT.gamma_multiply(t));
+            let g = p.layout_no_wrap(text, semi(13.5), if bad { WARN } else { TEXT });
+            // Toujours visible, sous l'appareil ; plus vive au survol.
+            let y = (r.bottom() + 4.0).min(scene.bottom() - 34.0);
+            let b = Rect::from_center_size(pos2(r.center().x, y + 2.0), g.size() + vec2(22.0, 10.0));
+            p.rect_filled(b, 11, Color32::from_black_alpha(120 + (90.0 * t) as u8));
+            if t > 0.02 {
+                p.rect_stroke(b, 11, Stroke::new(1.5, accent().gamma_multiply(t)), StrokeKind::Inside);
+            }
+            p.galley(b.center() - g.size() / 2.0, g, TEXT);
         }
         if hit.is_some() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -208,12 +193,8 @@ impl App {
         }
         if resp.clicked() {
             if let Some((i, _)) = hit {
-                let d = &s.devices[i].desc;
-                self.selected = d.key.clone();
-                self.page = page_of(d.kind);
-                if self.page == Page::Lights {
-                    self.compose = true;
-                }
+                let d = s.devices[i].desc.clone();
+                self.open_device(&d, None);
             }
         }
 
@@ -251,7 +232,6 @@ impl App {
         ui.add_space(4.0);
         let inputs = s.inputs.clone();
         let now = s.cfg.profiles[cur].lighting.clone();
-        let sync = s.cfg.profiles[cur].sync;
         let size = vec2(152.0, 92.0);
         let mut pick = None;
         ScrollArea::horizontal().id_salt("ambiances").show(ui, |ui| {
@@ -262,8 +242,8 @@ impl App {
                 }
                 let mine = s.cfg.effects.iter().map(|e| (e.effect_name.as_str(), e.lighting.clone()));
                 for (name, l) in mine.chain(ambiances::ALL.iter().map(|a| (a.name, a.lighting()))) {
-                    let on = sync && l == now;
-                    if tile(ui, size, name, &l, &inputs, on, BG).clicked() {
+                    let on = l == now;
+                    if tile(ui, size, name, &l, &inputs, on).clicked() {
                         pick = Some(l);
                     }
                 }
@@ -292,9 +272,12 @@ impl App {
         ui.add_space(8.0);
         ui.vertical_centered(|ui| {
             ui.horizontal(|ui| {
-                ui.add_space((ui.available_width() - 360.0).max(0.0) / 2.0);
+                ui.add_space((ui.available_width() - 540.0).max(0.0) / 2.0);
                 if icon_button(ui, icons::REFRESH_CW, "Chercher à nouveau").clicked() {
                     s.want_rescan = true;
+                }
+                if icon_button(ui, icons::SEARCH, "Appareils compatibles").clicked() {
+                    self.page = Page::Catalog;
                 }
                 if icon_button(ui, icons::SPARKLES, "Essayer en démo").clicked() {
                     s.demo = true;
@@ -310,16 +293,21 @@ impl App {
         let cur = s.current();
         let inputs = s.inputs.clone();
         let name = self.mood_name(s);
+        // Le bureau en direct : chaque ambiance essayée se voit tout de suite dessus.
+        let w = ui.available_width();
+        let (r, _) = ui.allocate_exact_size(vec2(w, (w * 0.30).clamp(210.0, 300.0)), Sense::hover());
+        draw::desk(ui, r, &s.devices, s.cfg.settings.iso_keyboard);
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new(name.clone().unwrap_or_else(|| "Sur mesure".into())).font(display(28.0)));
             ui.add_space(6.0);
             self.undo_buttons(ui, s);
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if icon_button(ui, icons::SLIDERS_HORIZONTAL, "Composer").on_hover_text("Effets, calques, zones, et chaque appareil à part").clicked() {
+                if icon_button(ui, icons::SLIDERS_HORIZONTAL, "Composer").on_hover_text("Effets, calques et zones").clicked() {
                     self.compose = true;
                 }
                 let kept = s.cfg.effects.iter().any(|e| e.lighting == s.cfg.profiles[cur].lighting);
-                if !kept && s.cfg.profiles[cur].sync && icon_button(ui, icons::HEART, "Garder").on_hover_text("L'ajouter à tes ambiances").clicked() {
+                if !kept && icon_button(ui, icons::HEART, "Garder").on_hover_text("L'ajouter à tes ambiances").clicked() {
                     let base = name.clone().or(self.surprise.as_ref().map(|x| x.0.clone())).unwrap_or_else(|| "Mon ambiance".into());
                     let mut n = base.clone();
                     let mut i = 2;
@@ -333,14 +321,10 @@ impl App {
             });
         });
         ui.add_space(6.0);
-        if s.cfg.profiles[cur].sync {
-            self.quick(ui, &mut s.cfg.profiles[cur]);
-        } else {
-            dim(ui, "Tes appareils ont chacun leur éclairage. Choisir une ambiance les réunit ; Annuler (Ctrl + Z) revient en arrière.");
-        }
+        self.quick(ui, &mut s.cfg.profiles[cur]);
+        self.apart_note(ui, s);
         ui.add_space(14.0);
         let now = s.cfg.profiles[cur].lighting.clone();
-        let sync = s.cfg.profiles[cur].sync;
         let w = ui.available_width();
         let (mut pick, mut surprise) = (None, false);
         let mine: Vec<(String, Lighting)> = s.cfg.effects.iter().map(|e| (e.effect_name.clone(), e.lighting.clone())).collect();
@@ -358,7 +342,7 @@ impl App {
                     match x {
                         None => surprise |= self.surprise_tile(ui, size).clicked(),
                         Some((name, l)) => {
-                            if tile(ui, size, name, l, &inputs, sync && *l == now, BG).clicked() {
+                            if tile(ui, size, name, l, &inputs, *l == now).clicked() {
                                 pick = Some(l.clone());
                             }
                         }
@@ -372,6 +356,24 @@ impl App {
         if let Some(l) = pick {
             self.wear(s, l);
         }
+    }
+
+    /// Rappelle quels appareils ne suivent pas l'ambiance du bureau.
+    fn apart_note(&mut self, ui: &mut Ui, s: &mut State) {
+        use crate::config::Follow;
+        let cur = s.current();
+        let p = &s.cfg.profiles[cur];
+        let list: Vec<(String, String)> = s.devices.iter().filter(|d| p.devices.get(&d.desc.key).is_some_and(|c| c.follow != Follow::Desk)).map(|d| (d.desc.key.clone(), super::appareil::short(d).to_string())).collect();
+        if list.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            let names: Vec<_> = list.iter().map(|x| x.1.as_str()).collect();
+            dim(ui, format!("À part : {}.", names.join(", ")));
+            if ui.button("Tout réunir").clicked() {
+                list.iter().for_each(|x| s.cfg.profiles[cur].device(&x.0).follow = Follow::Desk);
+            }
+        });
     }
 
     /// Couleurs, vitesse, direction et luminosité de l'ambiance en cours, sur une ligne.

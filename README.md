@@ -8,7 +8,7 @@ SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
 ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable). La recherche
 de pilotes, elle, est faite par Windows Update, seulement quand tu la demandes.
 
-![OpenPeriph : le bureau, les touches, les pilotes et les ambiances](docs/apercu.png)
+![OpenPeriph : le bureau, la page du clavier, le casque et les modèles pris en charge](docs/apercu.png)
 
 ## Télécharger
 
@@ -25,11 +25,15 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 
 ## Ce qu'elle fait
 
-- **Ton bureau, en vrai :** l'accueil montre tes appareils avec leurs couleurs du moment. Un clic ouvre les réglages d'un appareil ; un
-  clic sur la table envoie une vague de lumière sur le vrai matériel.
+- **Ton bureau, en vrai :** l'accueil montre tes appareils avec leurs couleurs du moment. Un clic ouvre la page d'un appareil, où tout ce
+  qui le concerne est réuni : couleurs, touches, petit écran, son, sensibilité, fiche. Un clic sur la table envoie une vague de lumière sur le vrai matériel.
+- **Ton modèle, dessiné :** 468 modèles, dont 212 claviers avec leur propre disposition de touches. Les souris et casques suivent la
+  forme de leur famille. Ce sont des dessins originaux, sans logo de marque.
+- **Ta photo à la place du dessin :** prends ton appareil en photo, place les lumières dessus, et elles brillent en direct. Le fond uni
+  s'efface tout seul. La photo reste sur ton PC.
 - **20 ambiances en un clic**, plus « Surprends-moi », qui en invente une nouvelle à chaque fois. La fenêtre s'accorde aux lumières.
 - **Recherche (Ctrl + K) et annulation (Ctrl + Z) :** tape « aurore », « dpi 1600 » ou « minuteur 10 ».
-- **Éclairage :** 24 effets, synchronisés sur tout le bureau ou réglés appareil par appareil. Jusqu'à 6 calques, chacun sur une
+- **Éclairage :** 24 effets, synchronisés sur tout le bureau. Chaque appareil peut garder ses propres couleurs, ou rester éteint. Jusqu'à 6 calques, chacun sur une
   partie du bureau ou quelques touches. Effets partageables par fichier. Mode nuit.
 - **Clavier :** couleur de chaque touche, voyants Verr. Maj et micro coupé.
 - **Écran OLED (Apex) :** heure, état du PC, musique en cours, spectre, profil, texte ou image.
@@ -117,7 +121,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.9.0 && git push origin v1.9.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.10.0 && git push origin v1.10.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -158,6 +162,9 @@ src/
   pilotes.rs         appareils du PC, fabricants et mises à jour de pilotes
   update.rs          mises à jour depuis GitHub
   http.rs            petit client HTTP et TLS
+  clavier.rs         disposition des touches de chaque clavier, d'après ses lumières
+  formes.rs          forme de chaque souris, casque et tapis
+  photos.rs          photos prises par l'utilisateur
   conflits.rs        logiciels qui commandent les mêmes appareils
   config.rs          réglages et profils (TOML)
   oled.rs            pages de l'écran du clavier
@@ -166,9 +173,10 @@ src/
   drivers/           logitech.rs, steelseries.rs, gigabyte.rs, razer/, lamparray.rs (norme),
                      fichier.rs (pilotes par fichier), reseau.rs (WLED, Hue, Govee)
   platform/          win.rs (Windows) et other.rs (développement sous Linux)
-  ui/                mod.rs, barre.rs (navigation), bureau.rs (accueil et ambiances), recherche.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
+  ui/                mod.rs, barre.rs (navigation), bureau.rs (accueil et ambiances), appareil.rs (page d'un appareil), catalogue.rs, recherche.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
                      reseau.rs, draw.rs, widgets.rs
 pilotes/             un fichier par marque, et exemple.txt
+assets/rendu/        modèles 3D (Blender, en Python) des souris, casques et du bureau
 outils/              bancs de comparaison avec OpenRGB
 ```
 

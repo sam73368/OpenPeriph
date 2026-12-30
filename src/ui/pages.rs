@@ -1,7 +1,6 @@
 use super::*;
-use crate::config::{DeviceCfg, Painted, Profile};
+use crate::config::{Follow, Painted, Profile};
 use crate::device::Layout as DevLayout;
-use crate::drivers::steelseries as ss;
 use crate::effects::{self, Direction, Effect, Inputs, Lighting, PALETTE};
 use crate::media;
 use crate::platform;
@@ -178,11 +177,6 @@ fn lighting_options(ui: &mut Ui, l: &mut Lighting, level: (&str, &mut f32)) {
     percent(ui, level.1, level.0);
 }
 
-/// Nom sans la marque.
-fn model(d: &crate::device::DeviceDesc) -> &str {
-    d.name.strip_prefix(d.vendor.as_str()).unwrap_or(&d.name).trim()
-}
-
 impl App {
     pub(super) fn no_device(&mut self, ui: &mut Ui, s: &mut State, i: &str, what: &str) {
         if !s.pending.is_empty() {
@@ -220,46 +214,44 @@ impl App {
         if s.devices.is_empty() {
             return self.no_device(ui, s, icons::LIGHTBULB, "appareil lumineux");
         }
-        if !s.devices.iter().any(|d| d.desc.key == self.selected) {
-            self.selected = s.devices[0].desc.key.clone();
-        }
         let iso = s.cfg.settings.iso_keyboard;
-        let sync = s.cfg.profiles[cur].sync;
+        if self.alone.as_ref().is_some_and(|k| !s.devices.iter().any(|d| d.desc.key == *k)) {
+            self.alone = None;
+        }
+        // Tout le bureau, ou un seul appareil.
         ui.horizontal_wrapped(|ui| {
-            if pill(ui, sync, "Tout le bureau ensemble").clicked() {
-                s.cfg.profiles[cur].sync = true;
+            if pill(ui, self.alone.is_none(), "Tout le bureau").clicked() {
+                self.alone = None;
             }
-            if pill(ui, !sync, "Chaque appareil à part").clicked() && sync {
-                // On part de l'effet commun plutôt que d'un réglage vide.
-                let p = &mut s.cfg.profiles[cur];
-                p.sync = false;
-                let common = p.lighting.clone();
-                for d in &s.devices {
-                    p.devices.entry(d.desc.key.clone()).or_insert_with(|| DeviceCfg { lighting: common.clone(), ..Default::default() });
+            for d in s.devices.iter().filter(|d| !d.desc.leds.is_empty()) {
+                if pill(ui, self.alone.as_deref() == Some(&d.desc.key), super::appareil::short(d).to_string()).on_hover_text("Composer ses couleurs à lui seul").clicked() {
+                    self.alone = Some(d.desc.key.clone());
                 }
             }
         });
-        if !sync {
-            ui.horizontal_wrapped(|ui| {
-                for d in &s.devices {
-                    let name = model(&d.desc).to_string();
-                    if pill(ui, d.desc.key == self.selected, name).clicked() {
-                        self.selected = d.desc.key.clone();
-                    }
+        if let Some(k) = &self.alone {
+            let p = &mut s.cfg.profiles[cur];
+            let common = p.lighting.clone();
+            let d = p.device(k);
+            if d.follow != Follow::Own {
+                // On part de l'effet commun plutôt que d'un réglage vide.
+                if d.lighting == Lighting::default() {
+                    d.lighting = common;
                 }
-            });
+                dim(ui, "Cet appareil suit le bureau. Dès que tu changes quelque chose ici, il garde ses propres couleurs.");
+            }
         }
         ui.add_space(6.0);
         let w = ui.available_width();
-        if sync {
-            let (r, _) = ui.allocate_exact_size(vec2(w, (w * 0.36).min(400.0)), Sense::hover());
-            draw::desk(ui, r, &s.devices, iso);
-        } else if let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected) {
-            let (r, _) = ui.allocate_exact_size(vec2(w, 260.0), Sense::hover());
-            draw::table(ui.painter(), r);
-            draw::device(ui, draw::fit(r.shrink(18.0), draw::aspect(v)), v, iso);
-            if v.desc.leds.is_empty() {
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Cet appareil n'a pas d'éclairage réglable", FontId::proportional(14.0), TEXT);
+        match self.alone.as_ref().and_then(|k| s.devices.iter().find(|d| d.desc.key == *k)) {
+            None => {
+                let (r, _) = ui.allocate_exact_size(vec2(w, (w * 0.36).min(400.0)), Sense::hover());
+                draw::desk(ui, r, &s.devices, iso);
+            }
+            Some(v) => {
+                let (r, _) = ui.allocate_exact_size(vec2(w, 280.0), Sense::hover());
+                draw::table(ui.painter(), r);
+                draw::device(ui, draw::fit(r.shrink(18.0), draw::aspect(v)), v, iso);
             }
         }
         ui.add_space(8.0);
@@ -267,7 +259,11 @@ impl App {
         let inputs = s.inputs.clone();
         let p = &mut s.cfg.profiles[cur];
         let mut brightness = p.brightness;
-        let mut whole = if sync { p.lighting.clone() } else { p.devices.entry(self.selected.clone()).or_default().lighting.clone() };
+        let mut whole = match &self.alone {
+            None => p.lighting.clone(),
+            Some(k) => p.device(k).lighting.clone(),
+        };
+        let was = whole.clone();
         self.layer_row(ui, &mut whole);
         self.layer_options(ui, &mut whole, &s.devices, iso);
         ui.add_space(4.0);
@@ -306,10 +302,13 @@ impl App {
         ui.add_space(6.0);
         self.saved_effects(ui, &mut s.cfg.effects, &mut whole);
         let p = &mut s.cfg.profiles[cur];
-        if sync {
-            p.lighting = whole;
-        } else {
-            p.device(&self.selected.clone()).lighting = whole;
+        match &self.alone {
+            None => p.lighting = whole,
+            Some(k) if whole != was => {
+                let d = p.device(k);
+                (d.lighting, d.follow) = (whole, Follow::Own);
+            }
+            _ => {}
         }
         p.brightness = brightness;
         let painted: usize = p.devices.values().map(|d| d.painted.len()).sum();
@@ -326,9 +325,7 @@ impl App {
 
     // ------------------------------------------------------------- Clavier
     pub(super) fn keyboard(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Clique sur une touche, ou glisse sur plusieurs, pour les peindre par-dessus l'effet en cours.");
         let cur = s.current();
-        self.choose(ui, s, DeviceKind::Keyboard);
         let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Keyboard) else {
             return self.no_device(ui, s, icons::KEYBOARD, "clavier");
         };
@@ -338,20 +335,24 @@ impl App {
             });
         }
         let key = v.desc.key.clone();
+        let n = v.desc.leds.len();
         let w = ui.available_width();
-        let DevLayout::Apex { tkl } = v.desc.layout else {
-            let (r, _) = ui.allocate_exact_size(vec2(w, 260.0), Sense::hover());
-            draw::device(ui, r, v, false);
-            dim(ui, "La peinture touche par touche est offerte pour les claviers SteelSeries Apex. Les effets fonctionnent dans Lumières.");
+        let Some(b) = (match v.desc.layout { DevLayout::Keys(b) if b.each => Some(b), _ => None }) else {
+            self.portrait(ui, s, vec2(w, 300.0));
+            ui.add_space(6.0);
+            dim(ui, "Ce clavier s'éclaire par zones : il ne se peint pas touche par touche. ");
+            self.own_light(ui, s);
             return;
         };
         let iso = s.cfg.settings.iso_keyboard;
-        let (r, resp) = ui.allocate_exact_size(vec2(w, w / draw::aspect(v)), Sense::click_and_drag());
+        let (r, resp) = ui.allocate_exact_size(vec2(w, ((w - 32.0) / draw::board_aspect(b) + 32.0).min(430.0)), Sense::click_and_drag());
         resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Clavier à peindre"));
-        let keys = draw::keyboard(ui.painter(), r, v, tkl, iso);
+        draw::table(ui.painter(), r);
+        let keys = draw::keyboard(ui.painter(), r.shrink(16.0), v, b, iso);
         let hover = resp.hover_pos().and_then(|p| keys.iter().find(|k| k.1.contains(p)).copied());
         let painted = &mut s.cfg.profiles[cur].device(&key).painted;
-        if let Some((led, kr)) = hover {
+        if let Some((k, kr)) = hover {
+            let led = k.led;
             let c = if self.eraser { TEXT } else { c32(self.brush) };
             ui.painter().rect_stroke(kr, 5, Stroke::new(2.5, c), StrokeKind::Outside);
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
@@ -359,7 +360,9 @@ impl App {
                 paint(painted, [led], (!self.eraser).then_some(self.brush));
             }
         }
-        ui.add_space(12.0);
+        ui.add_space(6.0);
+        dim(ui, "Clique sur une touche, ou glisse sur plusieurs, pour les peindre par-dessus l'ambiance.");
+        ui.add_space(6.0);
 
         ui.columns(2, |c| {
             card(&mut c[0], |ui| {
@@ -386,23 +389,16 @@ impl App {
             card(&mut c[1], |ui| {
                 title(ui, "Peindre un groupe");
                 ui.add_space(4.0);
-                let all = ss::keys(tkl, iso);
                 let mut group: Option<Vec<usize>> = None;
                 ui.horizontal_wrapped(|ui| {
-                    let mut g = |name: &str, f: &dyn Fn(&ss::Key) -> bool| {
+                    for (name, leds) in b.groups(iso) {
                         if ui.button(name).clicked() {
-                            group = Some(all.iter().filter(|k| f(k)).map(|k| k.led).collect());
+                            group = Some(leds);
                         }
-                    };
-                    g("WASD", &|k| [22, 0, 18, 3].contains(&k.led));
-                    g("Flèches", &|k| (74..=77).contains(&k.led));
-                    g("F1 à F12", &|k| (53..=64).contains(&k.led));
-                    g("Chiffres", &|k| (26..=35).contains(&k.led));
-                    g("Lettres", &|k| k.led < 26);
-                    if !tkl {
-                        g("Pavé numérique", &|k| (94..=110).contains(&k.led));
                     }
-                    g("Tout", &|_| true);
+                    if ui.button("Tout").clicked() {
+                        group = Some((0..n).collect());
+                    }
                 });
                 if let Some(g) = group {
                     paint(painted, g, (!self.eraser).then_some(self.brush));
@@ -417,38 +413,15 @@ impl App {
             });
         });
         ui.add_space(6.0);
+        self.own_light(ui, s);
         card(ui, |ui| {
             switch(ui, &mut s.cfg.settings.iso_keyboard, "Clavier avec une touche à gauche du Z", "Active-le si ta touche Entrée a une forme de L (format ISO).");
-            ui.horizontal(|ui| {
-                if icon_button(ui, icons::COMMAND, "Donner un autre rôle à une touche").clicked() {
-                    self.page = Page::Keys;
-                }
-            });
         });
     }
 
     // -------------------------------------------------------------- Souris
-    /// Plusieurs appareils du même type : boutons pour choisir. Retient le choix.
-    fn choose(&mut self, ui: &mut Ui, s: &State, kind: DeviceKind) {
-        let all: Vec<_> = s.devices.iter().filter(|d| d.desc.kind == kind).map(|d| (d.desc.key.clone(), d.desc.name.clone())).collect();
-        if !all.iter().any(|d| d.0 == self.selected) {
-            self.selected = all.first().map(|d| d.0.clone()).unwrap_or_default();
-        }
-        if all.len() > 1 {
-            ui.horizontal_wrapped(|ui| {
-                for (k, n) in all {
-                    if pill(ui, self.selected == k, n).clicked() {
-                        self.selected = k;
-                    }
-                }
-            });
-            ui.add_space(6.0);
-        }
-    }
-
     pub(super) fn mouse(&mut self, ui: &mut Ui, s: &mut State) {
         let cur = s.current();
-        self.choose(ui, s, DeviceKind::Mouse);
         let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Mouse) else {
             return self.no_device(ui, s, icons::MOUSE, "souris");
         };
@@ -781,7 +754,28 @@ impl App {
                 ui.label(RichText::new(unit).color(DIM).size(15.0));
             });
         };
-        ui.columns(2, |c| {
+        // L'essentiel d'un coup d'œil, le détail dessous.
+        const CPU: Color32 = Color32::from_rgb(0x00, 0xD1, 0xFF);
+        const GPU: Color32 = Color32::from_rgb(0x2B, 0xE3, 0x7C);
+        const HEAT: Color32 = Color32::from_rgb(0xFF, 0x7A, 0x3D);
+        const RAM: Color32 = Color32::from_rgb(0xA9, 0x7B, 0xFF);
+        card(ui, |ui| {
+            let disk = st.disks.iter().find(|d| d.name.starts_with('C')).or(st.disks.first());
+            ui.columns(4, |c| {
+                dial(&mut c[0], "Processeur", st.cpu / 100.0, format!("{:.0} %", st.cpu), CPU);
+                match &st.gpu {
+                    Some(g) => dial(&mut c[1], "Carte graphique", g.usage / 100.0, format!("{:.0} %", g.usage), GPU),
+                    None => dial(&mut c[1], "Carte graphique", 0.0, "Non lue".into(), DIM),
+                }
+                dial(&mut c[2], "Mémoire", st.ram_used as f32 / st.ram_total.max(1) as f32, bytes(st.ram_used), RAM);
+                match disk {
+                    Some(d) => { let k = d.used as f32 / d.total.max(1) as f32; dial(&mut c[3], &format!("Disque {}", d.name.trim_end_matches(':')), k, format!("{:.0} %", k * 100.0), if k > 0.9 { WARN } else { HEAT }) }
+                    None => dial(&mut c[3], "Disque", 0.0, "Non lu".into(), DIM),
+                }
+            });
+        });
+        // Sans carte lue, le processeur prend toute la largeur.
+        ui.columns(1 + st.gpu.is_some() as usize, |c| {
             card(&mut c[0], |ui| {
                 title(ui, "Processeur");
                 dim(ui, &st.cpu_name);
@@ -798,28 +792,24 @@ impl App {
                 }
                 dim(ui, format!("Charge des {n} fils d'exécution"));
             });
-            card(&mut c[1], |ui| {
-                title(ui, "Carte graphique");
-                if let Some(g) = &st.gpu {
+            if let Some(g) = &st.gpu {
+                card(&mut c[1], |ui| {
+                    title(ui, "Carte graphique");
                     dim(ui, &g.name);
                     ui.horizontal(|ui| {
                         big(ui, format!("{:.0}", g.usage), "%");
                         ui.add_space(20.0);
                         big(ui, format!("{:.0}", g.temp), "°C");
                     });
-                    graph(ui, &st.gpu_hist, 100.0, Color32::from_rgb(0x2B, 0xE3, 0x7C), 84.0);
-                    graph(ui, &st.temp_hist, 100.0, Color32::from_rgb(0xFF, 0x7A, 0x3D), 34.0);
+                    graph(ui, &st.gpu_hist, 100.0, GPU, 84.0);
+                    graph(ui, &st.temp_hist, 100.0, HEAT, 34.0);
                     let mut d = vec![format!("Mémoire {} / {}", bytes(g.mem_used), bytes(g.mem_total))];
                     d.extend(g.watts.map(|w| format!("{w:.0} W")));
                     d.extend(g.fan.map(|f| format!("Ventilateur {f} %")));
                     d.extend(g.clock.map(|c| format!("{c} MHz")));
                     dim(ui, d.join("   "));
-                } else {
-                    ui.add_space(20.0);
-                    dim(ui, "Aucune carte NVIDIA détectée. Les cartes AMD et Intel ne sont pas encore lues.");
-                    ui.add_space(20.0);
-                }
-            });
+                });
+            }
         });
         ui.add_space(4.0);
         card(ui, |ui| {
@@ -857,7 +847,7 @@ impl App {
                 dim(ui, if d > 0 { format!("PC allumé depuis {d} j {h} h") } else { format!("PC allumé depuis {h} h {m:02}") });
             });
         });
-        dim(ui, "La température du processeur n'est pas affichée : la lire exige un pilote installé au cœur de Windows, ce qu'OpenPeriph évite.");
+        dim(ui, "Seules les cartes graphiques NVIDIA sont lues. La température du processeur n'est pas affichée : la lire exige un pilote installé au cœur de Windows, ce qu'OpenPeriph évite.");
     }
 
     // ------------------------------------------------------------- Profils
@@ -1154,6 +1144,25 @@ impl App {
             });
         }
     }
+}
+
+/// Cadran : un arc de trois quarts de tour, la valeur au centre.
+fn dial(ui: &mut Ui, name: &str, k: f32, value: String, col: Color32) {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 148.0), Sense::hover());
+    let k = ui.ctx().animate_value_with_time(resp.id, k.clamp(0.0, 1.0), 0.4);
+    let (c, rad) = (r.center_top() + vec2(0.0, 66.0), 54.0f32);
+    let arc = |to: f32| -> Vec<Pos2> { (0..=60).map(|i| c + Vec2::angled((135.0 + 270.0 * to * i as f32 / 60.0).to_radians()) * rad).collect() };
+    let p = ui.painter();
+    p.add(Shape::line(arc(1.0), Stroke::new(9.0, Color32::from_white_alpha(16))));
+    if k > 0.004 {
+        let a = arc(k);
+        p.add(Shape::line(a.clone(), Stroke::new(17.0, col.gamma_multiply(0.16))));
+        p.circle_filled(a[0], 4.5, col);
+        p.circle_filled(a[60], 4.5, col);
+        p.add(Shape::line(a, Stroke::new(9.0, col)));
+    }
+    p.text(c, Align2::CENTER_CENTER, value, display(22.0), TEXT);
+    p.text(pos2(c.x, r.bottom() - 12.0), Align2::CENTER_CENTER, name, semi(14.0), DIM);
 }
 
 /// Barre fine : niveau sonore ou espace utilisé.

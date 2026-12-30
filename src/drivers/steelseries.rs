@@ -185,7 +185,7 @@ impl Apex {
                 name: s.name.into(),
                 vendor: "SteelSeries".into(),
                 kind: DeviceKind::Keyboard,
-                layout: Layout::Apex { tkl: s.tkl },
+                layout: Layout::Keys(crate::clavier::apex(s.tkl)),
                 leds,
                 dpi: None,
                 rates: vec![],

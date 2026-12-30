@@ -165,6 +165,123 @@ static Hit souris(V p) {
     return h;
 }
 
+// ---------------------------------------------------------------- autres familles de souris
+// Formes génériques, sans marque : 1 ergonomique, 2 symétrique, 3 à pavé latéral, 4 ajourée
+static int VAR = 1;
+static Hit souris_v(V p) {
+    Hit h = {1e9f, 0};
+    const bool sym = VAR == 2 || VAR == 4, mmo = VAR == 3;
+    if (!sym) p.x += .085f * (p.y * p.y - .30f);  // l'ergonomique est cintrée
+    float t = cl((p.y + .95f) / 1.9f), s = sinf(t * 5.2f + .4f);
+    float wl = sym ? .425f + .040f * s - .05f * powf(t, 5.f) : .47f + .040f * s - .10f * powf(t, 4.f);
+    float wr = sym ? wl : .485f + .050f * s - .06f * powf(t, 5.f);
+    if (mmo) wl -= .075f;
+    float w = p.x < 0 ? wl : wr;
+    float e = powf(powf(fabsf(p.x) / w, 2.6f) + powf(fabsf(p.y) / .95f, sym ? 3.0f : 3.4f), 1.f / 2.8f);
+    float out = (e - 1) * .42f;
+    float back = (sym ? .36f : .50f) * expf(-powf((p.y + (sym ? .18f : .34f)) / .62f, 2.f)) + .15f + .07f * t;
+    if (!sym) back *= 1 - .16f * p.x;  // penchée vers la droite, comme la main
+    float hgt = back * powf(std::max(1 - powf(cl(e), 3.2f), 0.f), .42f);
+    float body = std::max(std::max(out, (p.z - hgt) * .55f), -p.z + .02f);
+    if (!sym) body = smax(body, -(hyp(hyp((p.x + .66f) * 1.0f, (p.y + .02f) * .42f), (p.z - .30f) * .8f) - .20f), .09f);  // creux du pouce
+    float shell = body, wing = 1e9f, wt = 0;
+    if (mmo) {
+        // Panneau du pouce, incliné vers l'extérieur
+        wt = .20f + .22f * (p.x + .62f);
+        wing = std::max(smax(ell(p.x + .43f, p.y - .01f, .255f, .66f), fabsf(p.y - .01f) - .50f, .12f), (p.z - wt) * .9f); wing = std::max(wing, -p.z + .02f);
+        shell = smin(shell, wing - .01f, .13f);
+    }
+    float raw = shell;
+    float ed = sym ? .315f : .335f;
+    float g1 = extr(fabsf(p.x + .005f) - .0075f, p.z, .05f, 1, .001f); g1 = std::max(g1, -(p.y - (sym ? .10f : .16f)));
+    float yb = (sym ? .08f : .13f) + .10f * fabsf(p.x);
+    float g2 = std::max(fabsf(p.y - yb) - .0075f, fabsf(p.x) - .43f);
+    float sl = ed + .045f * sinf(p.y * 3 + .6f);
+    float side = std::max(fabsf(fabsf(p.x) - sl) - .0065f, fabsf(p.y + .02f) - .72f);
+    float gr = std::min(std::min(g1, g2), side), inner = shell + .022f;
+    shell = smax(shell, -std::max(gr, -inner), .010f);
+    int m = fabsf(p.x) > sl ? 1 : p.y > yb ? 2 : 0;
+    if (VAR == 4 && p.y < yb - .06f && fabsf(p.x) < sl - .05f) {
+        // Coque ajourée : alvéoles hexagonales
+        float sx = .118f, sy = .102f, r = floorf(p.y / sy + .5f), ox = (((int)r) & 1) ? sx * .5f : 0;
+        float cx = (floorf((p.x - ox) / sx + .5f)) * sx + ox, cy = r * sy;
+        bool near = hyp(cx, (cy + .47f)) < .17f || cy > yb - .10f || cy < -.74f || fabsf(cx) > sl - .075f;
+        if (!near) { float hx = hexa(p.y - cy, p.x - cx, .040f); shell = smax(shell, -std::max(hx, -(shell + .10f)), .010f); }
+    }
+    if (m == 1 && !mmo && p.z < .34f) shell += .0035f * (sinf((fabsf(p.x) * .5f + p.y) * 85) > .2f ? 1.f : 0.f) * cl((fabsf(p.x) - .40f) * 12);
+    float slot = rect2(p.x + .005f, p.y - .55f, 0, 0, .066f, .20f, .06f);
+    shell = smax(shell, -extr(slot, p.z, .08f, 1, .01f), .014f);
+    U(h, shell, m);
+    U(h, extr(fabsf(slot + .010f) - .007f, p.z, .1f, .235f, .003f), 6);
+    float wy = p.y - .55f, wz = p.z - .165f, a = atan2f(wz, wy);
+    U(h, extr(hyp(wy, wz) - .145f - .004f * sinf(a * 34), p.x + .005f, -.038f, .038f, .012f), 4);
+    auto relief = [&](float d2, float up) { return smax(raw - up, d2, .010f); };
+    if (mmo) {
+        for (int r = 0; r < 4; r++) for (int c = 0; c < 3; c++) {
+            float d2 = rect2(p.x, p.y, -.600f + c * .092f, .265f - r * .158f, .037f, .064f, .018f);
+            U(h, std::max(d2, fabsf(p.z - wt + .02f) * .9f - .050f), 3);
+            U(h, std::max(fabsf(d2 - .010f) - .006f, fabsf(p.z - wt + .01f) * .9f - .020f), 7);
+        }
+    } else for (int i = 0; i < 2; i++) U(h, relief(rect2(p.x, p.y, -sl - .032f, .16f - i * .27f, .026f, .118f, .020f), .020f), 3);
+    U(h, relief(rect2(p.x, p.y, -.005f, .275f, .036f, .052f, .018f), .018f), 3);
+    if (mmo) U(h, relief(rect2(p.x, p.y, -.005f, .165f, .036f, .036f, .018f), .018f), 3);
+    // Emblème neutre : un simple cercle
+    float ly = sym ? .47f : .44f, ci = hyp(p.x + .005f, p.y + ly) - .085f;
+    U(h, relief(std::max(ci, -(ci + .030f)), .004f), 5);
+    float cab = hyp(p.x + .005f + .03f * sinf((p.y - .9f) * 5), p.z - .09f) - .034f - .002f * sinf(p.y * 130);
+    U(h, std::max(cab, .90f - p.y), 1);
+    U(h, extr(hyp(p.x + .005f, p.z - .10f) - .058f, p.y, .86f, 1.0f, .02f), 1);
+    return h;
+}
+
+// ---------------------------------------------------------------- casque à arceau rembourré, avec ou sans oreilles de chat
+static bool CHAT = false;
+static Hit arceau(V p) {
+    Hit h = {1e9f, 0};
+    float ax = fabsf(p.x); V q = {ax, p.y, p.z};
+    // Arceau épais, coussin dessous, couture au milieu
+    float R = ell(p.x, p.y - .02f, .80f, .84f);
+    float band = extr(std::max(fabsf(R) - .070f, -p.y - .02f), p.z, .08f, .44f, .06f);
+    band = smax(band, -std::max(fabsf(R - .012f) - .006f, .40f - p.z), .01f);
+    U(h, band, 0);
+    float pad = extr(std::max(fabsf(R + .105f) - .055f, -p.y + .16f), p.z, .10f, .42f, .05f) - .0014f * sinf(p.x * 90) * sinf(p.y * 90);
+    U(h, pad, 1);
+    // Glissières métalliques et fourches
+    U(h, caps(q, {.795f, .06f, .26f}, {.80f, -.24f, .28f}, .040f), 4);
+    float fork = fabsf(ell(ax - .80f, p.y + .62f, .385f, .400f)) - .030f; fork = std::max(fork, -(p.y + .62f) + .02f);
+    U(h, extr(fork, p.z, .20f, .32f, .03f), 0);
+    // Coussinet rond et épais, puis coque
+    float ex = ell(ax - .80f, p.y + .62f, .372f, .388f);
+    float cush = hyp(std::max(ex + .11f, 0.f), p.z - .13f) - .115f; cush = std::max(cush, ex - .025f) - .0012f * sinf(p.x * 95) * sinf(p.y * 95);
+    U(h, cush, 1);
+    float k = cl((ex + .37f) / .37f), dome = .36f + .05f * (1 - k * k);
+    float rr = ell(ax - .80f, p.y + .62f, .262f, .272f);
+    float cup = extr(ex + .045f, p.z, .17f, dome, .07f);
+    cup = smax(cup, -extr(fabsf(rr) - .017f, p.z, dome - .026f, 1.f, .004f), .006f);
+    U(h, cup, 2);
+    U(h, extr(fabsf(rr) - .0130f, p.z, .2f, dome - .009f, .005f), p.x < 0 ? 5 : 6);
+    // Grille perforée au centre
+    float disc = extr(rr + .045f, p.z, .2f, dome + .006f, .02f);
+    float gx = ax - .80f, gy = p.y + .62f, sx = .044f, r = floorf(gy / (sx * .87f) + .5f), ox = (((int)r) & 1) ? sx * .5f : 0;
+    float cx = floorf((gx - ox) / sx + .5f) * sx + ox;
+    if (rr < -.075f) disc = std::max(disc, -extr(hyp(gx - cx, gy - r * sx * .87f) - .0125f, p.z, dome - .02f, 1.f, .002f));
+    U(h, disc, 3);
+    if (CHAT) {
+        // Oreilles : deux triangles arrondis, cœur lumineux
+        float ex2 = ax - .50f, ey = p.y - .80f, ca = .80f, sa = -.60f, u = ex2 * ca + ey * sa, v = -ex2 * sa + ey * ca;
+        auto tri = [&](float r2) { float d1 = u * .8f + v * .6f, d2 = -u * .8f + v * .6f; return smax(smax(d1, d2, .10f) - r2, -v - .06f, .08f); };
+        U(h, extr(tri(.20f), p.z, .10f, .42f, .05f), 2);
+        U(h, extr(tri(.115f), p.z, .2f, .432f, .012f), p.x < 0 ? 7 : 8);
+    }
+    if (p.x < 0) {
+        V k0[] = {{-.72f, -.98f, .20f}, {-.665f, -1.085f, .19f}, {-.565f, -1.15f, .18f}, {-.43f, -1.18f, .17f}, {-.30f, -1.185f, .165f}};
+        float m = 1e9f; for (int i = 0; i < 4; i++) m = smin(m, caps(p, k0[i], k0[i + 1], .021f + .0025f * sinf(120 * (p.x + p.y * .6f))), .01f);
+        U(h, m, 2);
+        U(h, caps(p, {-.31f, -1.185f, .165f}, {-.20f, -1.18f, .165f}, .050f) - .002f * sinf(p.x * 150) * sinf(p.y * 150), 1);
+    }
+    return h;
+}
+
 // ---------------------------------------------------------------- carte mère
 static Hit carte(V p) {
     Hit h = {1e9f, 0};
@@ -320,6 +437,17 @@ int main(int ac, char **av) {
         S = {souris, {{{.046f, .049f, .060f}, .72f, .022f, -1}, {{.034f, .036f, .045f}, .85f, .03f, -1}, {{.060f, .064f, .079f}, .66f, .026f, -1}, {{.13f, .14f, .17f}, .28f, .09f, -1}, {{.50f, .53f, .60f}, .28f, .7f, -1}, {{0, 0, 0}, .4f, .05f, 1}, {{0, 0, 0}, .4f, .05f, 0}}, {}, 1.12f, 0, .03f, .030f, .75f};
         S.lamps.push_back([=](float u, float v) { if (v < .3f) return V{-.225f, .035f - .05f * floorf(u * 3), .60f}; float a = T * u; return V{-.005f + .07f * cosf(a), .55f + .20f * sinf(a), .26f}; });
         S.lamps.push_back([=](float u, float v) { (void)v; return V{-.005f + .09f * cosf(T * u), -.44f + .09f * sinf(T * u), .66f}; });
+    } else if (n == "ergo" || n == "symetrique" || n == "pave" || n == "ajouree") {
+        VAR = n == "ergo" ? 1 : n == "symetrique" ? 2 : n == "pave" ? 3 : 4; bool sym = VAR == 2 || VAR == 4;
+        S = {souris_v, {{{.046f, .049f, .060f}, .72f, .022f, -1}, {{.034f, .036f, .045f}, .85f, .03f, -1}, {{.060f, .064f, .079f}, .66f, .026f, -1}, {{.13f, .14f, .17f}, .28f, .09f, -1}, {{.50f, .53f, .60f}, .28f, .7f, -1}, {{0, 0, 0}, .4f, .05f, 1}, {{0, 0, 0}, .4f, .05f, 0}, {{0, 0, 0}, .4f, .05f, 2}}, {}, 1.12f, VAR == 3 ? -.08f : 0, .03f, .030f, .75f};
+        S.lamps.push_back([=](float u, float v) { (void)v; float a = T * u; return V{-.005f + .07f * cosf(a), .55f + .20f * sinf(a), .26f}; });
+        S.lamps.push_back([=](float u, float v) { (void)v; return V{-.005f + .075f * cosf(T * u), -(sym ? .47f : .44f) + .075f * sinf(T * u), sym ? .52f : .66f}; });
+        if (VAR == 3) S.lamps.push_back([=](float u, float v) { return V{-.63f + .24f * u, -.25f + .56f * v, .32f}; });
+    } else if (n == "arceau" || n == "chat") {
+        CHAT = n == "chat";
+        S = {arceau, {{{.055f, .060f, .072f}, .50f, .05f, -1}, {{.070f, .075f, .090f}, .95f, .02f, -1}, {{.050f, .054f, .066f}, .42f, .05f, -1}, {{.085f, .092f, .115f}, .30f, .25f, -1}, {{.42f, .45f, .52f}, .30f, .75f, -1}, {{0, 0, 0}, .4f, .05f, 0}, {{0, 0, 0}, .4f, .05f, 1}, {{0, 0, 0}, .4f, .05f, 2}, {{0, 0, 0}, .4f, .05f, 3}}, {}, CHAT ? 1.36f : 1.30f, 0, CHAT ? -.06f : -.13f, .040f, .55f};
+        for (int s : {-1, 1}) S.lamps.push_back([=](float u, float v) { return V{s * .80f + .262f * cosf(T * u), -.62f + .272f * sinf(T * u), .42f + .01f * v}; });
+        if (CHAT) for (int s : {-1, 1}) S.lamps.push_back([=](float u, float v) { return V{s * (.55f + .10f * (u - .5f)), .87f + .10f * (v - .5f), .46f}; });
     } else if (n == "carte") {
         S = {carte, {{{.030f, .033f, .042f}, .55f, .04f, -1}, {{.050f, .054f, .066f}, .35f, .06f, -1}, {{.30f, .33f, .39f}, .42f, .55f, -1}, {{.022f, .024f, .030f}, .5f, .04f, -1}, {{.20f, .22f, .27f}, .35f, .4f, -1}, {{}, .4f, .05f, 0}, {{}, .4f, .05f, 1}, {{}, .4f, .05f, 2}, {{}, .4f, .05f, 3}, {{}, .4f, .05f, 4}, {{}, .4f, .05f, 5}}, {}, 1.08f, 0, 0, .012f, .5f};
         S.lamps = {[=](float u, float v) { (void)v; return V{-.50f, .13f + .72f * u, .39f}; }, [=](float u, float v) { (void)v; return V{-.06f + .235f * cosf(T * u), .45f + .235f * sinf(T * u), .39f}; }, [=](float u, float v) { (void)v; return V{-.57f + .88f * u, -.255f, .125f}; },

@@ -12,9 +12,22 @@ pub struct Painted {
     pub color: Rgb,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+/// Les lumières d'un appareil : avec le reste du bureau, à lui, ou éteintes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Follow {
+    #[default]
+    Desk,
+    Own,
+    Off,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceCfg {
+    pub follow: Follow,
+    /// Luminosité propre à l'appareil, en plus de celle du profil.
+    pub level: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dpi: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -53,13 +66,29 @@ impl Default for Profile {
     }
 }
 
+impl Default for DeviceCfg {
+    fn default() -> Self {
+        Self { follow: Follow::Desk, level: 1.0, dpi: None, rate: None, lighting: Lighting::default(), painted: vec![] }
+    }
+}
+
 impl Profile {
+    /// L'appareil a-t-il son propre éclairage ?
+    pub fn own(&self, key: &str) -> bool {
+        !self.sync || self.devices.get(key).is_some_and(|d| d.follow == Follow::Own)
+    }
+
+    /// Luminosité de cet appareil, en comptant celle du profil.
+    pub fn level_of(&self, key: &str) -> f32 {
+        self.brightness * self.devices.get(key).map_or(1.0, |d| if d.follow == Follow::Off { 0.0 } else { d.level })
+    }
+
     pub fn device(&mut self, key: &str) -> &mut DeviceCfg {
         self.devices.entry(key.to_string()).or_default()
     }
 
     pub fn lighting_for(&self, key: &str) -> Lighting {
-        if self.sync {
+        if !self.own(key) {
             self.lighting.clone()
         } else {
             self.devices.get(key).map(|d| d.lighting.clone()).unwrap_or_default()
@@ -239,6 +268,8 @@ pub struct Config {
     pub macros: Vec<crate::macros::Macro>,
     /// Effets composés, gardés pour resservir dans n'importe quel profil.
     pub effects: Vec<SavedEffect>,
+    /// Photos que l'utilisateur a prises de ses appareils.
+    pub photos: BTreeMap<String, crate::photos::Photo>,
 }
 
 /// Un effet et ses calques, à garder ou à partager.
@@ -271,7 +302,7 @@ impl SavedEffect {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], timer: 25, macros: vec![], effects: vec![] }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
     }
 }
 
@@ -358,6 +389,7 @@ impl Config {
         self.alerts.iter_mut().for_each(crate::alerts::Alert::fix);
         self.macros.iter_mut().for_each(crate::macros::Macro::fix);
         self.effects.iter_mut().for_each(|e| e.lighting.fix());
+        self.photos.values_mut().for_each(crate::photos::Photo::fix);
         self.timer = self.timer.clamp(1, 600);
         self.oled.seconds = self.oled.seconds.clamp(3, 120);
         let n = &mut self.settings;
@@ -367,7 +399,13 @@ impl Config {
         for p in &mut self.profiles {
             p.brightness = if p.brightness.is_finite() { p.brightness.clamp(0.0, 1.0) } else { 1.0 };
             p.lighting.fix();
+            // « Chaque appareil à part » (avant la 1.10) : le choix se fait maintenant appareil par appareil.
+            let apart = !std::mem::replace(&mut p.sync, true);
             for d in p.devices.values_mut() {
+                if apart {
+                    d.follow = Follow::Own;
+                }
+                d.level = if d.level.is_finite() { d.level.clamp(0.0, 1.0) } else { 1.0 };
                 d.lighting.fix();
             }
         }
@@ -471,6 +509,18 @@ fn adopt(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<bool> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// « Chaque appareil à part » des versions 1.0 à 1.9 devient un choix par appareil.
+    #[test]
+    fn reprend_les_eclairages_separes() {
+        let c = Config::parse("[[profiles]]\nname = \"A\"\nsync = false\n[profiles.devices.\"046d:c08b\"]\ndpi = 800\n[[profiles]]\nname = \"B\"\nsync = true\n[profiles.devices.\"046d:c08b\"]\ndpi = 900\n").unwrap();
+        let (a, b) = (&c.profiles[0], &c.profiles[1]);
+        assert!(a.sync && a.own("046d:c08b") && !a.own("autre") && !b.own("046d:c08b"));
+        assert_eq!((a.level_of("046d:c08b"), a.devices["046d:c08b"].dpi), (1.0, Some(800)));
+        let mut d = b.clone();
+        d.device("x").follow = Follow::Off;
+        assert_eq!((d.level_of("x"), d.level_of("y")), (0.0, 1.0));
+    }
 
     #[test]
     fn reprend_les_reglages_de_prisme() {

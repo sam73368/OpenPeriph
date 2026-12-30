@@ -4,7 +4,6 @@ use super::extra::vk_name;
 use super::*;
 use crate::config::{HotAction, Hotkey};
 use crate::device::Layout as DevLayout;
-use crate::drivers::steelseries as ss;
 use crate::keymap;
 use crate::macros::{self, Action, Macro, Repeat, Step, MODS};
 use crate::sonde::Verdict;
@@ -223,40 +222,44 @@ impl App {
 
     /// Le clavier dessiné : touches enfoncées, rôles changés, et choix à la souris.
     fn board(&mut self, ui: &mut Ui, s: &mut State) {
-        // Ton vrai clavier s'il a un dessin, avec ses lumières du moment ; sinon, un clavier neutre.
-        let mine = s.devices.iter().find_map(|d| if let DevLayout::Apex { tkl } = d.desc.layout { Some((d, tkl)) } else { None });
-        let (real, tkl) = (mine.is_some(), mine.is_some_and(|m| m.1));
+        // Le dessin de ton modèle, avec ses lumières du moment ; sinon, un clavier neutre.
+        let mine = s.devices.iter().find_map(|d| match d.desc.layout {
+            DevLayout::Keys(b) if b.keys(false).iter().filter(|k| k.hid != 0).count() > 20 => Some((d, b)),
+            _ => None,
+        });
+        let real = mine.is_some();
+        let mine_screen = mine.is_some_and(|m| m.0.desc.screen && m.1.numpad());
+        let b = mine.map_or_else(|| crate::clavier::apex(false), |m| m.1);
         let iso = s.cfg.settings.iso_keyboard;
-        let kw = if tkl { ss::KB_W_TKL } else { ss::KB_W };
         let w = ui.available_width();
-        let (u, rect) = match mine {
-            Some((v, _)) => {
-                let (rect, _) = ui.allocate_exact_size(vec2(w, w / draw::aspect(v)), Sense::hover());
-                draw::keyboard(ui.painter(), rect, v, tkl, iso);
-                (w / (kw + 0.7), rect)
+        // Un petit clavier garde des touches de taille normale, centré.
+        let u = (w / (b.w + 0.8)).min(56.0);
+        let (full, _) = ui.allocate_exact_size(vec2(w, (b.h + 0.8) * u), Sense::hover());
+        let rect = Rect::from_center_size(full.center(), vec2(b.w + 0.8, b.h + 0.8) * u);
+        let o = rect.min + Vec2::splat(0.4 * u);
+        match mine {
+            Some((v, b)) => {
+                draw::keyboard(ui.painter(), rect.shrink(0.05 * u), v, b, iso);
             }
             None => {
-                let u = w / (kw + 0.8);
-                let (rect, _) = ui.allocate_exact_size(vec2(w, (ss::KB_H + 0.8) * u), Sense::hover());
                 ui.painter().rect(rect, 16, CARD, Stroke::new(1.0, LINE), StrokeKind::Inside);
-                (u, rect)
             }
-        };
-        let o = rect.min + Vec2::splat(if real { 0.35 } else { 0.4 } * u);
+        }
         let place = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(o + vec2(x, y) * u, vec2(w, h) * u).shrink(u * 0.045);
 
         // (code, place HID, étiquette, rectangle)
-        let mut keys: Vec<(Option<u16>, u8, String, Rect)> = ss::keys(tkl, iso)
+        let mut keys: Vec<(Option<u16>, u8, String, Rect)> = b
+            .keys(iso)
             .iter()
+            .filter(|k| k.hid != 0 && k.hid != 0xF0)
             .map(|k| {
-                let hid = ss::code_of(k.led);
-                let code = keymap::at(hid);
+                let code = keymap::at(k.hid);
                 // Les touches qui écrivent portent la lettre de la langue choisie dans Windows.
-                let own = code.filter(|_| matches!(hid, 4..=0x27 | 0x2D..=0x38 | 0x64)).and_then(crate::platform::key_char);
-                (code, hid, own.map_or_else(|| k.label.to_string(), |c| c.to_uppercase().collect()), place(k.x, k.y, k.w, k.h))
+                let own = code.filter(|_| matches!(k.hid, 4..=0x27 | 0x2D..=0x38 | 0x64)).and_then(crate::platform::key_char);
+                (code, k.hid, own.map_or_else(|| k.label.to_string(), |c| c.to_uppercase().collect()), place(k.x, k.y, k.w, k.h))
             })
             .collect();
-        if !tkl && !real {
+        if !real {
             keys.extend(MEDIA.iter().enumerate().map(|(i, (vk, n))| (Some(*vk), 0, n.to_string(), place(18.5 + i as f32, 0.0, 1.0, 1.0))));
         }
         let cur = s.cfg.profiles[s.current()].name.clone();
@@ -336,7 +339,7 @@ impl App {
             }
         }
         // La molette de l'Apex règle le son : elle s'allume quand elle tourne.
-        if real && !tkl && s.keys_down.iter().any(|k| matches!(k.0, 0xAD..=0xAF | 0xB3)) {
+        if mine_screen && s.keys_down.iter().any(|k| matches!(k.0, 0xAD..=0xAF | 0xB3)) {
             let c = o + vec2(21.95, 0.5) * u;
             ui.painter().rect_stroke(Rect::from_center_size(c, vec2(0.86, 0.72) * u), 9, Stroke::new(3.0, accent()), StrokeKind::Outside);
         }

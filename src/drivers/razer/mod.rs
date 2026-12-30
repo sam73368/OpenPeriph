@@ -61,38 +61,74 @@ fn report(txid: u8, class: u8, id: u8, size: u8, args: &[u8]) -> [u8; 91] {
     r
 }
 
+/// Nom de chaque lumière du modèle, case par case. Vide si OpenRGB ne le documente pas.
+fn names(s: &RazerSpec) -> Vec<String> {
+    let mut v = vec![String::new(); s.rows as usize * s.cols as usize];
+    let id = format!("{:04X}", s.pid);
+    let line = include_str!("touches.txt").lines().filter(|l| !l.starts_with('#')).find_map(|l| l.split_once('|').filter(|x| x.0.split(',').any(|p| p == id)));
+    for (i, n) in line.map_or("", |x| x.1).split(';').filter_map(|c| c.split_once('=')) {
+        if let Some(x) = i.parse::<usize>().ok().and_then(|i| v.get_mut(i)) {
+            *x = n.replace("PV", ";");
+        }
+    }
+    v
+}
+
+/// Ce qu'on affiche : type, disposition, lumières, et la lumière affichée de chaque case.
+fn picture(s: &'static RazerSpec) -> (DeviceKind, Layout, Vec<Led>, Vec<usize>) {
+    let (rows, cols) = (s.rows as usize, s.cols as usize);
+    let n = rows * cols;
+    let names = names(s);
+    let laptop = s.name.starts_with("Razer Blade") || s.name.starts_with("Razer Book");
+    let kind = if laptop { DeviceKind::Keyboard } else { s.kind };
+    let same: Vec<usize> = (0..n).collect();
+    let at = |i: usize, n: usize| if n < 2 { 0.5 } else { i as f32 / (n - 1) as f32 };
+    let grid = || -> Vec<Led> {
+        (0..n)
+            .map(|i| {
+                let (x, y) = if s.kind == DeviceKind::Mousepad && cols > 4 { around(at(i % cols, cols)) } else { (at(i % cols, cols), at(i / cols, rows)) };
+                Led { x, y, name: format!("Lumière {}", i + 1) }
+            })
+            .collect()
+    };
+    match kind {
+        DeviceKind::Keyboard => {
+            if let Some((board, map)) = crate::clavier::plan(s.name, &names) {
+                return (kind, Layout::Keys(board), board.leds.clone(), map);
+            }
+            let leds = grid();
+            (kind, Layout::Keys(crate::clavier::zones(s.name, leds.clone())), leds, same)
+        }
+        DeviceKind::Mouse => (kind, Layout::Zones, crate::formes::mouse_leds(&names), same),
+        DeviceKind::Headset => (kind, Layout::Zones, crate::formes::headset_leds(n), same),
+        DeviceKind::Mousepad => (kind, Layout::Zones, grid(), same),
+        _ => (kind, Layout::Grid { rows, cols }, grid(), same),
+    }
+}
+
 pub struct Razer {
     t: Box<dyn Transport>,
     mouse: Option<&'static MouseSpec>,
     s: &'static RazerSpec,
     desc: DeviceDesc,
+    /// Lumière affichée derrière chaque case envoyée à l'appareil.
+    pub map: Vec<usize>,
 }
 
 impl Razer {
     pub fn open(t: Box<dyn Transport>, s: &'static RazerSpec) -> Res<Self> {
-        let (rows, cols) = (s.rows as usize, s.cols as usize);
-        let at = |i: usize, n: usize| if n < 2 { 0.5 } else { i as f32 / (n - 1) as f32 };
-        let leds = (0..rows * cols)
-            .map(|i| {
-                let (r, c) = (i / cols, i % cols);
-                let (x, y) = if s.kind == DeviceKind::Mousepad && cols > 4 {
-                    around(at(c, cols))
-                } else {
-                    (at(c, cols), at(r, rows))
-                };
-                Led { x, y, name: format!("Lumière {}", i + 1) }
-            })
-            .collect();
+        let (kind, layout, leds, map) = picture(s);
         let mut d = Self {
             t,
             mouse: souris::MICE.iter().find(|m| m.pid == s.pid),
             s,
+            map,
             desc: DeviceDesc {
                 key: key(VID, s.pid),
                 name: s.name.into(),
                 vendor: "Razer".into(),
-                kind: s.kind,
-                layout: Layout::Grid { rows, cols },
+                kind,
+                layout,
                 leds,
                 dpi: None,
                 rates: vec![],
@@ -100,7 +136,7 @@ impl Razer {
                 host_mode: None,
                 screen: false,
                 sound: false,
-                fps: if rows > 2 { 20 } else { 30 },
+                fps: if s.rows > 2 { 20 } else { 30 },
             },
         };
         if NEEDS_SOFTWARE_MODE.contains(&s.pid) {
@@ -202,6 +238,7 @@ impl Device for Razer {
     fn write_leds(&mut self, colors: &[Rgb]) -> Res<()> {
         let cols = self.s.cols as usize;
         let last = self.s.cols - 1;
+        let colors: Vec<Rgb> = self.map.iter().map(|m| colors.get(*m).copied().unwrap_or_default()).collect();
         for (row, line) in colors.chunks(cols).take(self.s.rows as usize).enumerate() {
             let rgb = line.iter().flat_map(|c| [c.r, c.g, c.b]);
             let n = (line.len() * 3) as u8;

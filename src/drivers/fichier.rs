@@ -7,8 +7,9 @@
 //! Le garde-fou ne laisse passer que les messages exacts du fichier : seuls les
 //! octets de couleur et la somme de contrôle peuvent varier.
 
-use super::{key, steelseries as ss, Entry};
+use super::{key, Entry};
 use crate::color::Rgb;
+use crate::clavier;
 use crate::device::*;
 use crate::guard::{Model, Rules, Way};
 use crate::transport::Transport;
@@ -297,23 +298,29 @@ impl Program {
         v
     }
 
+    /// Place des zones d'un clavier, quand leur nom la dit.
+    fn zones(&self, leds: &[Led]) -> Vec<Led> {
+        let at = |n: &str| match n {
+            "QWERTY" => Some((0.33, 0.6)),
+            "TenKey" => Some((0.91, 0.6)),
+            "FunctionKeys" => Some((0.33, 0.0)),
+            "MXKeys" => Some((0.74, 0.5)),
+            "Logo" => Some((0.74, 0.0)),
+            _ => None,
+        };
+        leds.iter().zip(&self.lamps).map(|(l, n)| at(n).map_or(l.clone(), |(x, y)| Led { x, y, name: l.name.clone() })).collect()
+    }
+
     /// Lumières affichées, disposition, et lumière affichée de chaque lampe.
-    fn layout(&self) -> (Vec<Led>, Layout, Vec<usize>) {
+    fn layout(&self, model: &str) -> (Vec<Led>, Layout, Vec<usize>) {
         let n = self.lamps.len();
         if self.kind == DeviceKind::Keyboard {
-            let found: Vec<Option<usize>> = self.lamps.iter().map(|l| key_code(l).and_then(ss::led_of)).collect();
-            let count = found.iter().flatten().count();
-            if count >= 50 && count * 10 >= n * 6 {
-                // Vraies touches : même clavier à l'écran que l'Apex. Les autres lumières suivent leur voisine.
-                let has = |c: u8| found.contains(&ss::led_of(c));
-                let tkl = !has(0x59);
-                let mut last = ss::led_of(0x29).unwrap_or(0);
-                let map = found.iter().map(|f| { last = f.unwrap_or(last); last }).collect();
-                return (ss::key_leds(tkl), Layout::Apex { tkl }, map);
+            if let Some((board, map)) = clavier::plan(model, &self.lamps) {
+                return (board.leds.clone(), Layout::Keys(board), map);
             }
         }
         let t = |i: usize| if n < 2 { 0.5 } else { i as f32 / (n - 1) as f32 };
-        let leds = (0..n)
+        let leds: Vec<Led> = (0..n)
             .map(|i| {
                 let (x, y) = match (self.places.get(i), self.kind) {
                     (Some(p), _) => (p[0].clamp(0.0, 1.0), p[1].clamp(0.0, 1.0)),
@@ -324,88 +331,21 @@ impl Program {
                 Led { x, y, name: self.lamps[i].trim_start_matches("Key: ").into() }
             })
             .collect();
+        match self.kind {
+            DeviceKind::Mouse if self.places.is_empty() => return (crate::formes::mouse_leds(&self.lamps), Layout::Zones, (0..n).collect()),
+            DeviceKind::Headset => return (crate::formes::headset_leds(n), Layout::Zones, (0..n).collect()),
+            _ => {}
+        }
+        let zoned = if self.kind == DeviceKind::Keyboard && n <= 12 { Some(self.zones(&leds)) } else { None };
+        let leds: Vec<Led> = zoned.unwrap_or(leds);
         let layout = match (self.places.is_empty(), self.kind) {
+            (_, DeviceKind::Keyboard) if n <= 12 => Layout::Keys(clavier::zones(model, leds.clone())),
             (false, _) => Layout::Points { ratio: if self.kind == DeviceKind::Keyboard { 3.0 } else { 1.5 } },
             (true, DeviceKind::Keyboard | DeviceKind::Other) => Layout::Grid { rows: 1, cols: n },
             _ => Layout::Zones,
         };
         (leds, layout, (0..n).collect())
     }
-}
-
-/// Code USB d'une touche, d'après son nom chez OpenRGB (« Key: Left Shift »).
-fn key_code(name: &str) -> Option<u8> {
-    let k = name.trim_start_matches("Key: ").trim();
-    let mut c = k.chars();
-    if let (Some(ch), None) = (c.next(), c.next()) {
-        return Some(match ch.to_ascii_uppercase() {
-            u @ 'A'..='Z' => u as u8 - b'A' + 4,
-            d @ '1'..='9' => d as u8 - b'1' + 0x1E,
-            '0' => 0x27,
-            '-' => 0x2D,
-            '=' | '+' => 0x2E,
-            '[' => 0x2F,
-            ']' => 0x30,
-            '\\' => 0x31,
-            '#' => 0x32,
-            ';' => 0x33,
-            '\'' => 0x34,
-            '`' => 0x35,
-            ',' => 0x36,
-            '.' => 0x37,
-            '/' => 0x38,
-            _ => return None,
-        });
-    }
-    if let Some(f) = k.strip_prefix('F').and_then(|n| n.parse::<u8>().ok()).filter(|n| (1..=12).contains(n)) {
-        return Some(0x39 + f);
-    }
-    if let Some(p) = k.strip_prefix("Number Pad ") {
-        return Some(match p {
-            "/" => 0x54,
-            "*" => 0x55,
-            "-" => 0x56,
-            "+" => 0x57,
-            "Enter" => 0x58,
-            "." => 0x63,
-            "0" => 0x62,
-            d => 0x58 + d.parse::<u8>().ok().filter(|d| (1..=9).contains(d))?,
-        });
-    }
-    Some(match k {
-        "Escape" => 0x29,
-        "Backspace" => 0x2A,
-        "Tab" => 0x2B,
-        "Space" => 0x2C,
-        "Enter" | "Enter (ISO)" => 0x28,
-        "\\ (ANSI)" => 0x31,
-        "\\ (ISO)" => 0x64,
-        "Caps Lock" => 0x39,
-        "Print Screen" => 0x46,
-        "Scroll Lock" => 0x47,
-        "Pause/Break" => 0x48,
-        "Insert" => 0x49,
-        "Home" => 0x4A,
-        "Page Up" => 0x4B,
-        "Delete" => 0x4C,
-        "End" => 0x4D,
-        "Page Down" => 0x4E,
-        "Right Arrow" => 0x4F,
-        "Left Arrow" => 0x50,
-        "Down Arrow" => 0x51,
-        "Up Arrow" => 0x52,
-        "Num Lock" => 0x53,
-        "Left Control" => 0xE0,
-        "Left Shift" => 0xE1,
-        "Left Alt" => 0xE2,
-        "Left Windows" => 0xE3,
-        "Right Control" => 0xE4,
-        "Right Shift" => 0xE5,
-        "Right Alt" => 0xE6,
-        "Right Windows" => 0xE7,
-        "Menu" => 0xF0,
-        _ => return None,
-    })
 }
 
 pub struct Described {
@@ -417,7 +357,7 @@ pub struct Described {
 
 impl Described {
     fn open(t: Box<dyn Transport>, p: Arc<Program>, key: String, name: &str) -> Res<Self> {
-        let (leds, layout, map) = p.layout();
+        let (leds, layout, map) = p.layout(name);
         // Une image complète doit avoir le temps de partir : environ 1,5 ms par message.
         let cost: f32 = p.frame.iter().map(|m| m.pause as f32 + 1.5 * m.base.len().div_ceil(65) as f32).sum();
         let mut d = Self {
@@ -593,7 +533,7 @@ mod tests {
             // Retrouve la lampe d'origine derrière chaque lumière affichée.
             for (f, step) in steps[1..3].iter().enumerate() {
                 let p = parse_program(e);
-                let (leds, _, map) = p.layout();
+                let (leds, _, map) = p.layout(&e.name);
                 let mut c = vec![Rgb::BLACK; leds.len()];
                 // Deux lampes qui partagent une lumière affichée ne peuvent pas différer : la dernière gagne.
                 map.iter().enumerate().for_each(|(i, l)| c[*l] = tests::col(i + f * 1000));
@@ -633,8 +573,8 @@ mod tests {
         let c = catalog();
         let e = c.iter().find(|e| e.name.contains("Strix Flare")).or(c.iter().find(|e| e.name.contains("K70 RGB"))).unwrap();
         let p = parse_program(e);
-        let (leds, layout, map) = p.layout();
-        assert!(matches!(layout, Layout::Apex { .. }), "{}", e.name);
+        let (leds, layout, map) = p.layout(&e.name);
+        assert!(matches!(layout, Layout::Keys(_)), "{}", e.name);
         let a = p.lamps.iter().position(|l| l == "Key: A").unwrap();
         assert_eq!(leds[map[a]].name, "A");
     }

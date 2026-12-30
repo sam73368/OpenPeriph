@@ -3,6 +3,7 @@
 
 mod alerts;
 mod ambiances;
+mod clavier;
 mod color;
 mod config;
 mod conflits;
@@ -10,6 +11,7 @@ mod device;
 mod drivers;
 mod effects;
 mod engine;
+mod formes;
 mod guard;
 mod http;
 mod keymap;
@@ -17,6 +19,7 @@ mod macros;
 mod media;
 mod oled;
 mod pilotes;
+mod photos;
 mod platform;
 mod sonde;
 mod state;

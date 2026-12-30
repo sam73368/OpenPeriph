@@ -28,8 +28,8 @@ pub struct Led {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Layout {
-    /// Clavier Apex : disposition réelle des touches. `tkl` = sans pavé numérique.
-    Apex { tkl: bool },
+    /// Clavier : disposition réelle des touches de ce modèle.
+    Keys(&'static crate::clavier::Board),
     Grid { rows: usize, cols: usize },
     Zones,
     /// Position réelle de chaque lumière, donnée par l'appareil. `ratio` = largeur / hauteur.
