@@ -41,7 +41,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Carte mère Gigabyte :** couleurs des zones RGB Fusion 2 reliées par USB.
 - **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
-- **Casque (Arctis 5) :** égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
+- **Casque (Arctis 5) :** deux oreilles synchronisées entre elles et avec le bureau, égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
 - **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
 - **Pilotes :** compare chaque appareil du PC aux dernières versions de NVIDIA, d'AMD (chipset et Radeon) et d'Intel, au catalogue complet de
   Microsoft et à Windows Update. Un pilote n'est proposé que s'il nomme ton appareil exact. Les installateurs de NVIDIA et d'Intel sont
@@ -83,6 +83,11 @@ modèles du tableau n'ont pas été essayés en vrai.**
 Sur les Logitech récents, OpenRGB demande de garder l'extinction des zones et règle les délais de veille.
 OpenPeriph ne fait ni l'un ni l'autre, pour ne rien laisser dans l'appareil.
 
+Sur l'Arctis 5, OpenRGB applique une oreille, puis l'autre. OpenPeriph envoie les mêmes messages, mais prépare les deux
+oreilles avant de les appliquer d'un coup, comme SteelSeries GG le fait sur le GameDAC (relevé par
+[gamedacctl](https://github.com/AndreasDellrud/gamedacctl)). Il attend aussi les réponses du casque entre deux images.
+Ce regroupement n'a pas été confirmé sur un vrai casque : « Une oreille à la fois » rend l'ordre d'OpenRGB.
+
 Pas pris en charge : surround DTS (logiciel sous licence ; Windows Sonic le remplace), température
 du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la carte graphique
 (bus SMBus, risque réel d'abîmer le matériel), refroidissement (les mêmes commandes règlent la pompe),
@@ -122,7 +127,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.11.0 && git push origin v1.11.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.12.0 && git push origin v1.12.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher

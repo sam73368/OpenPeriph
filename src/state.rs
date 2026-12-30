@@ -20,6 +20,8 @@ pub struct DevView {
     pub busy: bool,
     /// Temps que met l'appareil à recevoir une image, en millisecondes.
     pub write_ms: f32,
+    /// Santé de la liaison, telle que la voit le pilote.
+    pub health: Option<String>,
 }
 
 /// Durée de la lumière pendant un essai : deux secondes par couleur.

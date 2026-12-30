@@ -39,6 +39,20 @@ struct Want {
     hold: bool,
     /// Un autre logiciel peut repeindre l'appareil : renvoyer plus souvent.
     contested: bool,
+    /// Casque : une oreille à la fois.
+    split: bool,
+}
+
+/// Délai avant de renvoyer une image qui n'a pas changé. `same` : renvois déjà faits.
+fn resend(headset: bool, hold: bool, contested: bool, same: u32) -> Duration {
+    Duration::from_millis(match (hold, contested) {
+        // Le casque demande beaucoup de messages par image : on le ménage un peu.
+        (true, _) => if headset { 250 } else { 100 },
+        // Il peut en perdre un : deux contrôles dès que la couleur s'arrête, puis de loin en loin.
+        _ if headset && same < 2 => 200,
+        (_, true) => 1000,
+        _ => if headset { 10_000 } else { 3000 },
+    })
 }
 
 struct Worker {
@@ -73,6 +87,9 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
     let period = Duration::from_secs_f32(1.0 / dev.desc().fps.max(1) as f32);
     let mut sent: Vec<Rgb> = vec![];
     let mut sent_at = Instant::now();
+    let headset = dev.desc().kind == DeviceKind::Headset;
+    let mut same = 0u32;
+    let mut split = false;
     let (mut dpi, mut rate, mut host) = (None, None, false);
     let mut screen: Option<ScreenBits> = None;
     let mut sound: Option<Sound> = None;
@@ -98,15 +115,9 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
 
     loop {
         let t0 = Instant::now();
-        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, every) = {
+        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, w_split, every) = {
             let g = want.0.lock().unwrap();
-            // Le casque demande douze messages par image : on le ménage un peu.
-            let every = Duration::from_millis(match (g.hold, g.contested) {
-                (true, _) if dev.desc().kind == DeviceKind::Headset => 250,
-                (true, _) => 100,
-                (_, true) => 1000,
-                _ => 3000,
-            });
+            let every = resend(headset, g.hold, g.contested, same);
             // Rien de neuf : on dort jusqu'au prochain changement ou au rappel périodique.
             let (mut g, _) = want
                 .1
@@ -114,8 +125,12 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
                     !w.stop && w.job.is_none() && w.screen == screen && w.sound == sound && w.frame == sent && w.dpi == dpi && w.rate == rate && w.host == host
                 })
                 .unwrap();
-            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, if g.contested || g.hold { every } else { Duration::from_secs(3) })
+            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, g.split, every)
         };
+        if w_split != split {
+            split = w_split;
+            dev.set_split(split);
+        }
         if stop {
             dev.release();
             return;
@@ -198,7 +213,8 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
 
         let stale = sent_at.elapsed() >= every;
         if !frame.is_empty() && (frame != sent || stale) {
-            if stale && every < Duration::from_secs(3) {
+            same = if frame == sent { same.saturating_add(1) } else { 0 };
+            if stale {
                 dev.refresh();
             }
             let w0 = Instant::now();
@@ -211,6 +227,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
                 told = Instant::now();
                 if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
                     v.write_ms = pace;
+                    v.health = dev.health();
                 }
             }
             if hold {
@@ -316,10 +333,12 @@ pub fn desk(kind: DeviceKind) -> [f32; 4] {
 
 #[derive(Default)]
 struct Renderer {
-    /// Temps d'animation de chaque éclairage (« » = éclairage commun).
-    phases: HashMap<String, f64>,
-    /// Effet et profil affichés : un changement déclenche un fondu.
-    signature: HashMap<String, (usize, Vec<Effect>)>,
+    /// L'horloge commune, en secondes.
+    time: f64,
+    /// Temps d'animation de chaque éclairage, par profil (« » = éclairage commun).
+    clocks: HashMap<String, Clock>,
+    /// Effet et profil affichés, et remises à l'heure : un changement déclenche un fondu.
+    signature: HashMap<String, (usize, Vec<Effect>, u32)>,
     fade: HashMap<String, (Instant, Vec<Rgb>)>,
     level: f32,
     dim: f32,
@@ -330,24 +349,62 @@ struct Renderer {
 
 const FADE: f32 = 0.35;
 
+/// Le temps d'un effet. Il se déduit de l'horloge commune : deux appareils à la même vitesse
+/// sont donc au même point, même réglés séparément. Pendant qu'on bouge le curseur de vitesse,
+/// il avance de lui-même pour éviter les sauts, puis se remet à l'heure dans un fondu.
+struct Clock {
+    phase: f64,
+    speed: f32,
+    effect: Effect,
+    /// Dernier changement de vitesse, tant que l'effet n'est pas remis à l'heure.
+    moved: Option<f64>,
+    /// Nombre de remises à l'heure.
+    set: u32,
+}
+
+const WRAP: f64 = 8192.0;
+/// Attente après le dernier geste sur le curseur de vitesse.
+const SETTLE: f64 = 0.6;
+
+/// Avance donnée à un appareil lent, pour que sa couleur arrive en même temps que les autres.
+fn lead(write_ms: f32) -> f32 {
+    (write_ms / 1000.0).clamp(0.0, 0.2)
+}
+
 impl Renderer {
-    fn phase(&mut self, id: &str, l: &Lighting, dt: f64) -> f32 {
-        let p = self.phases.entry(id.to_string()).or_insert(1.0);
-        *p = (*p + dt * effects::rate(l.speed) as f64) % 8192.0;
-        *p as f32
+    fn phase(&mut self, id: &str, l: &Lighting, dt: f64) -> (f32, u32) {
+        let rate = effects::rate(l.speed) as f64;
+        let exact = self.time * rate % WRAP;
+        let c = self.clocks.entry(id.to_string()).or_insert(Clock { phase: exact, speed: l.speed, effect: l.effect, moved: None, set: 0 });
+        if c.effect != l.effect {
+            // Un nouvel effet arrive déjà dans un fondu : on le met tout de suite à l'heure.
+            (c.effect, c.speed, c.moved) = (l.effect, l.speed, None);
+        } else if c.speed != l.speed {
+            (c.speed, c.moved) = (l.speed, Some(self.time));
+        }
+        if c.moved.is_some_and(|t| self.time - t > SETTLE) {
+            c.moved = None;
+            c.set += 1;
+        }
+        c.phase = if c.moved.is_some() { (c.phase + dt * rate) % WRAP } else { exact };
+        (c.phase as f32, c.set)
     }
 
-    /// Temps du fond et de chaque calque.
-    fn phases(&mut self, id: &str, l: &Lighting, dt: f64) -> Vec<f32> {
-        let mut v = vec![self.phase(id, l, dt)];
+    /// Temps du fond et de chaque calque, et nombre de remises à l'heure.
+    fn phases(&mut self, id: &str, l: &Lighting, dt: f64) -> (Vec<f32>, u32) {
+        let first = self.phase(id, l, dt);
+        let mut v = (vec![first.0], first.1);
         for (i, y) in l.layers.iter().enumerate() {
-            v.push(self.phase(&format!("{id}#{i}"), &y.light, dt));
+            let p = self.phase(&format!("{id}#{i}"), &y.light, dt);
+            v.0.push(p.0);
+            v.1 += p.1;
         }
         v
     }
 
     /// Calcule l'image de chaque appareil. Retourne vrai si quelque chose bouge encore.
     fn render(&mut self, s: &mut State, dt: f64) -> bool {
+        self.time += dt;
         let cur = s.current();
         let Some(profile) = s.cfg.profiles.get(cur).cloned() else { return false };
         let target = if s.lights_on && !s.idle { 1.0 } else { 0.0 };
@@ -362,7 +419,7 @@ impl Renderer {
             (set.show_mic && s.mic_muted).then_some((&[65usize, 66, 67][..], set.mic_color)),
         ];
 
-        let shared_phase = profile.sync.then(|| self.phases("", &profile.lighting, dt));
+        let shared_phase = profile.sync.then(|| self.phases(&format!("{cur}/"), &profile.lighting, dt));
         let mut inputs = std::mem::take(&mut s.inputs);
         self.poll_keys(s, &profile, dt as f32);
         inputs.presses = self.presses.clone();
@@ -383,22 +440,33 @@ impl Renderer {
             let key = v.desc.key.clone();
             let l = profile.lighting_for(&key);
             let own = profile.own(&key);
-            let phase = shared_phase.clone().filter(|_| !own).unwrap_or_else(|| self.phases(&key, &l, dt));
+            let (mut phase, set) = shared_phase.clone().filter(|_| !own).unwrap_or_else(|| self.phases(&format!("{cur}/{key}"), &l, dt));
+            // Un appareil lent reçoit la couleur du moment où elle s'affichera.
+            let early = lead(v.write_ms);
+            for (p, x) in phase.iter_mut().zip(std::iter::once(&l).chain(l.layers.iter().map(|y| &y.light))) {
+                *p += early * effects::rate(x.speed);
+            }
             moving |= l.uses(Effect::animated);
 
-            let sig = (cur, l.shape());
+            let sig = (cur, l.shape(), set);
             if self.signature.insert(key.clone(), sig.clone()).is_some_and(|old| old != sig) {
                 self.fade.insert(key.clone(), (Instant::now(), v.frame.clone()));
             }
 
             let inputs = alone.as_ref().filter(|_| own).unwrap_or(&inputs);
             let [dx, dy, dw, dh] = if !own { desk(v.desc.kind) } else { [0.0, 0.0, 1.0, 1.0] };
+            // Un casque porte la même couleur des deux côtés, sauf si on préfère que la vague le traverse.
+            let pair = v.desc.kind == DeviceKind::Headset && profile.devices.get(&key).is_none_or(|d| d.pair);
+            let place = |i: usize, led: &crate::device::Led| if pair { (0, 0.5, 0.5) } else { (i, led.x, led.y) };
             let mut frame: Vec<Rgb> = v
                 .desc
                 .leds
                 .iter()
                 .enumerate()
-                .map(|(i, led)| effects::compose(&l, effects::Spot { x: dx + led.x * dw, y: dy + led.y * dh, seed: (n * 1000 + i) as i32, kind: v.desc.kind, led: i }, &phase, inputs))
+                .map(|(i, led)| {
+                    let (at, x, y) = place(i, led);
+                    effects::compose(&l, effects::Spot { x: dx + x * dw, y: dy + y * dh, seed: (n * 1000 + at) as i32, kind: v.desc.kind, led: i }, &phase, inputs)
+                })
                 .collect();
             for p in profile.devices.get(&key).map(|d| d.painted.as_slice()).unwrap_or(&[]) {
                 if let Some(c) = frame.get_mut(p.led) {
@@ -610,7 +678,7 @@ fn render_loop(shared: Shared) {
                 .map(|d| {
                     let desc = d.desc().clone();
                     let frame = old.iter().find(|o| o.desc.key == desc.key).map(|o| o.frame.clone()).unwrap_or_default();
-                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0 }
+                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None }
                 })
                 .collect();
             s.hid = found.hid;
@@ -697,6 +765,7 @@ fn render_loop(shared: Shared) {
                 w.update(|w| {
                     w.hold = trying && s.trial.as_ref().is_some_and(|t| t.until.is_some());
                     w.contested = !s.conflicts.is_empty();
+                    w.split = s.cfg.settings.headset_split;
                     match order {
                         Some(o) => {
                             w.frame.clear();
@@ -1467,6 +1536,92 @@ mod tests {
             let t = shared.lock().trial.clone().unwrap();
             assert_eq!((t.sent > 5, t.refused > 5, t.error.is_some()), (!refuse, refuse, refuse));
         }
+    }
+
+    /// Un bureau de démonstration, sans moteur : seulement les images calculées.
+    fn bureau() -> State {
+        let mut cfg = Config::default();
+        cfg.settings.night = false;
+        let shared = Shared::new(cfg);
+        let mut s = shared.lock();
+        s.devices = drivers::demo()
+            .iter()
+            .map(|d| DevView { desc: d.desc().clone(), frame: vec![], error: None, onboard: None, busy: false, write_ms: 0.0, health: None })
+            .collect();
+        std::mem::replace(&mut *s, State::new(Config::default()))
+    }
+
+    const CASQUE: &str = "1038:12aa";
+    const SOURIS: &str = "046d:c08b";
+
+    fn look(s: &State, key: &str) -> Vec<Rgb> {
+        s.devices.iter().find(|d| d.desc.key == key).unwrap().frame.clone()
+    }
+
+    #[test]
+    fn un_appareil_regle_a_part_reste_a_l_heure() {
+        let mut s = bureau();
+        let mut r = Renderer::default();
+        let cycle = |speed: f32| Lighting { effect: Effect::Cycle, colors: vec![Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)], speed, ..Default::default() };
+        s.cfg.profiles[0].lighting = cycle(0.5);
+        let mut go = |s: &mut State, n: u32| (0..n).for_each(|_| { r.render(s, 0.033); });
+        go(&mut s, 97);
+        // Le casque passe à ses propres couleurs bien après le démarrage, avec le même effet.
+        let d = s.cfg.profiles[0].device(CASQUE);
+        (d.follow, d.lighting) = (crate::config::Follow::Own, cycle(0.5));
+        go(&mut s, 41);
+        assert_eq!(look(&s, CASQUE)[0], look(&s, SOURIS)[0]);
+        // Vitesse changée puis remise : l'écart ne reste pas.
+        s.cfg.profiles[0].device(CASQUE).lighting.speed = 0.9;
+        go(&mut s, 10);
+        s.cfg.profiles[0].device(CASQUE).lighting.speed = 0.5;
+        go(&mut s, 10);
+        assert_ne!(look(&s, CASQUE)[0], look(&s, SOURIS)[0]);
+        go(&mut s, 15);
+        std::thread::sleep(Duration::from_secs_f32(FADE + 0.05));
+        go(&mut s, 1);
+        assert_eq!(look(&s, CASQUE)[0], look(&s, SOURIS)[0]);
+    }
+
+    #[test]
+    fn un_casque_lent_recoit_la_couleur_a_venir() {
+        let mut s = bureau();
+        let mut r = Renderer::default();
+        s.cfg.profiles[0].lighting = Lighting { effect: Effect::Cycle, colors: vec![Rgb::new(255, 0, 0), Rgb::new(0, 0, 255)], speed: 1.0, ..Default::default() };
+        s.devices.iter_mut().find(|d| d.desc.key == CASQUE).unwrap().write_ms = 100.0;
+        (0..60).for_each(|_| { r.render(&mut s, 0.02); });
+        let now = look(&s, CASQUE)[0];
+        // Cinq images plus tard, soit 100 ms, la souris arrive à la même couleur.
+        (0..5).for_each(|_| { r.render(&mut s, 0.02); });
+        let m = look(&s, SOURIS)[0];
+        assert!(now.r.abs_diff(m.r) <= 1 && now.b.abs_diff(m.b) <= 1 && now != look(&s, CASQUE)[0], "{now:?} {m:?}");
+    }
+
+    #[test]
+    fn meme_couleur_des_deux_cotes() {
+        let mut s = bureau();
+        let mut r = Renderer::default();
+        r.render(&mut s, 1.0);
+        r.render(&mut s, 1.0);
+        let f = look(&s, CASQUE);
+        assert_eq!(f[0], f[1]);
+        s.cfg.profiles[0].device(CASQUE).pair = false;
+        r.render(&mut s, 0.03);
+        let f = look(&s, CASQUE);
+        assert_ne!(f[0], f[1], "l'arc-en-ciel traverse le bureau");
+    }
+
+    #[test]
+    fn une_couleur_arretee_est_controlee_puis_laissee_tranquille() {
+        let ms = |h, same| resend(h, false, false, same).as_millis();
+        assert_eq!([ms(true, 0), ms(true, 1), ms(true, 2), ms(false, 0)], [200, 200, 10_000, 3000]);
+        // Un vrai fil d'appareil : l'image fixe part, puis deux contrôles, puis plus rien.
+        let desc = drivers::demo().iter().find(|d| d.desc().key == CASQUE).unwrap().desc().clone();
+        let n = Arc::new(Mutex::new((0, 0)));
+        let w = Worker::start(Box::new(Compteur(desc, n.clone(), false)), Shared::new(Config::default()));
+        w.update(|w| w.frame = vec![Rgb::new(255, 0, 0); 2]);
+        std::thread::sleep(Duration::from_millis(1500));
+        assert_eq!(*n.lock().unwrap(), (3, 2));
     }
 
     #[test]

@@ -145,6 +145,12 @@ pub trait Device: Send {
     /// Oublie ce qui a déjà été envoyé : la prochaine image repart en entier, même identique.
     /// Sert quand un autre logiciel a pu repeindre l'appareil.
     fn refresh(&mut self) {}
+    /// Casque : appliquer les couleurs une oreille à la fois.
+    fn set_split(&mut self, _on: bool) {}
+    /// Une ligne sur la santé de la liaison, pour le diagnostic.
+    fn health(&self) -> Option<String> {
+        None
+    }
     /// Retourne la valeur relue dans l'appareil.
     fn set_dpi(&mut self, _dpi: u16) -> Res<u16> {
         Err(DeviceError::Unsupported)

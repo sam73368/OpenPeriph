@@ -35,6 +35,8 @@ pub struct DeviceCfg {
     pub lighting: Lighting,
     /// Touches peintes par-dessus l'effet.
     pub painted: Vec<Painted>,
+    /// Casque : la même couleur des deux côtés.
+    pub pair: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -68,7 +70,7 @@ impl Default for Profile {
 
 impl Default for DeviceCfg {
     fn default() -> Self {
-        Self { follow: Follow::Desk, level: 1.0, dpi: None, rate: None, lighting: Lighting::default(), painted: vec![] }
+        Self { follow: Follow::Desk, level: 1.0, dpi: None, rate: None, lighting: Lighting::default(), painted: vec![], pair: true }
     }
 }
 
@@ -114,6 +116,8 @@ pub struct Settings {
     /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
     pub close_conflicts: bool,
     pub host_mode: bool,
+    /// Casque : appliquer les couleurs une oreille à la fois, si l'envoi groupé pose problème.
+    pub headset_split: bool,
     pub motherboard: bool,
     pub night: bool,
     pub night_from: u32,
@@ -147,6 +151,7 @@ impl Default for Settings {
             live_accent: true,
             close_conflicts: false,
             host_mode: false,
+            headset_split: false,
             motherboard: true,
             night: false,
             night_from: 22,

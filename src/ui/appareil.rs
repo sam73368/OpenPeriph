@@ -222,6 +222,9 @@ impl App {
             return;
         }
         let kind = kind_name(v.desc.kind).to_lowercase();
+        let headset = v.desc.kind == crate::device::DeviceKind::Headset && v.desc.leds.len() > 1;
+        // Le pilote de l'Arctis 5 : le seul qui range ses couleurs oreille par oreille.
+        let ears = v.health.is_some() && headset;
         let inputs = s.inputs.clone();
         let (mut pick, mut compose, mut desk) = (None, false, false);
         card(ui, |ui| {
@@ -248,6 +251,10 @@ impl App {
                 ui.add_space(4.0);
                 ui.label("Luminosité");
                 super::pages::percent(ui, &mut d.level, "Luminosité de l'appareil");
+                if headset {
+                    ui.add_space(4.0);
+                    switch(ui, &mut d.pair, "Même couleur des deux côtés", "Décoché, les vagues passent d'une oreille à l'autre, comme sur le reste du bureau.");
+                }
             }
             match d.follow {
                 Follow::Desk => {
@@ -283,6 +290,12 @@ impl App {
                 }
             }
         });
+        if ears {
+            card(ui, |ui| {
+                title(ui, "Synchronisation");
+                switch(ui, &mut s.cfg.settings.headset_split, "Une oreille à la fois", "Essaie ce réglage seulement si un côté reste bloqué ou en retard. Sinon, les deux oreilles changent ensemble.");
+            });
+        }
         if let Some(l) = pick {
             s.cfg.profiles[cur].device(&key).lighting = l;
             s.lights_on = true;
@@ -334,6 +347,9 @@ impl App {
             }
             line(ui, "Identifiant USB", v.desc.key.to_uppercase());
             line(ui, "Temps d'envoi d'une image", format!("{:.1} ms", v.write_ms).replace('.', ","));
+            if let Some(h) = &v.health {
+                line(ui, "Liaison", h.replace('.', ","));
+            }
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 if !v.desc.leds.is_empty() && icon_button(ui, icons::SPARKLES, "Repérer").on_hover_text("Une vague blanche passe sur cet appareil").clicked() {

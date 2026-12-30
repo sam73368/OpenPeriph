@@ -7,6 +7,7 @@ use super::{key, Entry};
 use crate::color::Rgb;
 use crate::device::*;
 use crate::transport::Transport;
+use std::time::{Duration, Instant};
 
 pub const VID: u16 = 0x1038;
 
@@ -246,6 +247,32 @@ pub struct Arctis5 {
     audio: Option<Box<dyn Transport>>,
     /// Ce que la puce a reçu (`None` : jamais touchée).
     sound: Option<Sound>,
+    /// Appliquer une oreille à la fois, comme OpenRGB.
+    split: bool,
+    /// Prochaine image : renvoi complet, une oreille à la fois.
+    careful: bool,
+    /// Oreille servie en premier : elle change à chaque image groupée.
+    turn: bool,
+    talk: Talk,
+}
+
+/// Les réponses du casque aux deux questions posées avant chaque image.
+/// Elles arrivent quand il a fini le travail précédent : les attendre évite de le noyer.
+#[derive(Default)]
+struct Talk {
+    images: u32,
+    missed: u32,
+    /// Silences de suite.
+    silent: u32,
+    ms: f32,
+}
+
+impl Talk {
+    const WAIT: Duration = Duration::from_millis(60);
+    /// Un casque muet n'est plus attendu, sauf de temps en temps.
+    fn listen(&self) -> bool {
+        self.silent < 5 || self.images % 200 == 0
+    }
 }
 
 impl Arctis5 {
@@ -255,6 +282,10 @@ impl Arctis5 {
             last: [None; 2],
             audio: None,
             sound: None,
+            split: false,
+            careful: false,
+            turn: true,
+            talk: Talk::default(),
             desc: DeviceDesc {
                 key: key(VID, pid),
                 name: "SteelSeries Arctis 5".into(),
@@ -271,7 +302,7 @@ impl Arctis5 {
                 host_mode: None,
                 screen: false,
                 sound: false,
-                // Douze messages par image. Le moteur ralentit de lui-même si le casque ne suit pas.
+                // Neuf messages par image. Le moteur ralentit de lui-même si le casque ne suit pas.
                 fps: 30,
             },
         })
@@ -283,6 +314,44 @@ impl Arctis5 {
         b[1..1 + head.len()].copy_from_slice(head);
         self.t.write(&b)
     }
+
+    /// Pose les deux questions que pose aussi le logiciel d'origine, puis attend les réponses (message 07).
+    fn ready(&mut self) -> Res<()> {
+        let mut b = [0u8; 64];
+        // Les réponses en retard ne comptent pas.
+        for _ in 0..64 {
+            if !matches!(self.t.read(&mut b, 0), Ok(n) if n > 0) {
+                break;
+            }
+        }
+        let listen = self.talk.listen();
+        self.talk.images = self.talk.images.wrapping_add(1);
+        let t0 = Instant::now();
+        self.send(&[0x81, 0x43, 0x01, 0x22])?;
+        self.send(&[0x81, 0x43, 0x01, 0x23])?;
+        if !listen {
+            return Ok(());
+        }
+        let mut got = 0;
+        while got < 2 {
+            let left = Talk::WAIT.saturating_sub(t0.elapsed()).as_millis() as i32;
+            if left == 0 {
+                break;
+            }
+            match self.t.read(&mut b, left) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => got += (b[0] == 0x07) as u32,
+            }
+        }
+        if got == 2 {
+            self.talk.silent = 0;
+            self.talk.ms += (t0.elapsed().as_secs_f32() * 1000.0 - self.talk.ms) * 0.1;
+        } else {
+            self.talk.silent = self.talk.silent.saturating_add(1);
+            self.talk.missed += 1;
+        }
+        Ok(())
+    }
 }
 
 impl Device for Arctis5 {
@@ -291,24 +360,56 @@ impl Device for Arctis5 {
     }
 
     fn write_leds(&mut self, colors: &[Rgb]) -> Res<()> {
-        for (zone, &c) in colors.iter().enumerate().take(2) {
-            if self.last[zone] == Some(c) {
-                continue;
+        let mut ears: Vec<(usize, Rgb)> = colors.iter().copied().enumerate().take(2).filter(|(z, c)| self.last[*z] != Some(*c)).collect();
+        if ears.is_empty() {
+            return Ok(());
+        }
+        let split = std::mem::take(&mut self.careful) || self.split;
+        if !split {
+            // Si « appliquer » ne servait que la dernière oreille, chacune aurait quand même son tour.
+            self.turn = !self.turn;
+            if self.turn {
+                ears.reverse();
             }
-            let z = zone as u8;
-            self.send(&[0x81, 0x43, 0x01, 0x22])?;
-            self.send(&[0x81, 0x43, 0x01, 0x23])?;
+        }
+        // Un envoi coupé en route sera refait en entier.
+        ears.iter().for_each(|(z, _)| self.last[*z] = None);
+        for (i, (zone, c)) in ears.iter().enumerate() {
+            let z = *zone as u8;
+            if i == 0 || split {
+                self.ready()?;
+            }
+            // La couleur, son oreille, puis le rangement dans cette oreille.
             self.send(&[0x8A, 0x42, 0, 0x20, 0x41, 0, c.r, c.g, c.b, 0xFF, 0x32, 0xC8, 0xC8])?;
             self.send(&[0x8A, 0x42, 0, 0x20, 0x41, 0x08, z, 0x01])?;
             self.send(&[0x8A, 0x42, 0, 0x20, 0x60, z])?;
-            self.send(&[0x8A, 0x42, 0, 0x20, 0x05])?;
-            self.last[zone] = Some(c);
+            // Appliquer une seule fois, quand les deux oreilles sont prêtes : elles changent ensemble.
+            if split || i + 1 == ears.len() {
+                self.send(&[0x8A, 0x42, 0, 0x20, 0x05])?;
+            }
         }
+        ears.iter().for_each(|(z, c)| self.last[*z] = Some(*c));
         Ok(())
     }
 
     fn refresh(&mut self) {
         self.last = [None; 2];
+        self.careful = true;
+    }
+
+    fn set_split(&mut self, on: bool) {
+        self.split = on;
+    }
+
+    fn health(&self) -> Option<String> {
+        let t = &self.talk;
+        Some(if t.images == 0 {
+            "aucune image envoyée".into()
+        } else if t.missed >= t.images.min(5) && t.ms == 0.0 {
+            format!("ne répond pas ({} images)", t.images)
+        } else {
+            format!("répond en {:.1} ms, {} silence(s) sur {} images", t.ms, t.missed, t.images)
+        })
     }
 
     fn attach_audio(&mut self, t: Box<dyn Transport>) {
@@ -447,15 +548,104 @@ mod tests {
         let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
         let (a, b) = (Rgb::new(1, 2, 3), Rgb::new(4, 5, 6));
         h.write_leds(&[a, a]).unwrap();
-        assert_eq!(log.lock().unwrap().len(), 12);
+        assert_eq!(log.lock().unwrap().len(), 9);
         h.write_leds(&[a, a]).unwrap();
-        assert_eq!(log.lock().unwrap().len(), 12);
+        assert_eq!(log.lock().unwrap().len(), 9);
         h.write_leds(&[a, b]).unwrap();
         let l = log.lock().unwrap();
-        assert_eq!(l.len(), 18);
+        assert_eq!(l.len(), 15);
         assert!(l.iter().all(|p| p.len() == 37 && p[0] == 6));
-        assert_eq!(&l[14][..14], &[6, 0x8A, 0x42, 0, 0x20, 0x41, 0, 4, 5, 6, 0xFF, 0x32, 0xC8, 0xC8]);
-        assert_eq!(&l[15][..9], &[6, 0x8A, 0x42, 0, 0x20, 0x41, 8, 1, 1]);
+        assert_eq!(&l[11][..14], &[6, 0x8A, 0x42, 0, 0x20, 0x41, 0, 4, 5, 6, 0xFF, 0x32, 0xC8, 0xC8]);
+        assert_eq!(&l[12][..9], &[6, 0x8A, 0x42, 0, 0x20, 0x41, 8, 1, 1]);
+    }
+
+    /// Faux casque : il range les couleurs comme le vrai semble le faire, et peut perdre un message.
+    /// `joint` : « appliquer » sert les deux oreilles, sinon seulement la dernière rangée.
+    fn casque(joint: bool, lose: Option<usize>, answers: bool) -> (Sim, std::sync::Arc<std::sync::Mutex<Vec<[Rgb; 2]>>>) {
+        let shown = std::sync::Arc::new(std::sync::Mutex::new(vec![[Rgb::BLACK; 2]]));
+        let out = shown.clone();
+        let (mut buf, mut stored, mut last, mut n) = ([0u8; 16], [Rgb::BLACK; 2], 0usize, 0usize);
+        let s = Sim::new(move |d| {
+            n += 1;
+            if Some(n - 1) == lose {
+                return None;
+            }
+            match (d[1], d[5]) {
+                (0x81, _) => return answers.then(|| vec![7, 0x81, 0]),
+                (0x8A, 0x41) => {
+                    let o = d[6] as usize;
+                    buf[o..o + 8].copy_from_slice(&d[7..15]);
+                }
+                (0x8A, 0x60) => {
+                    last = d[6] as usize;
+                    stored[buf[8] as usize] = Rgb::new(buf[0], buf[1], buf[2]);
+                }
+                (0x8A, 0x05) => {
+                    let mut s = out.lock().unwrap();
+                    let mut now = *s.last().unwrap();
+                    if joint { now = stored } else { now[last] = stored[last] }
+                    s.push(now);
+                }
+                _ => panic!("{d:02X?}"),
+            }
+            None
+        });
+        (s, shown)
+    }
+
+    #[test]
+    fn les_deux_oreilles_changent_ensemble() {
+        let c = |i: u8| [Rgb::new(i, 0, 1), Rgb::new(i, 0, 2)];
+        let (s, shown) = casque(true, None, true);
+        let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
+        for i in 1..20 {
+            h.write_leds(&c(i)).unwrap();
+        }
+        let s = shown.lock().unwrap();
+        assert_eq!(s.len(), 20, "une seule application par image");
+        assert!(s[1..].iter().enumerate().all(|(i, f)| *f == c(i as u8 + 1)), "jamais une oreille en avance sur l'autre");
+        assert!(h.health().unwrap().starts_with("répond en"), "{:?}", h.health());
+        assert_eq!(h.talk.missed, 0);
+    }
+
+    #[test]
+    fn aucune_oreille_oubliee_meme_si_appliquer_n_en_sert_qu_une() {
+        let c = |i: u8| [Rgb::new(i, 0, 1), Rgb::new(i, 0, 2)];
+        let (s, shown) = casque(false, None, true);
+        let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
+        for i in 1..20 {
+            h.write_leds(&c(i)).unwrap();
+            let now = *shown.lock().unwrap().last().unwrap();
+            assert!(i < 2 || now.iter().all(|x| x.r + 1 >= i), "une image de retard au plus : {now:?}");
+        }
+        // Couleur arrêtée : le renvoi de contrôle remet les deux d'accord.
+        h.refresh();
+        h.write_leds(&c(19)).unwrap();
+        assert_eq!(*shown.lock().unwrap().last().unwrap(), c(19));
+    }
+
+    #[test]
+    fn un_message_perdu_se_repare() {
+        let c = [Rgb::new(9, 0, 1), Rgb::new(9, 0, 2)];
+        for lose in 0..9 {
+            let (s, shown) = casque(true, Some(lose), false);
+            let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
+            h.write_leds(&c).unwrap();
+            h.refresh();
+            h.write_leds(&c).unwrap();
+            assert_eq!(*shown.lock().unwrap().last().unwrap(), c, "message {lose} perdu");
+        }
+    }
+
+    #[test]
+    fn un_casque_muet_n_est_plus_attendu() {
+        let (s, _) = casque(true, None, false);
+        let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
+        for i in 0..50 {
+            h.write_leds(&[Rgb::new(i, 1, 1), Rgb::new(i, 2, 2)]).unwrap();
+        }
+        assert_eq!(h.talk.missed, 5);
+        assert!(h.health().unwrap().starts_with("ne répond pas"));
     }
 
     #[test]
