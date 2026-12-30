@@ -22,6 +22,7 @@ mod pilotes;
 mod photos;
 mod platform;
 mod sonde;
+mod sources;
 mod state;
 mod transport;
 #[cfg(windows)]

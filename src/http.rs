@@ -8,7 +8,7 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_millis(1500);
 /// Un serveur sur Internet répond moins vite qu'une lampe de la maison.
-const TIMEOUT_WEB: Duration = Duration::from_secs(15);
+const TIMEOUT_WEB: Duration = Duration::from_secs(30);
 
 type Res<T> = Result<T, String>;
 
@@ -84,14 +84,21 @@ impl Http {
     /// Envoie une requête et lit la réponse entière. `progress` reçoit (lu, total).
     pub fn request(&mut self, method: &str, path: &str, accept: &str, body: Option<&Value>, max: usize, progress: &dyn Fn(usize, usize)) -> Res<Reply> {
         let b = body.map(|b| b.to_string()).unwrap_or_default();
-        let req = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nUser-Agent: OpenPeriph/{}\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{b}",
-            self.host,
-            env!("CARGO_PKG_VERSION"),
-            b.len()
-        );
+        let mut data = vec![];
+        let (status, location) = self.exchange(method, path, &format!("Accept: {accept}\r\nContent-Type: application/json\r\n"), b.as_bytes(), max, &mut |part, _, total| {
+            data.extend_from_slice(part);
+            progress(data.len(), total);
+            Ok(())
+        })?;
+        Ok(Reply { status, location, body: data })
+    }
+
+    /// Une requête, avec ses en-têtes (finis par « \r\n »). Chaque morceau reçu passe à `sink`, avec le
+    /// total déjà lu et la taille annoncée (0 = inconnue) ; une erreur de sa part arrête tout.
+    pub fn exchange(&mut self, method: &str, path: &str, headers: &str, body: &[u8], max: usize, sink: &mut dyn FnMut(&[u8], usize, usize) -> Res<()>) -> Res<(u16, Option<String>)> {
+        let req = format!("{method} {path} HTTP/1.1\r\nHost: {}\r\nUser-Agent: OpenPeriph/{}\r\n{headers}Content-Length: {}\r\n\r\n", self.host, env!("CARGO_PKG_VERSION"), body.len());
         let s = self.conn.get_mut();
-        s.write_all(req.as_bytes()).and_then(|_| s.flush()).map_err(err)?;
+        s.write_all(req.as_bytes()).and_then(|_| s.write_all(body)).and_then(|_| s.flush()).map_err(err)?;
         let next = |c: &mut BufReader<Box<dyn Stream>>| -> Res<String> {
             let mut line = String::new();
             // Une ligne d'en-tête ne dépasse jamais cette taille.
@@ -118,36 +125,48 @@ impl Http {
             }
         }
         let too_long = || "réponse trop longue".to_string();
-        let mut data = vec![];
+        let mut buf = vec![0u8; 65536];
+        let mut done = 0;
         if chunked {
             loop {
-                let n = usize::from_str_radix(next(&mut self.conn)?.split(';').next().unwrap_or("").trim(), 16).map_err(err)?;
-                if n > max || data.len() + n > max {
+                let mut n = usize::from_str_radix(next(&mut self.conn)?.split(';').next().unwrap_or("").trim(), 16).map_err(err)?;
+                if n > max || done + n > max {
                     return Err(too_long());
                 }
-                let at = data.len();
-                data.resize(at + n, 0);
-                self.conn.read_exact(&mut data[at..]).map_err(err)?;
+                let last = n == 0;
+                while n > 0 {
+                    let k = n.min(buf.len());
+                    self.conn.read_exact(&mut buf[..k]).map_err(err)?;
+                    (n, done) = (n - k, done + k);
+                    sink(&buf[..k], done, 0)?;
+                }
                 next(&mut self.conn)?;
-                progress(data.len(), 0);
-                if n == 0 {
+                if last {
                     break;
                 }
             }
-        } else if let Some(n) = len {
-            if n > max {
+        } else {
+            let total = len.unwrap_or(0);
+            if total > max {
                 return Err(too_long());
             }
-            while data.len() < n {
-                let at = data.len();
-                data.resize((at + 65536).min(n), 0);
-                self.conn.read_exact(&mut data[at..]).map_err(err)?;
-                progress(data.len(), n);
+            let end = len.unwrap_or(max);
+            while done < end {
+                let k = (end - done).min(buf.len());
+                let k = match self.conn.read(&mut buf[..k]) {
+                    Ok(0) if len.is_none() => break,
+                    Ok(0) => return Err("la connexion s'est coupée".into()),
+                    Ok(k) => k,
+                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                    // Sans longueur annoncée, une fermeture un peu brusque est la fin normale.
+                    Err(e) if len.is_none() && e.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                    Err(e) => return Err(err(e)),
+                };
+                done += k;
+                sink(&buf[..k], done, total)?;
             }
-        } else {
-            self.conn.by_ref().take(max as u64).read_to_end(&mut data).map_err(err)?;
         }
-        Ok(Reply { status, location, body: data })
+        Ok((status, location))
     }
 
     pub fn call(&mut self, method: &str, path: &str, body: Option<&Value>) -> Res<Value> {

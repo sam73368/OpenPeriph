@@ -1656,6 +1656,8 @@ pub fn devices() -> Vec<crate::pilotes::Found> {
                 version: text(&DEVPKEY_Device_DriverVersion),
                 date,
                 ids: texts(&DEVPKEY_Device_HardwareIds),
+                compat: texts(&DEVPKEY_Device_CompatibleIds),
+                matching: text(&DEVPKEY_Device_MatchingDeviceId),
                 problem: if known && status.0 & DN_HAS_PROBLEM.0 != 0 { problem.0 } else { 0 },
             });
         }
@@ -1727,6 +1729,7 @@ mod maj {
                     date: d.as_ref().and_then(|d| d.DriverVerDate().ok()).and_then(pilotes::ole_date),
                     size: u.MaxDownloadSize().map(|n| n.Anonymous2.Lo64).unwrap_or(0),
                     license: if u.EulaAccepted().is_ok_and(|a| !a.as_bool()) { Some(u.EulaText().map(|b| b.to_string()).unwrap_or_default()) } else { None },
+                    ..Default::default()
                 });
             }
             Ok(v)
@@ -1734,7 +1737,7 @@ mod maj {
     }
 
     /// Demande un point de restauration à Windows, par son propre outil.
-    fn restore_point() -> bool {
+    pub fn restore_point() -> bool {
         use std::os::windows::process::CommandExt;
         let mut b = [0u16; 260];
         let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut b)) } as usize;
@@ -1746,7 +1749,7 @@ mod maj {
             .is_ok_and(|s| s.success())
     }
 
-    unsafe fn install_all(list: &[(String, i32, bool)]) -> std::result::Result<u32, u32> {
+    unsafe fn install_all(list: &[(String, i32, bool)], point: bool) -> std::result::Result<u32, u32> {
         use pilotes::*;
         unsafe {
             let session: IUpdateSession = CoCreateInstance(&UpdateSession, None, CLSCTX_INPROC_SERVER).map_err(|_| NOT_FOUND)?;
@@ -1781,7 +1784,7 @@ mod maj {
             if ready.Count().unwrap_or(0) == 0 {
                 return Err(DOWNLOAD_FAILED);
             }
-            let extra = if restore_point() { 0 } else { NO_RESTORE };
+            let extra = if !point || restore_point() { 0 } else { NO_RESTORE };
             let run = || -> Result<u32> {
                 let i = session.CreateUpdateInstaller()?;
                 i.SetUpdates(&ready)?;
@@ -1799,9 +1802,9 @@ mod maj {
         }
     }
 
-    pub fn install(list: &[(String, i32, bool)]) -> u32 {
+    pub fn install(list: &[(String, i32, bool)], point: bool) -> u32 {
         let _com = Com::open();
-        unsafe { install_all(list) }.unwrap_or_else(|e| e)
+        unsafe { install_all(list, point) }.unwrap_or_else(|e| e)
     }
 }
 
@@ -1816,7 +1819,146 @@ pub fn driver_search() -> std::result::Result<Vec<crate::pilotes::Offer>, String
 
 /// Installe les pilotes choisis. Appelé dans la copie lancée en administrateur.
 pub fn driver_install(list: &[(String, i32, bool)]) -> u32 {
-    if list.is_empty() { crate::pilotes::NOT_FOUND } else { maj::install(list) }
+    use crate::pilotes::*;
+    let (cat, wu): (Vec<_>, Vec<_>) = list.iter().cloned().partition(|x| x.1 == CATALOG);
+    match (cat.is_empty(), wu.is_empty()) {
+        (true, true) => NOT_FOUND,
+        (true, false) => maj::install(&wu, true),
+        (false, _) => {
+            let extra = if maj::restore_point() { 0 } else { NO_RESTORE };
+            let mut codes: Vec<u32> = cat.iter().map(|x| catalog_install(&x.0)).collect();
+            if !wu.is_empty() {
+                codes.push(maj::install(&wu, false));
+            }
+            combine(&codes) + extra
+        }
+    }
+}
+
+/// Dossier des outils de Windows, demandé au système plutôt qu'à l'environnement.
+fn system_dir() -> std::path::PathBuf {
+    let mut b = [0u16; 260];
+    let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut b)) } as usize;
+    String::from_utf16_lossy(&b[..n.min(b.len())]).into()
+}
+
+fn tool(name: &str, args: &[&std::ffi::OsStr]) -> Option<i32> {
+    use std::os::windows::process::CommandExt;
+    std::process::Command::new(system_dir().join(name)).args(args).creation_flags(0x0800_0000).status().ok()?.code()
+}
+
+/// Un pilote du catalogue Microsoft : téléchargement, empreinte, puis installation par Windows, qui
+/// vérifie la signature et refuse lui-même un pilote moins adapté que l'actuel.
+fn catalog_install(id: &str) -> u32 {
+    use crate::pilotes::*;
+    // Sous C:\Windows, où seul un administrateur écrit : personne ne peut échanger les fichiers.
+    let Some(win) = system_dir().parent().map(std::path::Path::to_path_buf) else { return INSTALL_FAILED };
+    let dir = win.join(format!("OpenPeriph-{}-{}", std::process::id(), &id[..id.len().min(8)]));
+    if std::fs::create_dir(&dir).is_err() {
+        return INSTALL_FAILED;
+    }
+    let code = (|| {
+        let cabs = crate::sources::cabs(id, &dir).map_err(|_| DOWNLOAD_FAILED)?;
+        let mut results = vec![];
+        for (i, cab) in cabs.iter().enumerate() {
+            let out = dir.join(i.to_string());
+            std::fs::create_dir(&out).map_err(|_| INSTALL_FAILED)?;
+            if tool("expand.exe", &[cab.as_os_str(), "-F:*".as_ref(), out.as_os_str()]) != Some(0) {
+                return Err(INSTALL_FAILED);
+            }
+            results.push(match tool("pnputil.exe", &["/add-driver".as_ref(), out.join("*.inf").as_os_str(), "/subdirs".as_ref(), "/install".as_ref()]) {
+                Some(0) => DONE,
+                Some(3010 | 1641) => DONE_RESTART,
+                // Plus rien à installer : Windows juge le pilote en place aussi bon ou meilleur.
+                Some(259) => KEPT,
+                _ => INSTALL_FAILED,
+            });
+        }
+        Ok(combine(&results))
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    code.unwrap_or_else(|e| e)
+}
+
+/// Ce que les sources ont besoin de savoir du PC.
+pub fn pc() -> crate::sources::Pc {
+    use windows::Win32::System::Power::{PlatformRoleMobile, PlatformRoleSlate, PowerDeterminePlatformRoleEx, POWER_PLATFORM_ROLE_V2};
+    let build = reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").and_then(|b| b.parse().ok()).unwrap_or(19045);
+    let role = unsafe { PowerDeterminePlatformRoleEx(POWER_PLATFORM_ROLE_V2) };
+    let chipset = [r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"].iter().find_map(|k| {
+        reg_keys(HKEY_LOCAL_MACHINE, k).into_iter().find_map(|s| {
+            let p = format!(r"{k}\{s}");
+            (reg_text(HKEY_LOCAL_MACHINE, &p, "DisplayName")?.trim() == "AMD Chipset Software").then(|| reg_text(HKEY_LOCAL_MACHINE, &p, "DisplayVersion"))?
+        })
+    });
+    let radeon = (0..10).find_map(|i| reg_text(HKEY_LOCAL_MACHINE, &format!(r"SYSTEM\CurrentControlSet\Control\Class\{{4d36e968-e325-11ce-bfc1-08002be10318}}\{i:04}"), "RadeonSoftwareVersion"));
+    crate::sources::Pc { build, laptop: role == PlatformRoleMobile || role == PlatformRoleSlate, board: board(), chipset, radeon }
+}
+
+fn reg_text(root: HKEY, key: &str, name: &str) -> Option<String> {
+    let mut b = [0u16; 256];
+    let mut n = size_of_val(&b) as u32;
+    unsafe { RegGetValueW(root, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) }.ok().ok()?;
+    let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
+    Some(String::from_utf16_lossy(&b[..end]).trim().to_string()).filter(|t| !t.is_empty())
+}
+
+fn reg_keys(root: HKEY, key: &str) -> Vec<String> {
+    let mut v = vec![];
+    unsafe {
+        let mut h = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(key), None, KEY_READ, &mut h).is_err() {
+            return v;
+        }
+        for i in 0..4096 {
+            let mut b = [0u16; 256];
+            let mut n = b.len() as u32;
+            if RegEnumKeyExW(h, i, Some(windows::core::PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_err() {
+                break;
+            }
+            v.push(String::from_utf16_lossy(&b[..n as usize]));
+        }
+        let _ = RegCloseKey(h);
+    }
+    v
+}
+
+/// La signature numérique du fichier est-elle valide, et bien celle de `who` ?
+pub fn signed_by(file: &std::path::Path, who: &str) -> std::result::Result<(), String> {
+    use windows::Win32::Security::Cryptography::{CertGetNameStringW, CERT_NAME_SIMPLE_DISPLAY_TYPE};
+    use windows::Win32::Security::WinTrust::*;
+    let path = HSTRING::from(file.as_os_str());
+    unsafe {
+        let mut f = WINTRUST_FILE_INFO { cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32, pcwszFilePath: PCWSTR(path.as_ptr()), ..Default::default() };
+        let mut d = WINTRUST_DATA {
+            cbStruct: size_of::<WINTRUST_DATA>() as u32,
+            dwUIChoice: WTD_UI_NONE,
+            fdwRevocationChecks: WTD_REVOKE_NONE,
+            dwUnionChoice: WTD_CHOICE_FILE,
+            Anonymous: WINTRUST_DATA_0 { pFile: &mut f },
+            dwStateAction: WTD_STATEACTION_VERIFY,
+            ..Default::default()
+        };
+        let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+        let ok = WinVerifyTrust(HWND(-1isize as _), &mut action, (&mut d as *mut WINTRUST_DATA).cast()) == 0;
+        let mut name = String::new();
+        if ok {
+            let p = WTHelperProvDataFromStateData(d.hWVTStateData);
+            let s = if p.is_null() { std::ptr::null_mut() } else { WTHelperGetProvSignerFromChain(p, 0, false, 0) };
+            if !s.is_null() && (*s).csCertChain > 0 && !(*s).pasCertChain.is_null() {
+                let mut b = [0u16; 256];
+                let n = CertGetNameStringW((*(*s).pasCertChain).pCert, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, None, Some(&mut b)) as usize;
+                name = String::from_utf16_lossy(&b[..n.saturating_sub(1).min(b.len())]);
+            }
+        }
+        d.dwStateAction = WTD_STATEACTION_CLOSE;
+        WinVerifyTrust(HWND(-1isize as _), &mut action, (&mut d as *mut WINTRUST_DATA).cast());
+        match (ok, name.to_lowercase().starts_with(&who.to_lowercase())) {
+            (true, true) => Ok(()),
+            (true, false) => Err(format!("signé par « {name} » au lieu de {who}")),
+            _ => Err("signature numérique absente ou invalide".into()),
+        }
+    }
 }
 
 /// Fabricant et modèle de la carte mère, écrits par le BIOS.

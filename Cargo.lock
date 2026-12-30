@@ -1774,11 +1774,12 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openperiph"
-version = "1.10.0"
+version = "1.11.0"
 dependencies = [
  "ab_glyph",
  "eframe",
  "embedded-graphics",
+ "flate2",
  "hidapi",
  "image",
  "nvml-wrapper",

@@ -1,8 +1,8 @@
 //! Hub de pilotes : inventaire des appareils du PC et mises à jour officielles.
 //!
-//! La recherche passe par Windows Update, où les fabricants (NVIDIA, AMD, Intel, Realtek,
-//! MediaTek…) publient leurs pilotes signés. Rien n'est installé sans accord, et OpenPeriph
-//! n'écrit jamais lui-même le micrologiciel d'un appareil.
+//! La recherche interroge les fabricants et le catalogue Microsoft (voir sources.rs), en plus de
+//! Windows Update. Rien n'est installé sans accord, et OpenPeriph n'écrit jamais lui-même le
+//! micrologiciel d'un appareil.
 
 #![cfg_attr(not(windows), allow(dead_code))]
 
@@ -22,11 +22,51 @@ pub struct Found {
     pub version: String,
     pub date: Option<Date>,
     pub ids: Vec<String>,
+    /// Identifiants plus généraux, que Windows essaie ensuite.
+    pub compat: Vec<String>,
+    /// Celui par lequel le pilote actuel a été choisi.
+    pub matching: String,
     /// Numéro d'erreur du Gestionnaire de périphériques ; 0 = tout va bien.
     pub problem: u32,
 }
 
-/// Mise à jour proposée par Windows Update.
+/// D'où vient une proposition.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Source {
+    #[default]
+    WindowsUpdate,
+    /// Catalogue complet de Microsoft, plus large que Windows Update.
+    Catalog,
+    Nvidia,
+    Amd,
+    Intel,
+}
+
+impl Source {
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::WindowsUpdate => "Windows Update",
+            Source::Catalog => "Catalogue Microsoft",
+            Source::Nvidia => "NVIDIA",
+            Source::Amd => "AMD",
+            Source::Intel => "Intel",
+        }
+    }
+}
+
+/// Comment obtenir le pilote.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Get {
+    /// Installé par Windows, dans la copie d'OpenPeriph lancée en administrateur.
+    #[default]
+    Windows,
+    /// Installateur du fabricant : téléchargé, vérifié, puis ouvert. `signer` doit l'avoir signé.
+    Setup { url: String, sha1: Option<String>, signer: &'static str },
+    /// Page officielle à ouvrir.
+    Page(String),
+}
+
+/// Mise à jour proposée.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Offer {
     pub id: String,
@@ -40,6 +80,17 @@ pub struct Offer {
     pub size: u64,
     /// Licence à accepter avant l'installation.
     pub license: Option<String>,
+    pub source: Source,
+    pub get: Get,
+    /// Version, telle que le fabricant l'écrit.
+    pub version: String,
+    /// Version en place, écrite de la même façon ; vide s'il n'y en a pas.
+    pub have: String,
+    /// Déjà comparée au pilote installé par la source elle-même.
+    pub newer: bool,
+    /// Prévu pour la puce, mais pas pour cette carte précise.
+    pub generic: bool,
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -54,6 +105,8 @@ pub struct Device {
     pub firmware: Option<String>,
     pub ids: Vec<String>,
     pub problem: u32,
+    /// Morceaux d'origine : un appareil USB en a souvent plusieurs, avec chacun son pilote.
+    pub parts: Vec<Found>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -290,14 +343,16 @@ pub fn tidy(found: Vec<Found>) -> Vec<Device> {
     let mut usbs: BTreeMap<(u16, u16), Vec<Found>> = BTreeMap::new();
     let mut out = vec![];
     for mut f in found {
-        f.ids.iter_mut().for_each(|i| *i = i.to_uppercase());
+        f.ids.iter_mut().chain(&mut f.compat).for_each(|i| *i = i.to_uppercase());
+        f.matching = f.matching.to_uppercase();
         let Some(id) = f.ids.first().cloned() else { continue };
         if let Some(k) = usb(&id) {
             usbs.entry(k).or_default().push(f);
         } else if ["PCI\\", "HDAUDIO\\"].iter().any(|p| id.starts_with(p)) || f.problem != 0 && !id.starts_with("ROOT") && !id.starts_with("SW") {
             let vendor = vendor_of(&id);
+            let part = f.clone();
             let name = if f.name.is_empty() { "Appareil inconnu".to_string() } else { f.name };
-            out.push(Device { name, group: group(&f.class, &id), vendor, maker: f.maker, provider: f.provider, version: f.version, date: f.date, firmware: None, ids: f.ids, problem: f.problem });
+            out.push(Device { name, group: group(&f.class, &id), vendor, maker: f.maker, provider: f.provider, version: f.version, date: f.date, firmware: None, ids: f.ids, problem: f.problem, parts: vec![part] });
         }
     }
     for (_, parts) in usbs {
@@ -324,6 +379,7 @@ pub fn tidy(found: Vec<Found>) -> Vec<Device> {
             firmware: firmware(&ids),
             ids,
             problem: parts.iter().map(|f| f.problem).max().unwrap_or(0),
+            parts,
         });
     }
     out.sort_by(|a, b| (a.problem == 0, a.group, a.name.to_lowercase()).cmp(&(b.problem == 0, b.group, b.name.to_lowercase())));
@@ -353,6 +409,7 @@ pub fn advice(o: &Offer, d: Option<&Device>) -> Advice {
     }
     match d {
         Some(d) if d.problem != 0 => Advice::Repairs,
+        _ if o.newer => Advice::Newer,
         // Les pilotes de base de Windows portent une date fixe de 2006.
         Some(d) if d.provider != "Microsoft" && d.date.zip(o.date).is_some_and(|(have, new)| new <= have) => Advice::Older,
         _ => Advice::Newer,
@@ -395,8 +452,14 @@ pub fn problem_text(n: u32) -> String {
     format!("{t} (code {n})")
 }
 
+/// Révision qui désigne un pilote du catalogue, à télécharger sans passer par Windows Update.
+pub const CATALOG: i32 = -1;
+
 /// Commande de l'installation, relue ensuite avec droits d'administrateur : « guid:révision », plus « :L » si la licence est acceptée.
 pub fn command(o: &Offer) -> String {
+    if o.source == Source::Catalog {
+        return format!("{}:{CATALOG}", o.id);
+    }
     format!("{}:{}{}", o.id, o.revision, if o.license.is_some() { ":L" } else { "" })
 }
 
@@ -425,8 +488,23 @@ pub const PARTIAL: u32 = 4;
 pub const NOT_FOUND: u32 = 10;
 pub const DOWNLOAD_FAILED: u32 = 11;
 pub const INSTALL_FAILED: u32 = 12;
+/// Windows a comparé et préféré garder le pilote en place.
+pub const KEPT: u32 = 13;
 /// Ajouté si Windows n'a pas créé de point de restauration.
 pub const NO_RESTORE: u32 = 100;
+
+/// Résume plusieurs installations en un seul code.
+pub fn combine(codes: &[u32]) -> u32 {
+    let good = |c: &&u32| matches!(**c, DONE | DONE_RESTART | KEPT);
+    let n = codes.iter().filter(good).count();
+    if n == 0 {
+        return codes.first().copied().unwrap_or(NOT_FOUND);
+    }
+    if n < codes.len() {
+        return PARTIAL;
+    }
+    if codes.contains(&DONE_RESTART) { DONE_RESTART } else if codes.contains(&DONE) { DONE } else { KEPT }
+}
 
 /// Résultat à afficher : (réussi, redémarrage nécessaire, texte).
 pub fn outcome(code: u32) -> (bool, bool, String) {
@@ -435,8 +513,9 @@ pub fn outcome(code: u32) -> (bool, bool, String) {
         DONE => (true, false, "Pilotes installés."),
         DONE_RESTART => (true, true, "Pilotes installés. Redémarre le PC pour finir."),
         PARTIAL => (false, true, "Une partie des pilotes est installée, une autre a échoué. Redémarre le PC, puis cherche à nouveau."),
-        NOT_FOUND => (false, false, "Windows Update ne propose plus ces pilotes. Relance la recherche."),
+        NOT_FOUND => (false, false, "Microsoft ne propose plus ces pilotes. Relance la recherche."),
         DOWNLOAD_FAILED => (false, false, "Le téléchargement a échoué. Rien n'a changé."),
+        KEPT => (true, false, "Windows a comparé les deux et garde ton pilote actuel, qu'il juge mieux adapté."),
         INSTALL_FAILED => (false, false, "Windows a refusé l'installation. Le pilote précédent reste en place."),
         _ => (false, false, "L'installation s'est arrêtée avant la fin."),
     };
@@ -449,7 +528,13 @@ pub struct Hub {
     pub listed: bool,
     pub offers: Option<Vec<Offer>>,
     /// Ce qui se passe en ce moment.
-    pub busy: Option<&'static str>,
+    pub busy: Option<String>,
+    /// Appareils comparés à une source : nom, et ce qui a été constaté.
+    pub checked: Vec<(String, String)>,
+    /// Sources qui n'ont pas répondu.
+    pub failed: Vec<String>,
+    /// Demande d'arrêt d'une recherche ou d'un téléchargement.
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub message: Option<(bool, String)>,
     pub restart: bool,
     /// Fabricant et modèle de la carte mère.
@@ -468,6 +553,7 @@ pub fn demo() -> (Vec<Found>, Vec<Offer>) {
         date: Some(date),
         ids: vec![id.into()],
         problem,
+        ..Default::default()
     };
     let devices = vec![
         f("NVIDIA GeForce RTX 3070", "Display", "NVIDIA", "32.0.15.6094", (2026, 8, 14), "PCI\\VEN_10DE&DEV_2484&SUBSYS_404C1458&REV_A1", 0),
@@ -496,6 +582,24 @@ pub fn demo() -> (Vec<Found>, Vec<Offer>) {
         o(1, "ASMedia - USB - 1.16.67.1", "ASMedia", "USB", "PCI\\VEN_1B21&DEV_2142", (2025, 5, 20), 1_900_000),
         o(2, "Realtek Semiconductor Corp. - Net - 11.29.50.202", "Realtek", "Networking", "PCI\\VEN_10EC&DEV_8125", (2026, 2, 2), 2_800_000),
         o(3, "NVIDIA - Display - 32.0.15.6070", "NVIDIA", "Video", "PCI\\VEN_10DE&DEV_2484", (2026, 5, 2), 910_000_000),
+        Offer {
+            source: Source::Nvidia,
+            get: Get::Setup { url: "https://fr.download.nvidia.com/demo.exe".into(), sha1: None, signer: "NVIDIA Corporation" },
+            have: "560.94".into(),
+            version: "621.47".into(),
+            newer: true,
+            notes: Some("https://www.nvidia.com/drivers/".into()),
+            ..o(4, "NVIDIA GeForce Game Ready 621.47", "NVIDIA", "Video", "PCI\\VEN_10DE&DEV_2484", (2026, 12, 1), 1_116_000_000)
+        },
+        Offer {
+            source: Source::Amd,
+            get: Get::Page("https://www.amd.com/en/support/downloads/drivers.html/chipsets/am4/b550.html".into()),
+            model: "Chipset AMD B550".into(),
+            have: "8.05.04.516".into(),
+            version: "8.11.26.148".into(),
+            newer: true,
+            ..o(5, "Pilotes du chipset AMD 8.11.26.148", "AMD", "System", "", (2026, 12, 3), 0)
+        },
     ];
     (devices, offers)
 }
@@ -520,7 +624,7 @@ mod tests {
         let g = target(&offers[1], &d).unwrap();
         assert_eq!(g.name, "Realtek PCIe 2.5GbE Family Controller");
         assert_eq!(g.catalog_url().unwrap(), "https://www.catalog.update.microsoft.com/Search.aspx?q=PCI%5CVEN%5F10EC%26DEV%5F8125");
-        assert_eq!(offers.iter().map(|o| advice(o, target(o, &d))).collect::<Vec<_>>(), [Advice::Repairs, Advice::Newer, Advice::Older]);
+        assert_eq!(offers.iter().map(|o| advice(o, target(o, &d))).collect::<Vec<_>>(), [Advice::Repairs, Advice::Newer, Advice::Older, Advice::Newer, Advice::Newer]);
         assert_eq!(advice(&Offer { class: "Firmware".into(), ..Default::default() }, None), Advice::Firmware);
         assert_eq!(nice_version("32.0.15.6094", vendor_of("PCI\\VEN_10DE&DEV_2484")), "560.94");
     }
@@ -541,6 +645,7 @@ mod tests {
         assert_eq!(ole_date(38_889.0), Some((2006, 6, 21)));
         assert_eq!(ole_date(0.0), None);
         assert_eq!((outcome(3).0, outcome(3).1, outcome(103).0), (true, true, true));
+        assert_eq!([&[DONE, KEPT][..], &[KEPT], &[DONE, DONE_RESTART], &[DONE, INSTALL_FAILED], &[DOWNLOAD_FAILED], &[]].map(combine), [DONE, KEPT, DONE_RESTART, PARTIAL, DOWNLOAD_FAILED, NOT_FOUND]);
         assert!(outcome(103).2.contains("point de restauration") && !outcome(12).0 && !outcome(999).0);
     }
 
@@ -568,6 +673,16 @@ mod tests {
             println!("{:?} | {} | {:?} | {} | {} | {:?} | {:?} | {}", d.group, d.name, d.vendor.map(|v| v.name), d.provider, d.version, d.date, d.firmware, d.problem);
         }
         assert!(!d.is_empty());
+        let pc = crate::platform::pc();
+        println!("{pc:?}");
+        assert!(pc.build > 10_000);
+        // La vérification de signature accepte un vrai programme signé, et lui seul.
+        let signed = std::path::Path::new(r"C:\Program Files\PowerShell\7\pwsh.exe");
+        if signed.exists() {
+            assert_eq!(crate::platform::signed_by(signed, "Microsoft"), Ok(()));
+            println!("{:?}", crate::platform::signed_by(signed, "NVIDIA Corporation").unwrap_err());
+        }
+        assert!(crate::platform::signed_by(&std::env::current_exe().unwrap(), "Microsoft").is_err());
         match crate::platform::driver_search() {
             Ok(o) => {
                 println!("{} proposition(s)", o.len());

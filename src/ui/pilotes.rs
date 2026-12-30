@@ -1,7 +1,7 @@
 //! Page des pilotes : appareils du PC, mises à jour officielles et sites des fabricants.
 
 use super::*;
-use crate::pilotes::{self as hub, Advice, Device, Group};
+use crate::pilotes::{self as hub, Advice, Device, Get, Group, Offer, Source};
 
 /// Le choix affiché diffère-t-il de celui qui est retenu ?
 fn toggled(on: &bool, can: bool, off: &[String], id: &String) -> bool {
@@ -12,7 +12,7 @@ impl App {
     /// Lit les appareils hors de l'interface.
     fn list_drivers(&self, s: &mut State) {
         s.hub.listed = true;
-        s.hub.busy = Some("Lecture des appareils…");
+        s.hub.busy = Some("Lecture des appareils…".into());
         let (shared, ctx, demo) = (self.shared.clone(), self.ctx.clone(), s.demo);
         std::thread::spawn(move || {
             let (found, board) = if demo { (hub::demo().0, ("Gigabyte Technology Co., Ltd.".to_string(), "B550 AORUS ELITE".to_string())) } else { (crate::platform::devices(), crate::platform::board()) };
@@ -24,29 +24,103 @@ impl App {
     }
 
     fn search_drivers(&mut self, s: &mut State) {
-        s.hub.busy = Some("Windows Update cherche les pilotes. Cela peut prendre une minute ou deux…");
+        use std::sync::atomic::Ordering::Relaxed;
+        s.hub.busy = Some("Préparation…".into());
         s.hub.message = None;
+        s.hub.offers = None;
+        s.hub.checked.clear();
+        s.hub.failed.clear();
+        s.hub.stop.store(false, Relaxed);
         self.drv_confirm = false;
-        let (shared, ctx, demo) = (self.shared.clone(), self.ctx.clone(), s.demo);
+        let (shared, ctx, demo, stop) = (self.shared.clone(), self.ctx.clone(), s.demo, s.hub.stop.clone());
         std::thread::spawn(move || {
+            let step = |t: String| {
+                shared.lock().hub.busy = Some(t);
+                ctx.request_repaint();
+            };
+            if demo {
+                for t in ["NVIDIA…", "AMD, chipset B550…", "Catalogue Microsoft, 2 sur 5 : Realtek High Definition Audio"] {
+                    step(t.into());
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                let mut s = shared.lock();
+                let list = hub::demo().1;
+                let (wu, own): (Vec<_>, Vec<_>) = list.into_iter().partition(|o| o.source == Source::WindowsUpdate);
+                s.hub.offers = Some(crate::sources::merge(wu, own, &s.hub.devices));
+                s.hub.checked = vec![("MediaTek Wi-Fi 6E MT7922".into(), "Rien de plus récent pour cet appareil dans le catalogue Microsoft".into()), ("Realtek High Definition Audio".into(), "Rien de plus récent pour cet appareil dans le catalogue Microsoft".into())];
+                s.hub.busy = None;
+                ctx.request_repaint();
+                return;
+            }
+            // Windows Update prend souvent une minute : il cherche pendant que les autres sources répondent.
+            let update = std::thread::spawn(crate::platform::driver_search);
+            let devs = hub::tidy(crate::platform::devices());
+            let pc = crate::platform::pc();
+            let mut web = crate::sources::Web::default();
+            let mut r = crate::sources::search(&pc, &devs, &mut |m, u, b| web.fetch(m, u, b), &step, &stop);
+            step("Windows Update termine sa recherche…".into());
+            let wu = match update.join() {
+                Ok(Ok(v)) => v,
+                Ok(Err(e)) => {
+                    r.failed.push(format!("Windows Update : {}", e.trim_end_matches('.')));
+                    vec![]
+                }
+                Err(_) => vec![],
+            };
+            let offers = crate::sources::merge(wu, r.offers, &devs);
+            let mut s = shared.lock();
+            s.note(format!("Pilotes : {} proposition(s), {} appareil(s) comparé(s){}", offers.len(), r.checked.len(), if r.failed.is_empty() { String::new() } else { format!(" ; sans réponse : {}", r.failed.join(" ; ")) }));
+            (s.hub.devices, s.hub.offers, s.hub.checked, s.hub.failed, s.hub.busy) = (devs, Some(offers), r.checked, r.failed, None);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Télécharge l'installateur du fabricant, vérifie qui l'a signé, puis l'ouvre.
+    fn run_setup(&mut self, s: &mut State, o: &Offer) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let Get::Setup { url, sha1, signer } = o.get.clone() else { return };
+        let title = o.title.clone();
+        s.hub.busy = Some(format!("Téléchargement de {title}…"));
+        s.hub.message = None;
+        s.hub.stop.store(false, Relaxed);
+        let (shared, ctx, demo, stop) = (self.shared.clone(), self.ctx.clone(), s.demo, s.hub.stop.clone());
+        std::thread::spawn(move || {
+            let last = std::cell::Cell::new(Instant::now());
+            let progress = |done: usize, total: usize| {
+                if last.get().elapsed() > Duration::from_millis(250) {
+                    last.set(Instant::now());
+                    let t = if total > 0 { format!("{} %, {} sur {}", done as u64 * 100 / total as u64, bytes(done as u64), bytes(total as u64)) } else { bytes(done as u64) };
+                    shared.lock().hub.busy = Some(format!("Téléchargement de {title} : {t}"));
+                    ctx.request_repaint();
+                }
+            };
             let r = if demo {
                 std::thread::sleep(Duration::from_millis(900));
-                Ok(hub::demo().1)
+                Err("démonstration".to_string())
             } else {
-                crate::platform::driver_search()
+                crate::sources::setup(&url, sha1.as_deref(), &crate::config::Config::dir().join("pilotes-telecharges"), &progress, &stop).and_then(|f| {
+                    shared.lock().hub.busy = Some("Vérification de la signature…".into());
+                    if let Err(e) = crate::platform::signed_by(&f, signer) {
+                        let _ = std::fs::remove_file(&f);
+                        return Err(format!("{e}, donc le fichier a été effacé"));
+                    }
+                    crate::platform::launch(&f.to_string_lossy())
+                })
             };
             let mut s = shared.lock();
             s.hub.busy = None;
-            match r {
-                Ok(v) => s.hub.offers = Some(v),
-                Err(e) => s.hub.message = Some((false, format!("Recherche impossible : {}.", e.trim_end_matches('.')))),
-            }
+            let m = match r {
+                Ok(()) => (true, format!("{title} est ouvert, avec une signature valide. Suis son installateur, puis relance la recherche.")),
+                Err(e) => (false, format!("{title} n'a pas été ouvert : {e}.")),
+            };
+            s.note(format!("Pilotes : {}", m.1));
+            s.hub.message = Some(m);
             ctx.request_repaint();
         });
     }
 
     fn install_drivers(&mut self, s: &mut State, list: String) {
-        s.hub.busy = Some("Windows télécharge et installe. N'éteins pas le PC ; l'écran ou le réseau peuvent couper quelques secondes…");
+        s.hub.busy = Some("Windows télécharge et installe. N'éteins pas le PC ; l'écran ou le réseau peuvent couper quelques secondes…".into());
         s.hub.message = None;
         let (shared, ctx, demo) = (self.shared.clone(), self.ctx.clone(), s.demo);
         std::thread::spawn(move || {
@@ -94,7 +168,7 @@ impl App {
                         (n, b) => format!("{n} appareils, dont {b} avec un problème"),
                     };
                     ui.label(RichText::new(t).font(display(22.0)));
-                    dim(ui, "La recherche passe par Windows Update, où NVIDIA, AMD, Intel, Realtek, MediaTek et les autres publient leurs pilotes signés. Rien ne s'installe sans ton accord.");
+                    dim(ui, "OpenPeriph demande directement à NVIDIA, AMD et Intel, puis compare tes autres appareils au catalogue complet de Microsoft et à Windows Update. Rien ne s'installe sans ton accord.");
                 });
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     ui.add_enabled_ui(s.hub.busy.is_none(), |ui| {
@@ -106,12 +180,19 @@ impl App {
                     });
                 });
             });
-            if let Some(b) = s.hub.busy {
+            if let Some(b) = s.hub.busy.clone() {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(b);
+                    ui.label(&b);
+                    let can = b.starts_with("Téléchargement") || b.starts_with("Catalogue");
+                    if can && ui.button("Arrêter").clicked() {
+                        s.hub.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
                 });
+            }
+            for f in &s.hub.failed {
+                ui.label(RichText::new(format!("Sans réponse. {f}.")).color(WARN).size(13.5));
             }
             if let Some((ok, m)) = &s.hub.message {
                 ui.label(RichText::new(m).color(if *ok { GOOD } else { WARN }));
@@ -129,43 +210,55 @@ impl App {
     fn offers(&mut self, ui: &mut Ui, s: &mut State) {
         let Some(list) = s.hub.offers.clone() else { return };
         card(ui, |ui| {
+            let seen = s.hub.checked.len();
             if list.is_empty() {
-                title(ui, "Aucune mise à jour proposée");
-                dim(ui, "Windows Update n'a rien de mieux pour ce PC. Une carte graphique peut avoir plus récent sur le site de son fabricant, plus bas.");
+                title(ui, if seen > 0 { "Tout est à jour" } else { "Aucune mise à jour trouvée" });
+                dim(ui, match seen {
+                    0 => "Aucun appareil n'a pu être comparé.".to_string(),
+                    1 => "1 appareil comparé. Ouvre ses détails, plus bas, pour voir la réponse reçue.".into(),
+                    n => format!("{n} appareils comparés. Ouvre les détails d'un appareil, plus bas, pour voir la réponse reçue."),
+                });
                 return;
             }
             title(ui, "Mises à jour proposées");
             let mut chosen = vec![];
             let mut blocked = false;
+            let mut act = None;
             for o in &list {
                 ui.separator();
                 let d = hub::target(o, &s.hub.devices);
                 let adv = hub::advice(o, d);
-                let can = matches!(adv, Advice::Repairs | Advice::Newer);
-                let mut on = can && !self.drv_off.contains(&o.id);
+                let by_windows = o.get == Get::Windows;
+                let can = by_windows && matches!(adv, Advice::Repairs | Advice::Newer);
+                // Un pilote prévu pour la puce, mais pas pour cette carte, attend un choix volontaire.
+                let quiet = o.generic && adv == Advice::Newer;
+                let mut on = can && (quiet == self.drv_off.contains(&o.id));
                 ui.horizontal(|ui| {
+                    if !by_windows {
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_enabled_ui(s.hub.busy.is_none(), |ui| {
+                                let t = match &o.get { Get::Page(_) => format!("Ouvrir la page {}", o.source.name()), _ => "Télécharger et ouvrir".into() };
+                                if primary(ui, &t).clicked() {
+                                    act = Some((o.clone(), false));
+                                }
+                            });
+                            if o.notes.is_some() && matches!(o.get, Get::Setup { .. }) && ui.button("Nouveautés").clicked() {
+                                act = Some((o.clone(), true));
+                            }
+                            ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| offer_text(ui, o, d, adv));
+                        });
+                        return;
+                    }
                     ui.add_enabled_ui(can && s.hub.busy.is_none(), |ui| {
-                        if toggle(ui, &mut on, "Installer ce pilote").changed() || toggled(&on, can, &self.drv_off, &o.id) {
+                        if toggle(ui, &mut on, "Installer ce pilote").changed() || toggled(&on, can && !quiet, &self.drv_off, &o.id) {
                             self.drv_off.retain(|x| *x != o.id);
-                            if !on {
+                            if on == quiet {
                                 self.drv_off.push(o.id.clone());
                             }
                         }
                     });
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(d.map_or(if o.model.is_empty() { &o.title } else { &o.model }, |d| &d.name)).font(semi(15.0)));
-                        let size = if o.size > 0 { format!(", {}", bytes(o.size)) } else { String::new() };
-                        dim(ui, format!("{}{}{size}", o.title, o.date.map_or(String::new(), |x| format!(", du {}", hub::date_text(x)))));
-                        let (c, t) = match adv {
-                            Advice::Repairs => (GOOD, "Répare un appareil sans pilote ou en erreur.".to_string()),
-                            Advice::Newer => (GOOD, match d.and_then(|d| d.date.map(|x| (d, x))) {
-                                Some((d, x)) if d.provider != "Microsoft" => format!("Plus récent que le tien ({}, du {}).", hub::nice_version(&d.version, d.vendor), hub::date_text(x)),
-                                _ => "Pilote du fabricant, à la place de celui de Windows.".into(),
-                            }),
-                            Advice::Older => (WARN, "Plus ancien que le tien : garde ton pilote actuel.".into()),
-                            Advice::Firmware => (WARN, "Micrologiciel ou BIOS : à installer depuis Windows Update, PC branché sur le secteur.".into()),
-                        };
-                        ui.label(RichText::new(t).color(c).size(13.5));
+                        offer_lines(ui, o, d, adv);
                         if let Some(l) = o.license.as_ref().filter(|_| on) {
                             ui.collapsing("Licence du fabricant", |ui| {
                                 ScrollArea::vertical().id_salt(("licence", &o.id)).max_height(160.0).show(ui, |ui| ui.label(l));
@@ -184,6 +277,16 @@ impl App {
                 if on {
                     chosen.push(hub::command(o));
                 }
+            }
+            if let Some((o, notes)) = act {
+                match (&o.get, notes) {
+                    (Get::Setup { .. }, false) => self.run_setup(s, &o),
+                    (Get::Page(u), _) => self.open(u),
+                    _ => self.open(o.notes.as_deref().unwrap_or("")),
+                }
+            }
+            if !list.iter().any(|o| o.get == Get::Windows) {
+                return;
             }
             ui.separator();
             ui.horizontal(|ui| {
@@ -270,6 +373,13 @@ impl App {
                     if open {
                         ui.add_space(2.0);
                         let line = |a: &str, b: &str| if b.is_empty() { String::new() } else { format!("{a} : {b}\n") };
+                        if let Some((_, t)) = s.hub.checked.iter().find(|c| c.0 == d.name) {
+                            ui.horizontal(|ui| {
+                                let new = t.contains("disponible");
+                                ui.label(icon(if new { icons::DOWNLOAD } else { icons::CHECK }, 14.0).color(if new { WARN } else { GOOD }));
+                                ui.label(t);
+                            });
+                        }
                         dim(ui, format!("{}{}{}{}{}", line("Fabricant", if d.maker.starts_with('(') { "" } else { &d.maker }), line("Pilote", &format!("{} {}", d.provider, d.version)), line("Micrologiciel", d.firmware.as_deref().unwrap_or("")), line("Identifiant", d.ids.first().map_or("", |x| x)), "").trim_end());
                         ui.horizontal_wrapped(|ui| {
                             if let Some(v) = d.vendor {
@@ -290,9 +400,40 @@ impl App {
             });
         }
         if let Some(u) = open_url {
-            if let Err(e) = crate::platform::launch(&u) {
-                self.say(format!("Ouverture impossible : {e}"));
-            }
+            self.open(&u);
         }
     }
+
+    fn open(&mut self, url: &str) {
+        if !url.starts_with("https://") {
+            return;
+        }
+        if let Err(e) = crate::platform::launch(url) {
+            self.say(format!("Ouverture impossible : {e}"));
+        }
+    }
+}
+
+fn offer_text(ui: &mut Ui, o: &Offer, d: Option<&Device>, adv: Advice) {
+    ui.vertical(|ui| offer_lines(ui, o, d, adv));
+}
+
+/// Nom de l'appareil, pilote proposé, et pourquoi.
+fn offer_lines(ui: &mut Ui, o: &Offer, d: Option<&Device>, adv: Advice) {
+    ui.label(RichText::new(d.map_or(if o.model.is_empty() { &o.title } else { &o.model }, |d| &d.name)).font(semi(15.0)));
+    let size = if o.size > 0 { format!(", {}", bytes(o.size)) } else { String::new() };
+    dim(ui, format!("{}{}{size}, {}", o.title, o.date.map_or(String::new(), |x| format!(", du {}", hub::date_text(x))), o.source.name()));
+    let (c, t) = match adv {
+        Advice::Repairs => (GOOD, "Répare un appareil sans pilote ou en erreur.".to_string()),
+        Advice::Newer if o.generic => (WARN, format!("Plus récent, mais prévu pour la puce en général, pas pour ta carte précise{}. À activer seulement si tu as un problème.", if o.have.is_empty() { String::new() } else { format!(" (tu as {})", o.have) })),
+        Advice::Newer if !o.have.is_empty() => (GOOD, format!("Tu as la version {}.", o.have)),
+        Advice::Newer => (GOOD, match d.and_then(|d| d.date.map(|x| (d, x))) {
+            Some((d, x)) if d.provider != "Microsoft" => format!("Plus récent que le tien ({}, du {}).", hub::nice_version(&d.version, d.vendor), hub::date_text(x)),
+            Some(_) => "Pilote du fabricant, à la place de celui de Windows.".into(),
+            None => "Pas encore installé sur ce PC.".into(),
+        }),
+        Advice::Older => (WARN, "Plus ancien que le tien : garde ton pilote actuel.".into()),
+        Advice::Firmware => (WARN, "Micrologiciel ou BIOS : à installer depuis Windows Update, PC branché sur le secteur.".into()),
+    };
+    ui.label(RichText::new(t).color(c).size(13.5));
 }

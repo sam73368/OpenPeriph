@@ -6,7 +6,7 @@ Une seule application pour l'éclairage et les réglages de tes périphériques 
 SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
 100 % Rust, sans publicité, sans compte. OpenPeriph utilise le réseau pour deux choses : les lumières que tu
 ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable). La recherche
-de pilotes, elle, est faite par Windows Update, seulement quand tu la demandes.
+de pilotes, seulement quand tu la demandes, interroge NVIDIA, AMD, Intel et Microsoft : elle leur envoie le modèle des puces, rien d'autre.
 
 ![OpenPeriph : le bureau, la page du clavier, le casque et les modèles pris en charge](docs/apercu.png)
 
@@ -43,8 +43,9 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
 - **Casque (Arctis 5) :** égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
 - **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
-- **Pilotes :** liste tous les appareils du PC, signale ceux en erreur, et cherche par Windows Update les pilotes signés publiés par NVIDIA,
-  AMD, Intel, Realtek, MediaTek, Qualcomm, Broadcom et les autres. Une centaine de fabricants reconnus, avec recherche du modèle sur leur site officiel.
+- **Pilotes :** compare chaque appareil du PC aux dernières versions de NVIDIA, d'AMD (chipset et Radeon) et d'Intel, au catalogue complet de
+  Microsoft et à Windows Update. Un pilote n'est proposé que s'il nomme ton appareil exact. Les installateurs de NVIDIA et d'Intel sont
+  vérifiés (signature du fabricant) avant de s'ouvrir ; ceux d'AMD se prennent sur sa page. Les BIOS et micrologiciels ne sont jamais installés.
 - **Mon PC :** processeur, mémoire, carte graphique NVIDIA, réseau, disques.
 - **Touches et macros :** clique sur une touche du clavier dessiné, comme dans PowerToys. Elle peut en devenir une autre, lancer une commande
   (éteindre toutes les lumières, par exemple), écrire un texte, ouvrir un programme ou jouer une
@@ -121,7 +122,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.10.0 && git push origin v1.10.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.11.0 && git push origin v1.11.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -165,6 +166,7 @@ src/
   clavier.rs         disposition des touches de chaque clavier, d'après ses lumières
   formes.rs          forme de chaque souris, casque et tapis
   photos.rs          photos prises par l'utilisateur
+  sources.rs         pilotes chez NVIDIA, AMD, Intel et dans le catalogue Microsoft
   conflits.rs        logiciels qui commandent les mêmes appareils
   config.rs          réglages et profils (TOML)
   oled.rs            pages de l'écran du clavier

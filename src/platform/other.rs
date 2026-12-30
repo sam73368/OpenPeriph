@@ -302,3 +302,9 @@ pub fn board() -> (String, String) {
 pub fn pick_image() -> Option<std::path::PathBuf> {
     std::env::var_os("OPENPERIPH_PHOTO").map(Into::into)
 }
+pub fn pc() -> crate::sources::Pc {
+    Default::default()
+}
+pub fn signed_by(_file: &std::path::Path, _who: &str) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}

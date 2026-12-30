@@ -1219,6 +1219,12 @@ fn report(s: &State) -> String {
     for h in &s.hid {
         o += &format!("{}  {}{}\n", h.id, h.text, if h.supported { "  [pris en charge]" } else { "" });
     }
+    if let Some(l) = &s.hub.offers {
+        o += "\nRecherche de pilotes\n";
+        l.iter().for_each(|x| o += &format!("+ {} [{}] version={} en place={} date={:?} générique={} {}\n", x.title, x.source.name(), x.version, x.have, x.date, x.generic, x.hardware));
+        s.hub.checked.iter().for_each(|c| o += &format!("- {} : {}\n", c.0, c.1));
+        s.hub.failed.iter().for_each(|f| o += &format!("! {f}\n"));
+    }
     o += "\nJournal\n";
     for l in &s.log {
         o += &format!("{l}\n");
