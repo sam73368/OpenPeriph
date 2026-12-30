@@ -12,6 +12,7 @@ mod bureau;
 mod conflits;
 mod maj;
 mod pages;
+mod pilotes;
 mod recherche;
 mod reseau;
 mod touches;
@@ -36,6 +37,7 @@ pub enum Page {
     Camera,
     Audio,
     Pc,
+    Drivers,
     Profiles,
     Keys,
     Net,
@@ -44,9 +46,9 @@ pub enum Page {
     Help,
 }
 
-const ALL_PAGES: [Page; 15] = [
+const ALL_PAGES: [Page; 16] = [
     Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
-    Page::Pc, Page::Profiles, Page::Keys, Page::Net, Page::Alerts, Page::Settings, Page::Help,
+    Page::Pc, Page::Drivers, Page::Profiles, Page::Keys, Page::Net, Page::Alerts, Page::Settings, Page::Help,
 ];
 
 pub struct App {
@@ -106,6 +108,12 @@ pub struct App {
     backups: Option<(Instant, Vec<std::path::PathBuf>)>,
     /// Aide affichée quand une touche reste muette pendant le test.
     mute_help: bool,
+    /// Pilotes décochés, licences acceptées, détail ouvert, filtre, confirmation.
+    drv_off: Vec<String>,
+    drv_license: Vec<String>,
+    drv_open: Option<usize>,
+    drv_find: String,
+    drv_confirm: bool,
     testing: bool,
     /// Amener le rôle qui vient de s'ouvrir à l'écran.
     reveal: bool,
@@ -164,6 +172,11 @@ impl App {
             draft: None,
             backups: None,
             mute_help: false,
+            drv_off: vec![],
+            drv_license: vec![],
+            drv_open: None,
+            drv_find: String::new(),
+            drv_confirm: false,
             testing: false,
             reveal: false,
             picture: None,
@@ -192,6 +205,7 @@ impl App {
         s.last_key = None;
         s.probe = Default::default();
         self.mute_help = false;
+        self.drv_confirm = false;
     }
 
     /// Y a-t-il un message à montrer au-dessus du bureau ?
@@ -294,6 +308,7 @@ impl eframe::App for App {
                                 Page::Camera => self.camera(ui, s),
                                 Page::Audio => self.audio(ui, s),
                                 Page::Pc => self.pc(ui, s),
+                                Page::Drivers => self.drivers(ui, s),
                                 Page::Profiles => self.profiles(ui, s),
                                 Page::Keys => self.hotkeys(ui, s),
                                 Page::Net => self.net(ui, s),

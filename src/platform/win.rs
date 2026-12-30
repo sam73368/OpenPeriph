@@ -332,6 +332,11 @@ pub fn stop_service(pid: u32) {
 /// Relance OpenPeriph en administrateur avec `args` et attend la fin. Windows demande
 /// lui-même l'accord ; sans lui, rien ne se passe.
 pub fn run_as_admin(args: &str) -> std::result::Result<(), String> {
+    run_as_admin_for(args, 45_000).map(|_| ())
+}
+
+/// Comme `run_as_admin`, avec un délai choisi. Retourne le code de fin, `None` si le délai est dépassé.
+pub fn run_as_admin_for(args: &str, ms: u32) -> std::result::Result<Option<u32>, String> {
     use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (exe, args) = (HSTRING::from(exe.as_os_str()), HSTRING::from(args));
@@ -353,11 +358,13 @@ pub fn run_as_admin(args: &str) -> std::result::Result<(), String> {
         }
         r.map_err(|e| if e.code() == ERROR_CANCELLED.to_hresult() { "tu as refusé la demande de Windows".to_string() } else { err(e) })?;
         if !i.hProcess.is_invalid() {
-            WaitForSingleObject(i.hProcess, 45_000);
+            let mut code = 0;
+            let done = WaitForSingleObject(i.hProcess, ms) == WAIT_OBJECT_0 && GetExitCodeProcess(i.hProcess, &mut code).is_ok();
             let _ = CloseHandle(i.hProcess);
+            return Ok(done.then_some(code));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 fn snapshot() -> Vec<(u32, String)> {
@@ -1564,4 +1571,222 @@ pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut
     now.iter().for_each(|g| {
         set(*g, false);
     });
+}
+
+// ------------------------------------------------- Hub de pilotes
+
+/// Appareils présents, tels que le Gestionnaire de périphériques les connaît. Lecture seule.
+pub fn devices() -> Vec<crate::pilotes::Found> {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::*;
+    use windows::Win32::Devices::Properties::*;
+    let mut v = vec![];
+    unsafe {
+        let Ok(set) = SetupDiGetClassDevsW(None, PCWSTR::null(), None, DIGCF_ALLCLASSES | DIGCF_PRESENT) else { return v };
+        for i in 0..4096 {
+            let mut d = SP_DEVINFO_DATA { cbSize: size_of::<SP_DEVINFO_DATA>() as u32, ..Default::default() };
+            if SetupDiEnumDeviceInfo(set, i, &mut d).is_err() {
+                break;
+            }
+            let raw = |k: &DEVPROPKEY| {
+                let (mut kind, mut b, mut n) = (DEVPROPTYPE(0), vec![0u8; 4096], 0u32);
+                SetupDiGetDevicePropertyW(set, &d, k, &mut kind, Some(&mut b), Some(&mut n), 0).ok()?;
+                b.truncate(n as usize);
+                Some(b)
+            };
+            let texts = |k: &DEVPROPKEY| -> Vec<String> {
+                let b = raw(k).unwrap_or_default();
+                let w: Vec<u16> = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+                w.split(|c| *c == 0).filter(|p| !p.is_empty()).map(String::from_utf16_lossy).collect()
+            };
+            let text = |k: &DEVPROPKEY| texts(k).into_iter().next().unwrap_or_default();
+            let date = raw(&DEVPKEY_Device_DriverDate).filter(|b| b.len() == 8).and_then(|b| {
+                // Centaines de nanosecondes depuis 1601 ; la date COM commence en 1899.
+                let t = u64::from_le_bytes(b.try_into().ok()?);
+                crate::pilotes::ole_date(t as f64 / 864e9 - 109_205.0)
+            });
+            let (mut status, mut problem) = (CM_DEVNODE_STATUS_FLAGS(0), CM_PROB(0));
+            let known = CM_Get_DevNode_Status(&mut status, &mut problem, d.DevInst, 0) == CR_SUCCESS;
+            let name = text(&DEVPKEY_Device_FriendlyName);
+            v.push(crate::pilotes::Found {
+                name: if name.is_empty() { text(&DEVPKEY_Device_DeviceDesc) } else { name },
+                own_name: text(&DEVPKEY_Device_BusReportedDeviceDesc),
+                class: text(&DEVPKEY_Device_Class),
+                maker: text(&DEVPKEY_Device_Manufacturer),
+                provider: text(&DEVPKEY_Device_DriverProvider),
+                version: text(&DEVPKEY_Device_DriverVersion),
+                date,
+                ids: texts(&DEVPKEY_Device_HardwareIds),
+                problem: if known && status.0 & DN_HAS_PROBLEM.0 != 0 { problem.0 } else { 0 },
+            });
+        }
+        let _ = SetupDiDestroyDeviceInfoList(set);
+    }
+    v
+}
+
+mod maj {
+    use super::*;
+    use crate::pilotes::{self, Offer};
+    use windows::Win32::System::UpdateAgent::*;
+
+    /// Service « Microsoft Update », qui contient aussi les pilotes facultatifs.
+    const SERVICE: &str = "7971f918-a847-4430-9279-4a52d1efe18d";
+    const WANTED: &str = "IsInstalled=0 and Type='Driver' and IsHidden=0";
+
+    /// COM ouvert le temps d'une opération.
+    struct Com(bool);
+    impl Com {
+        fn open() -> Self {
+            Self(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
+        }
+    }
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    unsafe fn found(session: &IUpdateSession) -> Result<IUpdateCollection> {
+        unsafe {
+            let s = session.CreateUpdateSearcher()?;
+            // Tous les PC n'ont pas Microsoft Update : Windows Update prend alors le relais.
+            let more = s.SetServerSelection(ssOthers).and_then(|_| s.SetServiceID(&BSTR::from(SERVICE))).and_then(|_| s.Search(&BSTR::from(WANTED)));
+            let r = match more {
+                Ok(r) => r,
+                Err(_) => {
+                    let s = session.CreateUpdateSearcher()?;
+                    s.SetServerSelection(ssWindowsUpdate)?;
+                    s.Search(&BSTR::from(WANTED))?
+                }
+            };
+            r.Updates()
+        }
+    }
+
+    pub fn search() -> Result<Vec<Offer>> {
+        let _com = Com::open();
+        unsafe {
+            let session: IUpdateSession = CoCreateInstance(&UpdateSession, None, CLSCTX_INPROC_SERVER)?;
+            let list = found(&session)?;
+            let mut v = vec![];
+            for i in 0..list.Count()? {
+                let u = list.get_Item(i)?;
+                let id = u.Identity()?;
+                let d: Option<IWindowsDriverUpdate> = u.cast().ok();
+                let t = |f: &dyn Fn(&IWindowsDriverUpdate) -> Result<BSTR>| d.as_ref().and_then(|d| f(d).ok()).map(|b| b.to_string()).unwrap_or_default();
+                v.push(Offer {
+                    id: id.UpdateID()?.to_string().to_lowercase(),
+                    revision: id.RevisionNumber()?,
+                    title: u.Title()?.to_string(),
+                    maker: t(&|d| d.DriverManufacturer()),
+                    model: t(&|d| d.DriverModel()),
+                    class: t(&|d| d.DriverClass()),
+                    hardware: t(&|d| d.DriverHardwareID()),
+                    date: d.as_ref().and_then(|d| d.DriverVerDate().ok()).and_then(pilotes::ole_date),
+                    size: u.MaxDownloadSize().map(|n| n.Anonymous2.Lo64).unwrap_or(0),
+                    license: if u.EulaAccepted().is_ok_and(|a| !a.as_bool()) { Some(u.EulaText().map(|b| b.to_string()).unwrap_or_default()) } else { None },
+                });
+            }
+            Ok(v)
+        }
+    }
+
+    /// Demande un point de restauration à Windows, par son propre outil.
+    fn restore_point() -> bool {
+        use std::os::windows::process::CommandExt;
+        let mut b = [0u16; 260];
+        let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut b)) } as usize;
+        let ps = std::path::PathBuf::from(String::from_utf16_lossy(&b[..n.min(b.len())])).join("WindowsPowerShell\\v1.0\\powershell.exe");
+        std::process::Command::new(ps)
+            .args(["-NoProfile", "-NonInteractive", "-Command", "Checkpoint-Computer -Description 'OpenPeriph : avant les pilotes' -RestorePointType DEVICE_DRIVER_INSTALL -ErrorAction Stop"])
+            .creation_flags(0x0800_0000)
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    unsafe fn install_all(list: &[(String, i32, bool)]) -> std::result::Result<u32, u32> {
+        use pilotes::*;
+        unsafe {
+            let session: IUpdateSession = CoCreateInstance(&UpdateSession, None, CLSCTX_INPROC_SERVER).map_err(|_| NOT_FOUND)?;
+            let all = found(&session).map_err(|_| NOT_FOUND)?;
+            let new = || CoCreateInstance::<_, IUpdateCollection>(&UpdateCollection, None, CLSCTX_INPROC_SERVER);
+            let wanted = new().map_err(|_| NOT_FOUND)?;
+            for i in 0..all.Count().unwrap_or(0) {
+                let Ok(u) = all.get_Item(i) else { continue };
+                let Ok(id) = u.Identity() else { continue };
+                let key = (id.UpdateID().map(|b| b.to_string().to_lowercase()).unwrap_or_default(), id.RevisionNumber().unwrap_or(-1));
+                let Some(x) = list.iter().find(|x| x.0 == key.0 && x.1 == key.1) else { continue };
+                if u.EulaAccepted().is_ok_and(|a| !a.as_bool()) {
+                    // Seulement si l'utilisateur a accepté la licence dans la fenêtre.
+                    if !x.2 || u.AcceptEula().is_err() {
+                        continue;
+                    }
+                }
+                let _ = wanted.Add(&u);
+            }
+            if wanted.Count().unwrap_or(0) == 0 {
+                return Err(NOT_FOUND);
+            }
+            let d = session.CreateUpdateDownloader().map_err(|_| DOWNLOAD_FAILED)?;
+            d.SetUpdates(&wanted).map_err(|_| DOWNLOAD_FAILED)?;
+            d.Download().map_err(|_| DOWNLOAD_FAILED)?;
+            let ready = new().map_err(|_| DOWNLOAD_FAILED)?;
+            for i in 0..wanted.Count().unwrap_or(0) {
+                if let Some(u) = wanted.get_Item(i).ok().filter(|u| u.IsDownloaded().is_ok_and(|x| x.as_bool())) {
+                    let _ = ready.Add(&u);
+                }
+            }
+            if ready.Count().unwrap_or(0) == 0 {
+                return Err(DOWNLOAD_FAILED);
+            }
+            let extra = if restore_point() { 0 } else { NO_RESTORE };
+            let run = || -> Result<u32> {
+                let i = session.CreateUpdateInstaller()?;
+                i.SetUpdates(&ready)?;
+                let r = i.Install()?;
+                let n = ready.Count()?;
+                let good = (0..n).filter(|k| r.GetUpdateResult(*k).and_then(|x| x.ResultCode()).is_ok_and(|c| c == orcSucceeded || c == orcSucceededWithErrors)).count();
+                Ok(match good {
+                    0 => INSTALL_FAILED,
+                    g if g < list.len() => PARTIAL,
+                    _ if r.RebootRequired()?.as_bool() => DONE_RESTART,
+                    _ => DONE,
+                })
+            };
+            Ok(run().unwrap_or(INSTALL_FAILED) + extra)
+        }
+    }
+
+    pub fn install(list: &[(String, i32, bool)]) -> u32 {
+        let _com = Com::open();
+        unsafe { install_all(list) }.unwrap_or_else(|e| e)
+    }
+}
+
+/// Pilotes plus adaptés proposés par Windows Update. Peut durer une minute.
+pub fn driver_search() -> std::result::Result<Vec<crate::pilotes::Offer>, String> {
+    maj::search().map_err(|e| match e.code().0 as u32 {
+        0x8024_402C | 0x8024_4022 | 0x8024_001E | 0x8007_2EE7 | 0x8007_2EFD => "impossible de joindre Windows Update".to_string(),
+        0x8007_0422 => "le service Windows Update est désactivé sur ce PC".to_string(),
+        _ => err(e),
+    })
+}
+
+/// Installe les pilotes choisis. Appelé dans la copie lancée en administrateur.
+pub fn driver_install(list: &[(String, i32, bool)]) -> u32 {
+    if list.is_empty() { crate::pilotes::NOT_FOUND } else { maj::install(list) }
+}
+
+/// Fabricant et modèle de la carte mère, écrits par le BIOS.
+pub fn board() -> (String, String) {
+    let read = |name: PCWSTR| unsafe {
+        let mut b = [0u16; 128];
+        let mut n = size_of_val(&b) as u32;
+        let ok = RegGetValueW(HKEY_LOCAL_MACHINE, w!(r"HARDWARE\DESCRIPTION\System\BIOS"), name, RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)).is_ok();
+        let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
+        if ok { String::from_utf16_lossy(&b[..end]).trim().to_string() } else { String::new() }
+    };
+    (read(w!("BaseBoardManufacturer")), read(w!("BaseBoardProduct")))
 }

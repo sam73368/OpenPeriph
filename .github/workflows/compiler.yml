@@ -21,6 +21,11 @@ jobs:
         shell: bash
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: cargo test --release --locked
+      # Vraie lecture des appareils et de Windows Update, sans rien installer. Informatif seulement.
+      - name: Pilotes sur un vrai Windows
+        continue-on-error: true
+        timeout-minutes: 8
+        run: cargo test --release --locked vrai_windows -- --ignored --nocapture
       - run: cargo build --release --locked
       - name: L'exe s'ouvre sur un Windows neuf
         shell: bash

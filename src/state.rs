@@ -158,6 +158,8 @@ pub struct State {
     pub want_rescan: bool,
     /// Recherche de lumières connectées : en cours, trouvées, message à afficher.
     pub net_busy: bool,
+    /// Appareils du PC et leurs pilotes.
+    pub hub: crate::pilotes::Hub,
     pub net_found: Vec<crate::drivers::reseau::Connected>,
     pub net_msg: Option<(bool, String)>,
     /// Vagues lancées en cliquant sur le bureau.

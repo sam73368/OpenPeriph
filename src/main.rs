@@ -16,6 +16,7 @@ mod keymap;
 mod macros;
 mod media;
 mod oled;
+mod pilotes;
 mod platform;
 mod sonde;
 mod state;
@@ -34,6 +35,11 @@ fn main() {
         let list = std::env::args().skip_while(|a| a != "--fermer").nth(1).unwrap_or_default();
         conflits::admin_main(&list);
         return;
+    }
+    // Relancé en administrateur pour installer des pilotes choisis dans la fenêtre.
+    if arg("--pilotes") {
+        let list = std::env::args().skip_while(|a| a != "--pilotes").nth(1).unwrap_or_default();
+        std::process::exit(platform::driver_install(&pilotes::parse(&list)) as i32);
     }
     // Après une mise à jour, l'ancien OpenPeriph est encore en train de se fermer.
     if !platform::single_instance(arg("--apres-maj")) {

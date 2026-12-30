@@ -185,6 +185,7 @@ impl App {
             Page::Profiles => "jeu application automatique partager",
             Page::Keys => "raccourci macro reprogrammer remapper powertoys pause tester clavier muette",
             Page::Alerts => "notification discord teams pomodoro",
+            Page::Drivers => "drivers pilotes mise à jour nvidia amd intel realtek gestionnaire de périphériques micrologiciel firmware",
             Page::Pc => "température processeur carte graphique mémoire disque réseau",
             Page::Settings => "démarrage windows mise à jour nuit conflit démo",
             Page::Help => "rapport journal essai usb problème",

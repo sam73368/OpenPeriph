@@ -7,7 +7,7 @@ pub const TABS: [(&str, &[(Page, &str)]); 5] = [
     ("Lumières", &[(Page::Lights, "")]),
     ("Son", &[(Page::Audio, "Volumes"), (Page::Headset, "Casque")]),
     ("Automatismes", &[(Page::Profiles, "Profils et jeux"), (Page::Keys, "Touches et macros"), (Page::Alerts, "Minuteur et alertes")]),
-    ("Mon PC", &[(Page::Pc, "")]),
+    ("Mon PC", &[(Page::Pc, "État"), (Page::Drivers, "Pilotes")]),
 ];
 
 pub const GEAR: &[(Page, &str)] = &[(Page::Settings, "Réglages"), (Page::Help, "Diagnostic")];

@@ -279,3 +279,19 @@ pub fn key_char(vk: u16) -> Option<char> {
 pub fn key_name(_vk: u16) -> Option<String> {
     None
 }
+
+pub fn devices() -> Vec<crate::pilotes::Found> {
+    vec![]
+}
+pub fn driver_search() -> Result<Vec<crate::pilotes::Offer>, String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn driver_install(_list: &[(String, i32, bool)]) -> u32 {
+    crate::pilotes::NOT_FOUND
+}
+pub fn run_as_admin_for(_args: &str, _ms: u32) -> Result<Option<u32>, String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn board() -> (String, String) {
+    Default::default()
+}

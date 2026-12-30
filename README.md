@@ -5,7 +5,8 @@
 Une seule application pour l'éclairage et les réglages de tes périphériques PC. Elle remplace
 SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
 100 % Rust, sans publicité, sans compte. OpenPeriph utilise le réseau pour deux choses : les lumières que tu
-ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable).
+ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable). La recherche
+de pilotes, elle, est faite par Windows Update, seulement quand tu la demandes.
 
 ![OpenPeriph : le bureau, les ambiances, un appareil et la recherche](docs/apercu.png)
 
@@ -38,6 +39,8 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
 - **Casque (Arctis 5) :** égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
 - **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
+- **Pilotes :** liste tous les appareils du PC, signale ceux en erreur, et cherche par Windows Update les pilotes signés publiés par NVIDIA,
+  AMD, Intel, Realtek, MediaTek, Qualcomm, Broadcom et les autres. Une centaine de fabricants reconnus, avec recherche du modèle sur leur site officiel.
 - **Mon PC :** processeur, mémoire, carte graphique NVIDIA, réseau, disques.
 - **Touches et macros :** clique sur une touche du clavier dessiné, comme dans PowerToys. Elle peut en devenir une autre, lancer une commande
   (éteindre toutes les lumières, par exemple), écrire un texte, ouvrir un programme ou jouer une
@@ -102,6 +105,9 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
   est ouverte au premier plan. Le testeur lit aussi les messages bruts des claviers, sans rien leur envoyer.
   Les frappes ne sont ni gardées ni envoyées. En plein écran, l'écoute s'arrête, et le plein écran est relu avant chaque
   frappe envoyée. Un jeu en fenêtre n'est pas reconnu. Certains jeux en ligne interdisent les macros.
+- **Pilotes.** OpenPeriph n'en télécharge aucun lui-même : Windows Update le fait et vérifie la signature. Rien ne s'installe sans ton accord, puis
+  celui d'un administrateur. Un point de restauration est demandé avant. Un pilote plus ancien que le tien n'est jamais proposé, et un micrologiciel
+  ou un BIOS n'est jamais installé par OpenPeriph.
 - **Alertes d'application.** OpenPeriph lit le nom du programme dont le bouton clignote, jamais le contenu d'une notification.
   Une application qui affiche une notification sans faire clignoter son bouton ne déclenche rien.
 - **Mises à jour.** OpenPeriph ne parle qu'à GitHub, en HTTPS, et refuse un fichier dont l'empreinte SHA-256 diffère de celle
@@ -111,7 +117,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.8.0 && git push origin v1.8.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.9.0 && git push origin v1.9.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -149,6 +155,7 @@ src/
   keymap.rs          un code, un nom et une place pour chaque touche
   sonde.rs           testeur de touches
   macros.rs          touches reprogrammées et macros (décisions seulement)
+  pilotes.rs         appareils du PC, fabricants et mises à jour de pilotes
   update.rs          mises à jour depuis GitHub
   http.rs            petit client HTTP et TLS
   conflits.rs        logiciels qui commandent les mêmes appareils
