@@ -84,6 +84,8 @@ impl App {
 
     /// La rangée d'appareils, puis le nom et les onglets de celui qui est ouvert.
     pub(super) fn device_head(&mut self, ui: &mut Ui, s: &mut State) {
+        // Ses onglets restent ici, même quand la page existe aussi ailleurs.
+        self.hub = true;
         let extra = [(Page::Camera, "Webcam", icons::CAMERA), (Page::Net, "Maison", icons::HOUSE_WIFI)];
         let mut open = None;
         ScrollArea::horizontal().id_salt("appareils").show(ui, |ui| {
