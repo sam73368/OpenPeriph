@@ -1,7 +1,7 @@
 //! Pages Écran et Raccourcis, et boutons enregistrés dans la souris.
 
 use super::*;
-use crate::config::{HotAction, Hotkey, OledPage, Profile};
+use crate::config::{OledPage, Profile};
 use crate::device::{Action, Onboard, ScreenBits, SCREEN_H, SCREEN_W};
 use crate::engine;
 use crate::state::Job;
@@ -64,41 +64,12 @@ fn hid_name(code: u8) -> String {
     }
 }
 
-/// Codes virtuels de Windows, pour les raccourcis globaux.
-fn vk(k: Key) -> Option<u32> {
-    use Key::*;
-    Some(match k {
-        Enter => 0x0D, Escape => 0x1B, Backspace => 0x08, Tab => 0x09, Space => 0x20,
-        PageUp => 0x21, PageDown => 0x22, End => 0x23, Home => 0x24, ArrowLeft => 0x25, ArrowUp => 0x26, ArrowRight => 0x27,
-        ArrowDown => 0x28, Insert => 0x2D, Delete => 0x2E,
-        _ => match hid(k)? {
-            c @ 4..=29 => 0x41 + c as u32 - 4,
-            39 => 0x30,
-            c @ 30..=38 => 0x31 + c as u32 - 30,
-            c @ 0x3A..=0x45 => 0x70 + c as u32 - 0x3A,
-            _ => return None,
-        },
-    })
-}
-
 pub(super) fn vk_name(v: u32) -> String {
-    let h = match v {
-        0x41..=0x5A | 0x30..=0x39 => return char::from_u32(v).unwrap_or('?').to_string(),
-        0x70..=0x87 => return format!("F{}", v - 0x6F),
-        0x0D => 0x28, 0x1B => 0x29, 0x08 => 0x2A, 0x09 => 0x2B, 0x20 => 0x2C,
-        0x21 => 0x4B, 0x22 => 0x4E, 0x23 => 0x4D, 0x24 => 0x4A, 0x25 => 0x50, 0x26 => 0x52, 0x27 => 0x4F, 0x28 => 0x51, 0x2D => 0x49, 0x2E => 0x4C,
-        0xA0 => return "Maj gauche".into(),
-        0xA1 => return "Maj droite".into(),
-        0xA2 => return "Ctrl gauche".into(),
-        0xA3 => return "Ctrl droite".into(),
-        0xA4 => return "Alt".into(),
-        0xA5 => return "Alt Gr".into(),
-        0x5B => return "Win gauche".into(),
-        0x5C => return "Win droite".into(),
-        0x14 => return "Verr. Maj".into(),
-        _ => return crate::platform::key_name(v as u16).unwrap_or_else(|| format!("touche {v:#04X}")),
-    };
-    hid_name(h)
+    let c = v as u16;
+    if let Some(n) = crate::keymap::name(c) {
+        return n;
+    }
+    crate::platform::key_char(c).map(|c| c.to_uppercase().collect()).or_else(|| crate::platform::key_name(c)).unwrap_or_else(|| format!("touche {v:#04X}"))
 }
 
 /// Prochaine touche enfoncée. `physical` : sa position plutôt que son symbole.
@@ -414,60 +385,6 @@ impl App {
         });
     }
 
-    // ---------------------------------------------------------- Raccourcis
-    pub(super) fn hotkeys(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Des raccourcis pour OpenPeriph, et un nouveau rôle pour les touches de ton clavier.");
-        self.macros(ui, s);
-        if let Some(a) = self.hot_capture {
-            if let Some((m, k)) = pressed(ui, false) {
-                let mods = m.alt as u32 | (m.ctrl as u32) << 1 | (m.shift as u32) << 2;
-                match vk(k) {
-                    _ if k == Key::Escape && mods == 0 => self.hot_capture = None,
-                    // Sans Ctrl ni Alt, la touche ne servirait plus à écrire.
-                    Some(v) if mods & 3 != 0 || (0x70..=0x87).contains(&v) => {
-                        s.cfg.hotkeys.retain(|h| h.action != a && (h.mods, h.vk) != (mods, v));
-                        s.cfg.hotkeys.push(Hotkey { action: a, mods, vk: v });
-                        self.hot_capture = None;
-                    }
-                    Some(_) => self.say("Ajoute Ctrl ou Alt à la combinaison"),
-                    None => self.say("Cette touche n'est pas offerte"),
-                }
-            }
-        }
-        card(ui, |ui| {
-            title(ui, "Raccourcis d'OpenPeriph");
-            dim(ui, "Ils marchent partout dans Windows, même en jeu.");
-            for (a, name) in HotAction::ALL {
-                let found = s.cfg.hotkeys.iter().position(|h| h.action == a);
-                let bad = found.is_some_and(|i| s.bad_hotkeys.contains(&i));
-                let help = if bad { "Un autre programme utilise déjà cette combinaison." } else { "" };
-                let mut remove = false;
-                setting(ui, name, help, |ui| {
-                    if found.is_some() {
-                        remove = icon_button(ui, icons::X, "").on_hover_text("Retirer").clicked();
-                    }
-                    let t = match found.map(|i| s.cfg.hotkeys[i]) {
-                        _ if self.hot_capture == Some(a) => "Appuie sur les touches…".into(),
-                        Some(h) => {
-                            let mut v: Vec<String> = [(2, "Ctrl"), (1, "Alt"), (4, "Maj")].iter().filter(|m| h.mods & m.0 != 0).map(|m| m.1.to_string()).collect();
-                            v.push(vk_name(h.vk));
-                            v.join(" + ")
-                        }
-                        None => "Choisir".into(),
-                    };
-                    let c = if bad || self.hot_capture == Some(a) { WARN } else { TEXT };
-                    if ui.button(RichText::new(t).color(c)).clicked() {
-                        self.hot_capture = if self.hot_capture == Some(a) { None } else { Some(a) };
-                    }
-                });
-                if remove {
-                    s.cfg.hotkeys.retain(|h| h.action != a);
-                }
-            }
-        });
-        dim(ui, "Astuce : dans la page Souris, donne F13 à F24 à un bouton. Presque aucun clavier n'a ces touches : elles ne gênent rien dans tes jeux.");
-    }
-
     /// Fichiers glissés dans la fenêtre : un profil partagé ou une image pour l'écran.
     pub(super) fn dropped(&mut self, ctx: &egui::Context, s: &mut State) {
         let files = ctx.input(|i| i.raw.dropped_files.clone());
@@ -531,8 +448,6 @@ mod tests {
     fn noms_des_touches() {
         assert_eq!(action_name(&Action::Key { mods: 3, key: hid(Key::T).unwrap() }), "Ctrl + Maj + T");
         assert_eq!(action_name(&Action::Key { mods: 0, key: 0x68 }), "F13");
-        assert_eq!((vk(Key::A), vk(Key::Num0), vk(Key::Num9), vk(Key::F12)), (Some(0x41), Some(0x30), Some(0x39), Some(0x7B)));
         assert_eq!((vk_name(0x26).as_str(), vk_name(0x7B).as_str(), vk_name(0x4C).as_str()), ("Haut", "F12", "L"));
-        assert_eq!(vk(Key::Semicolon), None);
     }
 }

@@ -71,6 +71,11 @@ pub fn led_of(code: u8) -> Option<usize> {
     KEY_CODES.iter().position(|c| *c == code)
 }
 
+/// Code HID de la touche éclairée par cette lumière.
+pub fn code_of(led: usize) -> u8 {
+    KEY_CODES.get(led).copied().unwrap_or(0)
+}
+
 /// Une touche dessinée : lumière, étiquette, position et taille en « unités » de touche.
 #[derive(Clone, Copy, Debug)]
 pub struct Key {

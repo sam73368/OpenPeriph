@@ -169,6 +169,16 @@ pub struct State {
     /// Touches relevées pour choisir ou enregistrer : code, enfoncée, millisecondes depuis la précédente.
     pub capture: bool,
     pub captured: Vec<(u16, bool, u32)>,
+    /// La page des touches est affichée : elle montre les touches enfoncées.
+    pub keys_watch: bool,
+    /// Testeur en marche : les touches s'affichent et ne déclenchent rien.
+    pub keys_test: bool,
+    /// Touches enfoncées dans OpenPeriph : code, et place sur le clavier.
+    pub keys_down: Vec<(u16, u8)>,
+    pub last_key: Option<u16>,
+    pub probe: crate::sonde::Probe,
+    /// Commandes que Windows refuse d'enregistrer : l'écoute du clavier prend le relais.
+    pub refused: Vec<(u32, u32)>,
     /// Un jeu ou un programme en plein écran est au premier plan.
     pub in_game: bool,
     /// Fichiers de pilotes de l'utilisateur.

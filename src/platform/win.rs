@@ -1,4 +1,5 @@
 use super::{CamControl, Camera, Disk, Endpoint, Kill, Now, Picture, Proc, Session};
+use crate::keymap;
 use crate::oled::NowPlaying;
 use crate::color::Rgb;
 use crate::effects::{SCREEN_H, SCREEN_W};
@@ -22,11 +23,10 @@ use windows::Win32::System::SystemInformation::{GetLocalTime, GetTickCount, GetT
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::Variant::{VARIANT, VT_LPWSTR};
 use windows::Win32::System::WindowsProgramming::SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION;
-use windows::Win32::UI::Input::{GetRawInputDeviceInfoW, GetRawInputDeviceList, RIDI_DEVICENAME};
+use windows::Win32::UI::Input::*;
 use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::Win32::UI::Input::RAWINPUTDEVICELIST;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[allow(non_upper_case_globals)]
@@ -90,33 +90,15 @@ pub fn caps_lock() -> bool {
     unsafe { { let v = GetKeyState(VK_CAPITAL.0 as i32); GetAsyncKeyState(VK_CAPITAL.0 as i32); v & 1 != 0 } }
 }
 
-/// Codes HID (0x04…) vers codes de balayage : dépend de la position, pas de la langue du clavier.
-#[rustfmt::skip]
-const SCAN: [u8; 53] = [
-    0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13,
-    0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,
-    0x1C, 0x01, 0x0E, 0x0F, 0x39, 0x0C, 0x0D, 0x1A, 0x1B, 0x2B, 0x2B, 0x27, 0x28, 0x29, 0x33, 0x34, 0x35,
-];
-#[rustfmt::skip]
-const FIXED: &[(u8, u16)] = &[
-    (0x39, 0x14), (0x3A, 0x70), (0x3B, 0x71), (0x3C, 0x72), (0x3D, 0x73), (0x3E, 0x74), (0x3F, 0x75), (0x40, 0x76),
-    (0x41, 0x77), (0x42, 0x78), (0x43, 0x79), (0x44, 0x7A), (0x45, 0x7B), (0x46, 0x2C), (0x47, 0x91), (0x48, 0x13),
-    (0x49, 0x2D), (0x4A, 0x24), (0x4B, 0x21), (0x4C, 0x2E), (0x4D, 0x23), (0x4E, 0x22), (0x4F, 0x27), (0x50, 0x25),
-    (0x51, 0x28), (0x52, 0x26), (0x53, 0x90), (0x54, 0x6F), (0x55, 0x6A), (0x56, 0x6D), (0x57, 0x6B), (0x59, 0x61),
-    (0x5A, 0x62), (0x5B, 0x63), (0x5C, 0x64), (0x5D, 0x65), (0x5E, 0x66), (0x5F, 0x67), (0x60, 0x68), (0x61, 0x69),
-    (0x62, 0x60), (0x63, 0x6E), (0xE0, 0xA2), (0xE1, 0xA0), (0xE2, 0xA4), (0xE3, 0x5B), (0xE4, 0xA3), (0xE5, 0xA1),
-    (0xE6, 0xA5), (0xE7, 0x5C),
-];
-
 /// Touches enfoncées en ce moment (codes HID). Sert seulement aux effets réactifs :
 /// rien n'est gardé ni écrit.
 pub fn keys_down(out: &mut Vec<u8>) {
     static MAP: std::sync::OnceLock<Vec<(u8, u16)>> = std::sync::OnceLock::new();
     let map = MAP.get_or_init(|| {
-        let mut v = FIXED.to_vec();
-        for (i, sc) in SCAN.iter().enumerate() {
+        let mut v: Vec<(u8, u16)> = keymap::FIXED.iter().filter(|x| x.1 < 0x100).copied().collect();
+        for (i, sc) in keymap::SCAN.iter().enumerate() {
             let vk = unsafe { MapVirtualKeyW(*sc as u32, MAPVK_VSC_TO_VK_EX) };
-            if vk != 0 {
+            if vk != 0 && !v.iter().any(|x| x.0 == i as u8 + 4) {
                 v.push((i as u8 + 4, vk as u16));
             }
         }
@@ -141,7 +123,9 @@ pub fn hotkeys(run: &dyn Fn() -> bool, list: &dyn Fn() -> Vec<(u32, u32)>, hit: 
             let bad = want
                 .iter()
                 .enumerate()
-                .filter(|(i, (m, vk))| unsafe { RegisterHotKey(owner, *i as i32 + 1, HOT_KEY_MODIFIERS(*m) | MOD_NOREPEAT, *vk).is_err() })
+                // Avec Ctrl, Windows donne un autre nom à Pause.
+                .map(|(i, (m, vk))| (i, (m, if *vk == 0x13 && m & 2 != 0 { 0x03 } else { *vk })))
+                .filter(|(i, (m, vk))| unsafe { RegisterHotKey(owner, *i as i32 + 1, HOT_KEY_MODIFIERS(**m) | MOD_NOREPEAT, *vk).is_err() })
                 .map(|(i, _)| i)
                 .collect();
             refused(bad);
@@ -1111,9 +1095,14 @@ fn key_input(vk: u16, down: bool) -> INPUT {
     if !down {
         f |= KEYEVENTF_KEYUP;
     }
-    if is_extended(vk) {
+    if is_extended(vk) || vk == keymap::PAD_ENTER || vk >= keymap::UNKNOWN && vk & 0x100 != 0 {
         f |= KEYEVENTF_EXTENDEDKEY;
     }
+    // Une touche sans nom s'envoie par son code de balayage.
+    if vk >= keymap::UNKNOWN {
+        return INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: vk & 0xFF, dwFlags: f | KEYEVENTF_SCANCODE, time: 0, dwExtraInfo: MARK } } };
+    }
+    let vk = vk & 0xFF;
     // Certains jeux lisent le code de balayage plutôt que la touche.
     let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(vk), wScan: scan, dwFlags: f, time: 0, dwExtraInfo: MARK } } }
@@ -1189,8 +1178,18 @@ pub enum KeyEvent {
     Run(usize),
     Released(usize),
     Captured(u16, bool),
+    /// Touche vue pendant que la page des touches est au premier plan.
+    Seen { vk: u16, scan: u16, ext: bool, down: bool, injected: bool },
     /// OpenPeriph n'est plus au premier plan : le relevé s'arrête.
     CaptureLost,
+}
+
+/// Ce que l'écoute du clavier doit faire en ce moment.
+pub struct KeyWant {
+    pub list: std::sync::Arc<Vec<crate::macros::Macro>>,
+    pub capture: bool,
+    pub watch: bool,
+    pub test: bool,
 }
 
 #[derive(Default)]
@@ -1198,6 +1197,8 @@ struct Hook {
     list: std::sync::Arc<Vec<crate::macros::Macro>>,
     machine: crate::macros::Machine,
     capture: bool,
+    watch: bool,
+    test: bool,
     events: Vec<KeyEvent>,
 }
 
@@ -1215,7 +1216,8 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     if k.dwExtraInfo == MARK {
         return next();
     }
-    let vk = k.vkCode as u16;
+    let (raw, scan, ext) = (k.vkCode as u16, k.scanCode as u16, k.flags.0 & LLKHF_EXTENDED.0 != 0);
+    let vk = keymap::code(raw, scan, ext);
     let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
     let ours = || {
         let mut pid = 0;
@@ -1226,6 +1228,15 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     let v = HOOK.with(|h| {
         let Ok(mut h) = h.try_borrow_mut() else { return Verdict::Pass };
         let h = &mut *h;
+        let mine = (h.watch || h.test) && ours();
+        if mine {
+            h.events.push(KeyEvent::Seen { vk: raw, scan, ext, down, injected: k.flags.0 & LLKHF_INJECTED.0 != 0 });
+        }
+        if h.test && mine {
+            // Rien ne se déclenche pendant un test : ni un rôle, ni le menu Démarrer, ni une capture d'écran.
+            let quiet = matches!(vk, 0x5B..=0x5D | 0x2C | 0xA4 | 0xA5 | 0xA6..=0xB7) || h.list.iter().any(|m| m.vk == vk);
+            return if quiet { Verdict::Swallow } else { Verdict::Pass };
+        }
         if h.capture {
             if !ours() {
                 h.capture = false;
@@ -1258,7 +1269,7 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
 
 /// Écoute le clavier seulement quand `want` le demande. Le crochet est posé puis retiré
 /// en entier : hors usage, Windows ne passe plus du tout par OpenPeriph.
-pub fn listen_keys(run: &dyn Fn() -> bool, want: &dyn Fn() -> (std::sync::Arc<Vec<crate::macros::Macro>>, bool), event: &mut dyn FnMut(KeyEvent), changed: &mut dyn FnMut()) {
+pub fn listen_keys(run: &dyn Fn() -> bool, want: &dyn Fn() -> KeyWant, event: &mut dyn FnMut(KeyEvent), changed: &mut dyn FnMut()) {
     let mut hook: Option<HHOOK> = None;
     let release = || {
         for k in HOOK.with(|h| h.borrow_mut().machine.drain()) {
@@ -1266,10 +1277,11 @@ pub fn listen_keys(run: &dyn Fn() -> bool, want: &dyn Fn() -> (std::sync::Arc<Ve
         }
     };
     while run() {
-        let (list, capture) = want();
+        let KeyWant { list, capture, watch, test } = want();
         let new = HOOK.with(|h| {
             let mut h = h.borrow_mut();
             h.capture = capture;
+            (h.watch, h.test) = (watch, test);
             let new = h.list != list;
             h.list = list.clone();
             new
@@ -1278,7 +1290,7 @@ pub fn listen_keys(run: &dyn Fn() -> bool, want: &dyn Fn() -> (std::sync::Arc<Ve
             release();
             changed();
         }
-        let need = capture || !list.is_empty();
+        let need = capture || watch || test || !list.is_empty();
         if need && hook.is_none() {
             hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(on_key), None, 0).ok() };
         } else if let (false, Some(h)) = (need, hook) {
@@ -1289,7 +1301,7 @@ pub fn listen_keys(run: &dyn Fn() -> bool, want: &dyn Fn() -> (std::sync::Arc<Ve
             release();
         }
         unsafe {
-            MsgWaitForMultipleObjects(None, false, if capture { 40 } else { 200 }, QS_ALLINPUT);
+            MsgWaitForMultipleObjects(None, false, if watch || test { 15 } else if capture { 40 } else { 200 }, QS_ALLINPUT);
             let mut m = MSG::default();
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {}
         }
@@ -1405,4 +1417,151 @@ pub fn key_name(vk: u16) -> Option<String> {
         let n = GetKeyNameTextW(l, &mut b);
         (n > 0).then(|| String::from_utf16_lossy(&b[..n as usize]))
     }
+}
+
+/// Touche à cette position, dans la langue du clavier.
+pub fn scan_vk(scan: u16) -> Option<u16> {
+    let v = unsafe { MapVirtualKeyW(scan as u32, MAPVK_VSC_TO_VK_EX) };
+    (v != 0).then_some(v as u16)
+}
+
+/// Caractère écrit par une touche, sans Maj.
+pub fn key_char(vk: u16) -> Option<char> {
+    // Le bit du haut signale un accent en attente.
+    char::from_u32(unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_CHAR) } & 0x7FFF_FFFF).filter(|c| !c.is_control() && *c != ' ')
+}
+
+// ------------------------------------------------- Lecture brute (testeur et touches spéciales)
+
+pub struct RawWant {
+    pub test: bool,
+    /// Groupes de touches (page, usage) à écouter hors du test.
+    pub groups: Vec<(u16, u16)>,
+}
+
+/// Identifiant « 1038:161C », page et usage d'un appareil d'entrée.
+fn raw_device(h: HANDLE) -> Option<(String, u16, u16)> {
+    unsafe {
+        let mut i = RID_DEVICE_INFO { cbSize: size_of::<RID_DEVICE_INFO>() as u32, ..Default::default() };
+        let mut n = i.cbSize;
+        let r = GetRawInputDeviceInfoW(Some(h), RIDI_DEVICEINFO, Some((&raw mut i).cast()), &mut n);
+        if r == u32::MAX || r == 0 {
+            return None;
+        }
+        if i.dwType == RIM_TYPEHID {
+            let d = i.Anonymous.hid;
+            return Some((format!("{:04X}:{:04X}", d.dwVendorId & 0xFFFF, d.dwProductId & 0xFFFF), d.usUsagePage, d.usUsage));
+        }
+        if i.dwType != RIM_TYPEKEYBOARD {
+            return None;
+        }
+        let mut b = [0u16; 512];
+        let mut n = b.len() as u32;
+        let r = GetRawInputDeviceInfoW(Some(h), RIDI_DEVICENAME, Some(b.as_mut_ptr().cast()), &mut n);
+        let path = String::from_utf16_lossy(&b[..if r == u32::MAX { 0 } else { (r as usize).min(b.len()) }]).to_uppercase();
+        // USB : VID_1038. Bluetooth : VID&0002046D, avec quatre chiffres de plus.
+        let hex = |tag: &str| {
+            let t = &path[path.find(tag)? + tag.len()..];
+            let d: String = t.trim_start_matches(['_', '&']).chars().take_while(char::is_ascii_hexdigit).collect();
+            (d.len() >= 4).then(|| d[d.len() - 4..].to_string())
+        };
+        Some((hex("VID").zip(hex("PID")).map_or_else(String::new, |(v, p)| format!("{v}:{p}")), 1, 6))
+    }
+}
+
+/// Appareils qui peuvent contenir des touches : claviers, multimédia, et groupes propres aux marques.
+pub fn raw_devices() -> Vec<(String, u16, u16)> {
+    let size = size_of::<RAWINPUTDEVICELIST>() as u32;
+    let mut n = 0;
+    let mut v: Vec<_> = unsafe {
+        GetRawInputDeviceList(None, &mut n, size);
+        let mut list = vec![RAWINPUTDEVICELIST::default(); n as usize + 16];
+        n = list.len() as u32;
+        let got = GetRawInputDeviceList(Some(list.as_mut_ptr()), &mut n, size);
+        if got == u32::MAX {
+            return vec![];
+        }
+        list.iter().take(got as usize).filter_map(|d| raw_device(d.hDevice)).collect()
+    };
+    v.retain(|(_, page, usage)| matches!((*page, *usage), (1, 6 | 7 | 0x80) | (0x0C, _) | (0xFF00.., _)));
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Lit les messages des touches hors clavier standard. Ne fait qu'écouter : rien n'est envoyé aux appareils.
+pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut dyn FnMut(crate::sonde::Raw)) {
+    use crate::sonde::Raw;
+    let owner = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("OpenPeriph touches"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).ok() };
+    let Some(owner) = owner else { return };
+    let mut now: Vec<(u16, u16)> = vec![];
+    let mut names: std::collections::HashMap<isize, Option<(String, u16, u16)>> = Default::default();
+    let mut seen = (std::time::Instant::now(), vec![]);
+    let set = |g: (u16, u16), on: bool| unsafe {
+        let d = RAWINPUTDEVICE { usUsagePage: g.0, usUsage: g.1, dwFlags: if on { RIDEV_INPUTSINK } else { RIDEV_REMOVE }, hwndTarget: if on { owner } else { HWND::default() } };
+        RegisterRawInputDevices(&[d], size_of::<RAWINPUTDEVICE>() as u32).is_ok()
+    };
+    while run() {
+        let w = want();
+        let mut groups = w.groups;
+        if w.test {
+            // Relu de temps en temps : un clavier peut être branché pendant le test.
+            if seen.1.is_empty() || seen.0.elapsed().as_secs() >= 2 {
+                seen = (std::time::Instant::now(), raw_devices().into_iter().map(|d| (d.1, d.2)).chain([(1, 6)]).collect());
+            }
+            groups.extend_from_slice(&seen.1);
+        }
+        groups.sort();
+        groups.dedup();
+        if groups != now {
+            now.iter().filter(|g| !groups.contains(g)).for_each(|g| {
+                set(*g, false);
+            });
+            groups.iter().filter(|g| !now.contains(g)).for_each(|g| {
+                set(*g, true);
+            });
+            now = groups;
+            names.clear();
+        }
+        if now.is_empty() {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            continue;
+        }
+        unsafe {
+            MsgWaitForMultipleObjects(None, false, 200, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                if m.message == WM_INPUT {
+                    let h = HRAWINPUT(m.lParam.0 as *mut _);
+                    let head = size_of::<RAWINPUTHEADER>() as u32;
+                    let mut n = 0;
+                    GetRawInputData(h, RID_INPUT, None, &mut n, head);
+                    // Des u64 pour un tampon bien aligné.
+                    let mut b = vec![0u64; (n as usize).max(size_of::<RAWINPUT>()).div_ceil(8)];
+                    let got = GetRawInputData(h, RID_INPUT, Some(b.as_mut_ptr().cast()), &mut n, head);
+                    if n > 0 && got == n {
+                        let r = &*b.as_ptr().cast::<RAWINPUT>();
+                        let id = names.entry(r.header.hDevice.0 as isize).or_insert_with(|| raw_device(r.header.hDevice)).clone();
+                        if r.header.dwType == RIM_TYPEKEYBOARD.0 {
+                            let k = r.data.keyboard;
+                            let f = k.Flags as u32;
+                            event(Raw::Key { dev: id.map_or_else(String::new, |i| i.0), vk: k.VKey, scan: k.MakeCode, ext: f & RI_KEY_E0 != 0, down: f & RI_KEY_BREAK == 0 });
+                        } else if let (true, Some((dev, page, usage))) = (r.header.dwType == RIM_TYPEHID.0, id) {
+                            let (size, count) = (r.data.hid.dwSizeHid as usize, r.data.hid.dwCount as usize);
+                            let start = (&raw const r.data.hid.bRawData).cast::<u8>();
+                            let room = (b.len() * 8).saturating_sub(start as usize - b.as_ptr() as usize);
+                            for i in 0..count.min(room.checked_div(size).unwrap_or(0)) {
+                                let data = std::slice::from_raw_parts(start.add(i * size), size).to_vec();
+                                event(Raw::Hid { dev: dev.clone(), page, usage, data });
+                            }
+                        }
+                    }
+                }
+                DispatchMessageW(&m);
+            }
+        }
+    }
+    now.iter().for_each(|g| {
+        set(*g, false);
+    });
 }

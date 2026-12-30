@@ -104,7 +104,11 @@ pub struct App {
     seen: Option<[Option<u8>; 2]>,
     draft: Option<extra::Draft>,
     backups: Option<(Instant, Vec<std::path::PathBuf>)>,
-    hot_capture: Option<crate::config::HotAction>,
+    /// Aide affichée quand une touche reste muette pendant le test.
+    mute_help: bool,
+    testing: bool,
+    /// Amener le rôle qui vient de s'ouvrir à l'écran.
+    reveal: bool,
     /// Image de la webcam et son numéro.
     picture: Option<(u64, TextureHandle)>,
     /// Démarrage caché : la fenêtre se montre une fois malgré nous, puis on la cache.
@@ -159,7 +163,9 @@ impl App {
             seen: None,
             draft: None,
             backups: None,
-            hot_capture: None,
+            mute_help: false,
+            testing: false,
+            reveal: false,
             picture: None,
             #[cfg(windows)]
             hide_after: None,
@@ -178,8 +184,14 @@ impl App {
         self.last_page = self.page;
         self.media.send(Cmd::WatchAudio(matches!(self.page, Page::Audio | Page::Headset)));
         self.confirm_delete = false;
-        self.hot_capture = None;
         self.stop_capture(s);
+        // Rien de ce qui a été tapé ne survit à la page.
+        self.tidy(s);
+        s.keys_test = false;
+        s.keys_down.clear();
+        s.last_key = None;
+        s.probe = Default::default();
+        self.mute_help = false;
     }
 
     /// Y a-t-il un message à montrer au-dessus du bureau ?
@@ -195,6 +207,13 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Pendant un test, les touches ne doivent ni écrire, ni cliquer, ni changer de page.
+        if self.testing {
+            raw.events.retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_)));
+        }
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
         if ctx.input(|i| i.viewport().close_requested()) {
             let hide = self.shared.lock().cfg.settings.close_to_tray;
@@ -236,6 +255,9 @@ impl eframe::App for App {
         // Fenêtre cachée : on ne demande plus d'image, l'interface dort complètement.
         let shown = crate::platform::window_shown() && !ui.input(|i| i.viewport().minimized.unwrap_or(false));
         s.visible = shown;
+        s.keys_watch = shown && self.page == Page::Keys;
+        s.keys_test &= s.keys_watch;
+        self.testing = s.keys_test;
         draw::remember_oled(ui.ctx(), s.oled_frame.as_ref());
         let before = s.cfg.clone();
 

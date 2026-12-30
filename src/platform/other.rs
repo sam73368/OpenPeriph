@@ -230,9 +230,10 @@ pub enum KeyEvent {
     Run(usize),
     Released(usize),
     Captured(u16, bool),
+    Seen { vk: u16, scan: u16, ext: bool, down: bool, injected: bool },
     CaptureLost,
 }
-pub fn listen_keys(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> (std::sync::Arc<Vec<crate::macros::Macro>>, bool), _event: &mut dyn FnMut(KeyEvent), _changed: &mut dyn FnMut()) {}
+pub fn listen_keys(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> KeyWant, _event: &mut dyn FnMut(KeyEvent), _changed: &mut dyn FnMut()) {}
 pub fn launch(path: &str) -> Result<(), String> {
     std::process::Command::new("xdg-open").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
@@ -240,6 +241,41 @@ pub fn fullscreen() -> bool {
     false
 }
 pub fn flashes(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> bool, _hit: &dyn Fn(String)) {}
+#[allow(dead_code)]
+pub struct KeyWant {
+    pub list: std::sync::Arc<Vec<crate::macros::Macro>>,
+    pub capture: bool,
+    pub watch: bool,
+    pub test: bool,
+}
+#[allow(dead_code)]
+pub struct RawWant {
+    pub test: bool,
+    pub groups: Vec<(u16, u16)>,
+}
+pub fn raw_input(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> RawWant, _event: &mut dyn FnMut(crate::sonde::Raw)) {}
+pub fn raw_devices() -> Vec<(String, u16, u16)> {
+    vec![]
+}
+/// Clavier américain, pour le développement.
+pub fn scan_vk(scan: u16) -> Option<u16> {
+    let i = crate::keymap::SCAN.iter().position(|s| *s as u16 == scan);
+    Some(match i {
+        Some(i @ 0..=25) => 0x41 + i as u16,
+        Some(35) => 0x30,
+        Some(i @ 26..=34) => 0x31 + i as u16 - 26,
+        Some(i) => [0xBD, 0xBB, 0xDB, 0xDD, 0xDC, 0xDC, 0xBA, 0xDE, 0xC0, 0xBC, 0xBE, 0xBF][i.checked_sub(41)?],
+        None if scan == 0x56 => 0xE2,
+        None => return None,
+    })
+}
+pub fn key_char(vk: u16) -> Option<char> {
+    const OEM: [(u16, char); 12] = [(0xBD, '-'), (0xBB, '='), (0xDB, '['), (0xDD, ']'), (0xDC, '\\'), (0xBA, ';'), (0xDE, '\''), (0xC0, '`'), (0xBC, ','), (0xBE, '.'), (0xBF, '/'), (0xE2, '<')];
+    match vk {
+        0x30..=0x39 | 0x41..=0x5A => char::from_u32(vk as u32),
+        _ => OEM.iter().find(|o| o.0 == vk).map(|o| o.1),
+    }
+}
 pub fn key_name(_vk: u16) -> Option<String> {
     None
 }

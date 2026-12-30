@@ -12,10 +12,12 @@ mod effects;
 mod engine;
 mod guard;
 mod http;
+mod keymap;
 mod macros;
 mod media;
 mod oled;
 mod platform;
+mod sonde;
 mod state;
 mod transport;
 #[cfg(windows)]

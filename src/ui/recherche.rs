@@ -145,7 +145,7 @@ impl App {
     }
 
     pub(super) fn shortcuts(&mut self, ctx: &egui::Context, s: &mut State) {
-        let busy = self.hot_capture.is_some() || self.cap.is_some();
+        let busy = self.cap.is_some() || s.keys_test;
         if !busy && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
             self.search = if self.search.is_some() { None } else { Some(Default::default()) };
         }
@@ -183,7 +183,7 @@ impl App {
             Page::Audio => "son micro volume sortie haut-parleur",
             Page::Headset => "égaliseur basses surround arctis",
             Page::Profiles => "jeu application automatique partager",
-            Page::Keys => "raccourci macro reprogrammer remapper",
+            Page::Keys => "raccourci macro reprogrammer remapper powertoys pause tester clavier muette",
             Page::Alerts => "notification discord teams pomodoro",
             Page::Pc => "température processeur carte graphique mémoire disque réseau",
             Page::Settings => "démarrage windows mise à jour nuit conflit démo",

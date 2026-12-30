@@ -58,6 +58,8 @@ pub struct Macro {
     pub on: bool,
     pub mods: u32,
     pub vk: u16,
+    /// Touche hors clavier standard, telle que le testeur l'a vue. Remplace `vk`.
+    pub signal: String,
     pub repeat: Repeat,
     /// Profil où elle est active. Vide = partout.
     pub profile: String,
@@ -66,7 +68,7 @@ pub struct Macro {
 
 impl Default for Macro {
     fn default() -> Self {
-        Self { on: true, mods: 0, vk: 0, repeat: Repeat::default(), profile: String::new(), action: Action::Rien }
+        Self { on: true, mods: 0, vk: 0, signal: String::new(), repeat: Repeat::default(), profile: String::new(), action: Action::Rien }
     }
 }
 
@@ -94,15 +96,24 @@ impl Macro {
 
     /// Prête à servir ? Une touche doit être choisie et l'action remplie.
     pub fn ready(&self) -> bool {
-        self.on
-            && self.vk != 0
-            && match &self.action {
+        self.on && (self.vk != 0 || !self.signal.is_empty()) && self.complete()
+    }
+
+    /// Son rôle est-il choisi ?
+    pub fn complete(&self) -> bool {
+        match &self.action {
                 Action::Touche { vk, .. } => *vk != 0,
                 Action::Texte { text } => !text.is_empty(),
                 Action::Lancer { path } => !path.trim().is_empty(),
                 Action::Suite { steps } => !steps.is_empty(),
                 Action::Commande { .. } | Action::Rien => true,
             }
+    }
+
+    /// Commande confiée à Windows plutôt qu'à l'écoute du clavier : elle marche aussi en jeu.
+    pub fn global(&self) -> Option<(u32, u32)> {
+        let alone = crate::keymap::quiet(self.vk) || self.mods & 0b1011 != 0;
+        (self.ready() && self.signal.is_empty() && self.vk < 0x100 && alone && matches!(self.action, Action::Commande { .. })).then_some((self.mods, self.vk as u32))
     }
 }
 
@@ -145,7 +156,7 @@ impl Machine {
                 None => Verdict::Swallow,
             };
         }
-        let found = list.iter().enumerate().find(|(_, m)| m.vk == vk && if m.mods == 0 && matches!(m.action, Action::Touche { .. } | Action::Rien) { true } else { m.mods == mods });
+        let found = list.iter().enumerate().find(|(_, m)| m.vk == vk && m.signal.is_empty() && if m.mods == 0 && matches!(m.action, Action::Touche { .. } | Action::Rien) { true } else { m.mods == mods });
         let Some((i, m)) = found else { return Verdict::Pass };
         match &m.action {
             Action::Touche { mods, vk: to } => {

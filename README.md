@@ -39,8 +39,10 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Casque (Arctis 5) :** égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
 - **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
 - **Mon PC :** processeur, mémoire, carte graphique NVIDIA, réseau, disques.
-- **Touches et macros :** une touche peut en devenir une autre, écrire un texte, ouvrir un programme ou jouer une
+- **Touches et macros :** clique sur une touche du clavier dessiné, comme dans PowerToys. Elle peut en devenir une autre, lancer une commande
+  (éteindre toutes les lumières, par exemple), écrire un texte, ouvrir un programme ou jouer une
   suite enregistrée. Coupé en plein écran, sauf si tu l'autorises.
+- **Testeur de touches :** montre en direct les touches enfoncées et tout ce que le clavier envoie, même les touches spéciales de la marque.
 - **Alertes :** minuteur, application qui clignote dans la barre des tâches, processeur, mémoire ou carte graphique au-dessus d'une limite.
 - **Raccourcis :** combinaisons actives partout dans Windows.
 - **Logiciels en conflit :** OpenPeriph propose de fermer de force SteelSeries GG, Synapse, G HUB et d'autres, ou le fait seul au
@@ -96,7 +98,8 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 - **Fermer un autre logiciel.** Seuls les programmes de la liste de `src/conflits.rs` peuvent être fermés, après
   confirmation. Certains tournent comme services de Windows : OpenPeriph demande alors l'accord d'un administrateur, le
   temps de cette action seulement. Ne ferme rien pendant la mise à jour d'un appareil.
-- **Macros.** OpenPeriph n'écoute le clavier que s'il existe une touche reprogrammée ou pendant un relevé dans « Touches et macros ».
+- **Macros.** OpenPeriph n'écoute le clavier que s'il existe une touche reprogrammée, ou quand la page « Touches et macros »
+  est ouverte au premier plan. Le testeur lit aussi les messages bruts des claviers, sans rien leur envoyer.
   Les frappes ne sont ni gardées ni envoyées. En plein écran, l'écoute s'arrête, et le plein écran est relu avant chaque
   frappe envoyée. Un jeu en fenêtre n'est pas reconnu. Certains jeux en ligne interdisent les macros.
 - **Alertes d'application.** OpenPeriph lit le nom du programme dont le bouton clignote, jamais le contenu d'une notification.
@@ -108,7 +111,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.7.0 && git push origin v1.7.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.8.0 && git push origin v1.8.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -143,6 +146,8 @@ src/
   guard.rs           garde-fou : liste des commandes permises
   transport.rs       USB HID réel ou simulé
   alerts.rs          alertes et minuteur
+  keymap.rs          un code, un nom et une place pour chaque touche
+  sonde.rs           testeur de touches
   macros.rs          touches reprogrammées et macros (décisions seulement)
   update.rs          mises à jour depuis GitHub
   http.rs            petit client HTTP et TLS

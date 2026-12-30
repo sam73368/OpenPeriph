@@ -490,6 +490,7 @@ impl Engine {
         go("raccourcis", hotkey_loop);
         go("morceau", playing_loop);
         go("touches", keys_loop);
+        go("signaux", signal_loop);
         go("alertes", flash_loop);
         go("mises à jour", update_loop);
         Self { threads, shared }
@@ -758,14 +759,34 @@ fn oled_image(s: &State, t: f32) -> ScreenBits {
 
 fn hotkey_loop(shared: Shared) {
     let run = || !shared.flags.quit.load(Relaxed);
-    let list = || shared.lock().cfg.hotkeys.iter().map(|h| (h.mods, h.vk)).collect();
+    let list = || {
+        let s = shared.lock();
+        // Pendant un test, une touche s'affiche et ne déclenche rien.
+        if s.keys_test { vec![] } else { global_keys(&s).into_iter().map(|x| x.0).collect() }
+    };
     let hit = |i: usize| {
-        let a = shared.lock().cfg.hotkeys.get(i).map(|h| h.action);
+        let a = global_keys(&shared.lock()).get(i).map(|x| x.1);
         if let Some(a) = a {
             act(&shared, a);
         }
     };
-    platform::hotkeys(&run, &list, &hit, &|bad| shared.lock().bad_hotkeys = bad);
+    platform::hotkeys(&run, &list, &hit, &|bad| {
+        let mut s = shared.lock();
+        let (all, own) = (global_keys(&s), s.cfg.hotkeys.len());
+        s.refused = bad.iter().filter(|i| **i >= own).filter_map(|i| all.get(*i)).map(|x| x.0).collect();
+        s.bad_hotkeys = bad.into_iter().filter(|i| *i < own).collect();
+    });
+}
+
+/// Raccourcis confiés à Windows : ceux de la liste, puis les touches qui lancent une commande.
+fn global_keys(s: &State) -> Vec<((u32, u32), HotAction)> {
+    let name = &s.cfg.profiles[s.current()].name;
+    let own = s.cfg.hotkeys.iter().map(|h| ((h.mods, h.vk), h.action));
+    let keys = s.cfg.macros.iter().filter(|m| m.profile.is_empty() || m.profile == *name).filter_map(|m| match m.action {
+        macros::Action::Commande { action } => m.global().map(|k| (k, action)),
+        _ => None,
+    });
+    own.chain(keys).collect()
 }
 
 pub fn act(shared: &Shared, a: HotAction) {
@@ -870,7 +891,59 @@ fn active_macros(s: &State) -> Vec<macros::Macro> {
         return vec![];
     }
     let name = &s.cfg.profiles[s.current()].name;
-    s.cfg.macros.iter().filter(|m| m.ready() && (m.profile.is_empty() || m.profile == *name)).cloned().collect()
+    s.cfg.macros.iter().filter(|m| m.ready() && (m.profile.is_empty() || m.profile == *name)).filter(|m| m.global().is_none_or(|k| s.refused.contains(&k))).cloned().collect()
+}
+
+/// Touches hors clavier standard : multimédia ou propres à une marque. Lecture seule.
+fn signal_loop(shared: Shared) {
+    use crate::sonde;
+    let run = || !shared.flags.quit.load(Relaxed);
+    let want = || {
+        let s = shared.lock();
+        let mut groups: Vec<(u16, u16)> = active_macros(&s).iter().filter_map(|m| sonde::group(&m.signal)).collect();
+        groups.sort();
+        groups.dedup();
+        platform::RawWant { test: s.keys_test, groups }
+    };
+    let mut running = macros::Running::default();
+    let mut list: Vec<macros::Macro> = vec![];
+    // Dernier signal de chaque source, et la macro qu'il a lancée.
+    let mut last: HashMap<String, (Option<String>, Option<usize>)> = HashMap::new();
+    let mut event = |e: sonde::Raw| {
+        let now = {
+            let mut s = shared.lock();
+            if s.keys_test {
+                s.probe.push(e, Instant::now());
+                return;
+            }
+            active_macros(&s)
+        };
+        let sonde::Raw::Hid { dev, page, usage, data } = e else { return };
+        if now != list {
+            running.stop_all();
+            last.clear();
+            list = now;
+        }
+        let sig = sonde::signal(&dev, page, usage, &data);
+        let old = last.entry(sonde::source(&dev, page, usage)).or_default();
+        if old.0 == sig {
+            return;
+        }
+        if let Some(i) = old.1.take() {
+            running.release(i, list[i].repeat);
+        }
+        old.1 = sig.as_ref().and_then(|x| list.iter().position(|m| m.signal == *x));
+        old.0 = sig;
+        if let Some(i) = old.1 {
+            let mut m = list[i].clone();
+            if let macros::Action::Touche { mods, vk } = m.action {
+                m.action = macros::Action::Suite { steps: vec![macros::Step::Touche { mods, vk }] };
+            }
+            run_macro(&shared, m, i, &mut running);
+        }
+    };
+    platform::raw_input(&run, &want, &mut event);
+    running.stop_all();
 }
 
 /// Touches reprogrammées et macros.
@@ -888,7 +961,7 @@ fn keys_loop(shared: Shared) {
         if **l != v {
             *l = Arc::new(v);
         }
-        (l.clone(), s.capture)
+        platform::KeyWant { list: l.clone(), capture: s.capture, watch: s.keys_watch, test: s.keys_test }
     };
     let running = std::cell::RefCell::new(macros::Running::default());
     let mut last = Instant::now();
@@ -903,6 +976,19 @@ fn keys_loop(shared: Shared) {
                 let held = s.captured.iter().rev().find(|c| c.0 == vk).is_some_and(|c| c.1);
                 if s.captured.len() < macros::MAX_STEPS && !(down && held) {
                     s.captured.push((vk, down, ms));
+                }
+            }
+            Seen { vk, scan, ext, down, injected } => {
+                let mut s = shared.lock();
+                let code = crate::keymap::code(vk, scan, ext);
+                s.keys_down.retain(|k| k.0 != code);
+                if down {
+                    let place = crate::keymap::place(code, scan, ext).unwrap_or(0);
+                    s.keys_down.push((code, place));
+                    s.last_key = Some(code);
+                }
+                if s.keys_test {
+                    s.probe.push(crate::sonde::Raw::Hook { vk, scan, ext, down, injected }, Instant::now());
                 }
             }
             CaptureLost => shared.lock().capture = false,
