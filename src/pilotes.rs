@@ -296,7 +296,8 @@ pub fn tidy(found: Vec<Found>) -> Vec<Device> {
             usbs.entry(k).or_default().push(f);
         } else if ["PCI\\", "HDAUDIO\\"].iter().any(|p| id.starts_with(p)) || f.problem != 0 && !id.starts_with("ROOT") && !id.starts_with("SW") {
             let vendor = vendor_of(&id);
-            out.push(Device { name: f.name, group: group(&f.class, &id), vendor, maker: f.maker, provider: f.provider, version: f.version, date: f.date, firmware: None, ids: f.ids, problem: f.problem });
+            let name = if f.name.is_empty() { "Appareil inconnu".to_string() } else { f.name };
+            out.push(Device { name, group: group(&f.class, &id), vendor, maker: f.maker, provider: f.provider, version: f.version, date: f.date, firmware: None, ids: f.ids, problem: f.problem });
         }
     }
     for (_, parts) in usbs {

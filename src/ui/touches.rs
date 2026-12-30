@@ -361,6 +361,9 @@ impl App {
         }
         if !ui.input(|i| i.focused) {
             s.keys_down.clear();
+            if s.capture {
+                self.stop_capture(s);
+            }
         }
         // Les touches enfoncées s'affichent en direct.
         ui.ctx().request_repaint_after(Duration::from_millis(30));
@@ -513,7 +516,8 @@ impl App {
                         });
                         let (c, t) = match v {
                             Verdict::Good => (GOOD, "Windows la reçoit bien. Tu peux lui donner n'importe quel rôle."),
-                            Verdict::Stolen => (WARN, "Le clavier l'envoie, mais un autre logiciel la retient avant OpenPeriph. Ferme les logiciels de clavier ou de macros."),
+                            Verdict::Stolen => (WARN, "Le clavier l'envoie, mais un autre logiciel semble la retenir. Ferme les logiciels de clavier ou de macros."),
+                            Verdict::Again => (DIM, "Le clavier l'envoie. Garde-la enfoncée un instant pour confirmer que Windows la reçoit."),
                             Verdict::Injected => (WARN, "Un logiciel l'a fabriquée : elle ne vient pas directement du clavier."),
                             Verdict::Special => (GOOD, "Touche hors du clavier standard. Elle peut lancer un rôle, mais garde aussi sa fonction d'origine."),
                             Verdict::Wait => (DIM, "Vérification…"),

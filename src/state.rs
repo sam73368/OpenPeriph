@@ -171,6 +171,7 @@ pub struct State {
     /// Touches relevées pour choisir ou enregistrer : code, enfoncée, millisecondes depuis la précédente.
     pub capture: bool,
     pub captured: Vec<(u16, bool, u32)>,
+    pub captured_at: Option<std::time::Instant>,
     /// La page des touches est affichée : elle montre les touches enfoncées.
     pub keys_watch: bool,
     /// Testeur en marche : les touches s'affichent et ne déclenchent rien.
@@ -192,6 +193,26 @@ pub struct State {
 }
 
 impl State {
+    /// Une touche bouge dans la fenêtre d'OpenPeriph. La même nouvelle peut arriver par deux chemins.
+    pub fn key_seen(&mut self, code: u16, place: u8, down: bool) {
+        self.keys_down.retain(|k| k.0 != code);
+        if down {
+            self.keys_down.push((code, place));
+            self.last_key = Some(code);
+        }
+        if !self.capture {
+            return;
+        }
+        // Ni répétition automatique, ni deuxième annonce du même geste.
+        let last = self.captured.iter().rev().find(|c| c.0 == code).map(|c| c.1);
+        if last == Some(down) || self.captured.len() >= crate::macros::MAX_STEPS {
+            return;
+        }
+        let ms = self.captured_at.filter(|_| !self.captured.is_empty()).map_or(0, |t| t.elapsed().as_millis() as u32);
+        self.captured_at = Some(std::time::Instant::now());
+        self.captured.push((code, down, ms));
+    }
+
     pub fn new(cfg: Config) -> Self {
         Self { cfg, lights_on: true, want_rescan: true, visible: true, ..Default::default() }
     }

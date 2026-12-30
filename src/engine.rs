@@ -762,7 +762,7 @@ fn hotkey_loop(shared: Shared) {
     let list = || {
         let s = shared.lock();
         // Pendant un test, une touche s'affiche et ne déclenche rien.
-        if s.keys_test { vec![] } else { global_keys(&s).into_iter().map(|x| x.0).collect() }
+        if s.keys_test || s.capture { vec![] } else { global_keys(&s).into_iter().map(|x| x.0).collect() }
     };
     let hit = |i: usize| {
         let a = global_keys(&shared.lock()).get(i).map(|x| x.1);
@@ -899,11 +899,15 @@ fn signal_loop(shared: Shared) {
     use crate::sonde;
     let run = || !shared.flags.quit.load(Relaxed);
     let want = || {
-        let s = shared.lock();
+        let mut s = shared.lock();
+        if s.keys_test {
+            // Une touche retenue par un autre logiciel n'est jamais « enfoncée » pour Windows.
+            s.probe.confirm(&platform::key_is_down);
+        }
         let mut groups: Vec<(u16, u16)> = active_macros(&s).iter().filter_map(|m| sonde::group(&m.signal)).collect();
         groups.sort();
         groups.dedup();
-        platform::RawWant { test: s.keys_test, groups }
+        platform::RawWant { test: s.keys_test, keyboard: s.keys_watch || s.capture, groups }
     };
     let mut running = macros::Running::default();
     let mut list: Vec<macros::Macro> = vec![];
@@ -912,8 +916,16 @@ fn signal_loop(shared: Shared) {
     let mut event = |e: sonde::Raw| {
         let now = {
             let mut s = shared.lock();
+            // Fenêtre au premier plan : Windows y coupe l'écoute normale du clavier, cette voie la remplace.
+            if let sonde::Raw::Key { vk, scan, ext, down, .. } = &e {
+                if *vk != 0xFF && (s.keys_watch || s.capture) {
+                    let code = crate::keymap::code(*vk, *scan, *ext);
+                    s.key_seen(code, crate::keymap::place(code, *scan, *ext).unwrap_or(0), *down);
+                }
+            }
             if s.keys_test {
                 s.probe.push(e, Instant::now());
+                s.probe.confirm(&platform::key_is_down);
                 return;
             }
             active_macros(&s)
@@ -964,29 +976,14 @@ fn keys_loop(shared: Shared) {
         platform::KeyWant { list: l.clone(), capture: s.capture, watch: s.keys_watch, test: s.keys_test }
     };
     let running = std::cell::RefCell::new(macros::Running::default());
-    let mut last = Instant::now();
     let mut event = |e: platform::KeyEvent| {
         use platform::KeyEvent::*;
         match e {
-            Captured(vk, down) => {
-                let mut s = shared.lock();
-                let ms = if s.captured.is_empty() { 0 } else { last.elapsed().as_millis() as u32 };
-                last = Instant::now();
-                // La répétition automatique d'une touche tenue ne compte pas.
-                let held = s.captured.iter().rev().find(|c| c.0 == vk).is_some_and(|c| c.1);
-                if s.captured.len() < macros::MAX_STEPS && !(down && held) {
-                    s.captured.push((vk, down, ms));
-                }
-            }
+            Captured(vk, down) => shared.lock().key_seen(vk, crate::keymap::place(vk, 0, false).unwrap_or(0), down),
             Seen { vk, scan, ext, down, injected } => {
                 let mut s = shared.lock();
                 let code = crate::keymap::code(vk, scan, ext);
-                s.keys_down.retain(|k| k.0 != code);
-                if down {
-                    let place = crate::keymap::place(code, scan, ext).unwrap_or(0);
-                    s.keys_down.push((code, place));
-                    s.last_key = Some(code);
-                }
+                s.key_seen(code, crate::keymap::place(code, scan, ext).unwrap_or(0), down);
                 if s.keys_test {
                     s.probe.push(crate::sonde::Raw::Hook { vk, scan, ext, down, injected }, Instant::now());
                 }

@@ -222,8 +222,8 @@ impl App {
 
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
-        // Pendant un test, les touches ne doivent ni écrire, ni cliquer, ni changer de page.
-        if self.testing {
+        // Pendant un test ou un relevé, les touches ne doivent ni écrire, ni cliquer, ni changer de page.
+        if self.testing && cfg!(windows) {
             raw.events.retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_)));
         }
     }
@@ -271,7 +271,7 @@ impl eframe::App for App {
         s.visible = shown;
         s.keys_watch = shown && self.page == Page::Keys;
         s.keys_test &= s.keys_watch;
-        self.testing = s.keys_test;
+        self.testing = s.keys_test || s.capture;
         draw::remember_oled(ui.ctx(), s.oled_frame.as_ref());
         let before = s.cfg.clone();
 

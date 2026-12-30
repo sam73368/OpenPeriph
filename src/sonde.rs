@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Raw {
-    /// Vu par l'écoute du clavier.
+    /// Vu par l'écoute du clavier. Muette quand la fenêtre d'OpenPeriph est au premier plan et lit en brut.
     Hook { vk: u16, scan: u16, ext: bool, down: bool, injected: bool },
     /// Lecture brute d'un clavier. `dev` : « 1038:161C », vide si inconnu.
     Key { dev: String, vk: u16, scan: u16, ext: bool, down: bool },
@@ -30,6 +30,7 @@ pub struct Row {
     pub hits: u32,
     pub dev: String,
     pub signal: String,
+    /// Windows l'a vue enfoncée : aucun logiciel ne l'a retenue.
     pub hook: bool,
     pub raw: bool,
     pub injected: bool,
@@ -38,8 +39,10 @@ pub struct Row {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Verdict {
     Good,
-    /// Le clavier l'a envoyée, mais un autre logiciel l'a retenue.
+    /// Le clavier l'envoie, mais Windows ne la voit jamais enfoncée.
     Stolen,
+    /// Vue une seule fois, trop brièvement pour conclure.
+    Again,
     /// Un logiciel l'a fabriquée.
     Injected,
     /// Hors du clavier standard : utilisable, mais impossible à bloquer.
@@ -157,11 +160,20 @@ impl Probe {
         self.add(Row { at: now, code: 0, vk: 0, scan: 0, ext: false, hits: 1, dev, signal, hook: false, raw: true, injected: false });
     }
 
+    /// Demande à Windows si les touches qui viennent d'arriver sont bien enfoncées.
+    pub fn confirm(&mut self, down: &dyn Fn(u16) -> bool) {
+        for r in self.rows.iter_mut().filter(|r| r.code != 0 && !r.hook && self.held.contains(&(r.code, true))) {
+            r.hook = r.code >= keymap::UNKNOWN || down(r.code & 0xFF);
+        }
+    }
+
     /// La même touche remonte en tête plutôt que de remplir la liste.
     fn add(&mut self, mut r: Row) {
         if let Some(i) = self.rows.iter().position(|x| x.code == r.code && (r.code != 0 || x.signal == r.signal)) {
             if let Some(old) = self.rows.remove(i) {
                 r.hits = old.hits + 1;
+                r.hook |= old.hook;
+                r.raw |= old.raw;
                 if r.dev.is_empty() {
                     r.dev = old.dev;
                 }
@@ -189,6 +201,7 @@ impl Row {
             (_, true) if self.injected && !self.raw => Verdict::Injected,
             (_, true) => Verdict::Good,
             _ if now.saturating_duration_since(self.at) < TOGETHER * 2 => Verdict::Wait,
+            _ if self.hits < 3 => Verdict::Again,
             _ => Verdict::Stolen,
         }
     }
@@ -230,7 +243,19 @@ mod tests {
         let (mut p, t) = (Probe::default(), Instant::now());
         p.push(key(0x13, 0x1D, true), t);
         assert_eq!(p.rows[0].verdict(t), Verdict::Wait);
-        assert_eq!(p.rows[0].verdict(t + Duration::from_secs(1)), Verdict::Stolen);
+        let at = |n| t + Duration::from_secs(n);
+        assert_eq!(p.rows[0].verdict(at(1)), Verdict::Again, "un seul appui bref ne prouve rien");
+        for n in 1..3 {
+            p.push(key(0x13, 0x1D, false), at(n));
+            p.push(key(0x13, 0x1D, true), at(n));
+            p.confirm(&|_| false);
+        }
+        assert_eq!(p.rows[0].verdict(at(9)), Verdict::Stolen);
+        // Windows la voit enfoncée une fois : plus aucun doute, même ensuite.
+        p.confirm(&|vk| vk == 0x13);
+        p.push(key(0x13, 0x1D, false), at(10));
+        p.push(key(0x13, 0x1D, true), at(11));
+        assert_eq!(p.rows[0].verdict(at(20)), Verdict::Good);
         p.push(Raw::Hook { vk: 0x41, scan: 0x1E, ext: false, down: true, injected: true }, t);
         assert_eq!(p.rows[0].verdict(t), Verdict::Injected);
     }

@@ -39,7 +39,7 @@ impl App {
             s.hub.busy = None;
             match r {
                 Ok(v) => s.hub.offers = Some(v),
-                Err(e) => s.hub.message = Some((false, format!("Recherche impossible : {e}."))),
+                Err(e) => s.hub.message = Some((false, format!("Recherche impossible : {}.", e.trim_end_matches('.')))),
             }
             ctx.request_repaint();
         });

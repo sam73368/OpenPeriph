@@ -251,6 +251,7 @@ pub struct KeyWant {
 #[allow(dead_code)]
 pub struct RawWant {
     pub test: bool,
+    pub keyboard: bool,
     pub groups: Vec<(u16, u16)>,
 }
 pub fn raw_input(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> RawWant, _event: &mut dyn FnMut(crate::sonde::Raw)) {}
@@ -291,6 +292,9 @@ pub fn driver_install(_list: &[(String, i32, bool)]) -> u32 {
 }
 pub fn run_as_admin_for(_args: &str, _ms: u32) -> Result<Option<u32>, String> {
     Err("disponible seulement sous Windows".into())
+}
+pub fn key_is_down(_vk: u16) -> bool {
+    false
 }
 pub fn board() -> (String, String) {
     Default::default()

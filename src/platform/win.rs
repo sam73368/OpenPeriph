@@ -1226,11 +1226,6 @@ unsafe extern "system" fn on_key(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     let (raw, scan, ext) = (k.vkCode as u16, k.scanCode as u16, k.flags.0 & LLKHF_EXTENDED.0 != 0);
     let vk = keymap::code(raw, scan, ext);
     let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-    let ours = || {
-        let mut pid = 0;
-        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
-        pid == std::process::id()
-    };
     // L'envoi peut rappeler cette fonction : la case est libérée avant.
     let v = HOOK.with(|h| {
         let Ok(mut h) = h.try_borrow_mut() else { return Verdict::Pass };
@@ -1442,6 +1437,8 @@ pub fn key_char(vk: u16) -> Option<char> {
 
 pub struct RawWant {
     pub test: bool,
+    /// Lire aussi le clavier lui-même, tant que la fenêtre d'OpenPeriph est au premier plan.
+    pub keyboard: bool,
     /// Groupes de touches (page, usage) à écouter hors du test.
     pub groups: Vec<(u16, u16)>,
 }
@@ -1496,7 +1493,38 @@ pub fn raw_devices() -> Vec<(String, u16, u16)> {
     v
 }
 
-/// Lit les messages des touches hors clavier standard. Ne fait qu'écouter : rien n'est envoyé aux appareils.
+/// Windows voit-il cette touche enfoncée ? Non si un autre logiciel l'a retenue.
+pub fn key_is_down(vk: u16) -> bool {
+    unsafe { GetAsyncKeyState(vk as i32) != 0 }
+}
+
+/// OpenPeriph est-il au premier plan ?
+fn ours() -> bool {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid == std::process::id()
+}
+
+const KEYBOARD: (u16, u16) = (1, 6);
+
+/// Un programme qui lit le clavier en brut perd sa propre écoute (WH_KEYBOARD_LL) dès que sa fenêtre
+/// est active. La bibliothèque de fenêtre s'inscrit d'elle-même : on la désinscrit.
+fn free_keyboard() {
+    let size = size_of::<RAWINPUTDEVICE>() as u32;
+    unsafe {
+        let mut n = 0;
+        GetRegisteredRawInputDevices(None, &mut n, size);
+        let mut v = vec![RAWINPUTDEVICE::default(); n as usize + 4];
+        n = v.len() as u32;
+        let got = GetRegisteredRawInputDevices(Some(v.as_mut_ptr()), &mut n, size);
+        if got != u32::MAX && v.iter().take(got as usize).any(|d| (d.usUsagePage, d.usUsage) == KEYBOARD) {
+            let d = RAWINPUTDEVICE { usUsagePage: KEYBOARD.0, usUsage: KEYBOARD.1, dwFlags: RIDEV_REMOVE, hwndTarget: HWND::default() };
+            let _ = RegisterRawInputDevices(&[d], size);
+        }
+    }
+}
+
+/// Lit les messages des touches hors clavier standard, et le clavier quand la page des touches en a besoin. Ne fait qu'écouter : rien n'est envoyé aux appareils.
 pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut dyn FnMut(crate::sonde::Raw)) {
     use crate::sonde::Raw;
     let owner = unsafe { CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("OpenPeriph touches"), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).ok() };
@@ -1504,6 +1532,7 @@ pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut
     let mut now: Vec<(u16, u16)> = vec![];
     let mut names: std::collections::HashMap<isize, Option<(String, u16, u16)>> = Default::default();
     let mut seen = (std::time::Instant::now(), vec![]);
+    let mut freed = std::time::Instant::now() - std::time::Duration::from_secs(2);
     let set = |g: (u16, u16), on: bool| unsafe {
         let d = RAWINPUTDEVICE { usUsagePage: g.0, usUsage: g.1, dwFlags: if on { RIDEV_INPUTSINK } else { RIDEV_REMOVE }, hwndTarget: if on { owner } else { HWND::default() } };
         RegisterRawInputDevices(&[d], size_of::<RAWINPUTDEVICE>() as u32).is_ok()
@@ -1511,10 +1540,15 @@ pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut
     while run() {
         let w = want();
         let mut groups = w.groups;
-        if w.test {
+        // Jamais le clavier quand une autre fenêtre est active : ce qu'on y tape ne nous regarde pas.
+        let front = (w.test || w.keyboard) && ours();
+        if front {
+            groups.push(KEYBOARD);
+        }
+        if w.test && front {
             // Relu de temps en temps : un clavier peut être branché pendant le test.
             if seen.1.is_empty() || seen.0.elapsed().as_secs() >= 2 {
-                seen = (std::time::Instant::now(), raw_devices().into_iter().map(|d| (d.1, d.2)).chain([(1, 6)]).collect());
+                seen = (std::time::Instant::now(), raw_devices().into_iter().map(|d| (d.1, d.2)).filter(|g| *g != KEYBOARD).collect());
             }
             groups.extend_from_slice(&seen.1);
         }
@@ -1530,12 +1564,16 @@ pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut
             now = groups;
             names.clear();
         }
+        if !now.contains(&KEYBOARD) && freed.elapsed().as_millis() >= 1000 {
+            freed = std::time::Instant::now();
+            free_keyboard();
+        }
         if now.is_empty() {
-            std::thread::sleep(std::time::Duration::from_millis(200));
+            std::thread::sleep(std::time::Duration::from_millis(if w.test || w.keyboard { 40 } else { 200 }));
             continue;
         }
         unsafe {
-            MsgWaitForMultipleObjects(None, false, 200, QS_ALLINPUT);
+            MsgWaitForMultipleObjects(None, false, if front { 12 } else { 200 }, QS_ALLINPUT);
             let mut m = MSG::default();
             while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
                 if m.message == WM_INPUT {
@@ -1549,7 +1587,9 @@ pub fn raw_input(run: &dyn Fn() -> bool, want: &dyn Fn() -> RawWant, event: &mut
                     if n > 0 && got == n {
                         let r = &*b.as_ptr().cast::<RAWINPUT>();
                         let id = names.entry(r.header.hDevice.0 as isize).or_insert_with(|| raw_device(r.header.hDevice)).clone();
-                        if r.header.dwType == RIM_TYPEKEYBOARD.0 {
+                        if r.header.dwType == RIM_TYPEKEYBOARD.0 && !ours() {
+                            // La fenêtre vient de changer : on oublie cette touche.
+                        } else if r.header.dwType == RIM_TYPEKEYBOARD.0 {
                             let k = r.data.keyboard;
                             let f = k.Flags as u32;
                             event(Raw::Key { dev: id.map_or_else(String::new, |i| i.0), vk: k.VKey, scan: k.MakeCode, ext: f & RI_KEY_E0 != 0, down: f & RI_KEY_BREAK == 0 });
@@ -1789,4 +1829,80 @@ pub fn board() -> (String, String) {
         if ok { String::from_utf16_lossy(&b[..end]).trim().to_string() } else { String::new() }
     };
     (read(w!("BaseBoardManufacturer")), read(w!("BaseBoardProduct")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+    use std::sync::Arc;
+
+    /// Sur un vrai Windows seulement : une fenêtre au premier plan, une touche Pause envoyée, et ce que
+    /// chaque voie en reçoit. Wine ne reproduit pas ce comportement.
+    #[test]
+    #[ignore]
+    fn vrai_clavier() {
+        let (stop, brut) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (hook, raw) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        unsafe {
+            let w = CreateWindowExW(WS_EX_TOPMOST, w!("STATIC"), w!("essai"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 50, 50, 300, 200, None, None, None, None).unwrap();
+            // Comme la bibliothèque de fenêtre au démarrage.
+            let d = RAWINPUTDEVICE { usUsagePage: 1, usUsage: 6, dwFlags: RIDEV_DEVNOTIFY, hwndTarget: w };
+            RegisterRawInputDevices(&[d], size_of::<RAWINPUTDEVICE>() as u32).unwrap();
+            let pump = |ms: u64| {
+                let t = std::time::Instant::now();
+                while t.elapsed().as_millis() < ms as u128 {
+                    let mut m = MSG::default();
+                    while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                        DispatchMessageW(&m);
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            };
+            let _ = SetForegroundWindow(w);
+            pump(300);
+            println!("premier plan : {}", ours());
+            let (s, h) = (stop.clone(), hook.clone());
+            let a = std::thread::spawn(move || {
+                let want = || KeyWant { list: Default::default(), capture: false, watch: true, test: false };
+                let mut e = |e: KeyEvent| {
+                    if let KeyEvent::Seen { vk: 0x13, .. } = e {
+                        h.fetch_add(1, SeqCst);
+                    }
+                };
+                listen_keys(&|| !s.load(SeqCst), &want, &mut e, &mut || {});
+            });
+            let press = |n: &str| {
+                for _ in 0..3 {
+                    for up in [false, true] {
+                        let mut i = key_input(0x13, !up);
+                        i.Anonymous.ki.dwExtraInfo = 0;
+                        send(&[i]);
+                        pump(60);
+                    }
+                }
+                pump(300);
+                println!("{n} : écoute {}, brut {}", hook.swap(0, SeqCst), raw.swap(0, SeqCst));
+            };
+            pump(500);
+            press("inscription de la bibliothèque");
+            let (s, r, b) = (stop.clone(), raw.clone(), brut.clone());
+            let c = std::thread::spawn(move || {
+                let want = || RawWant { test: false, keyboard: b.load(SeqCst), groups: vec![] };
+                let mut e = |e: crate::sonde::Raw| {
+                    if let crate::sonde::Raw::Key { vk: 0x13, .. } = e {
+                        r.fetch_add(1, SeqCst);
+                    }
+                };
+                raw_input(&|| !s.load(SeqCst), &want, &mut e);
+            });
+            pump(1500);
+            press("clavier libéré");
+            brut.store(true, SeqCst);
+            pump(800);
+            press("page des touches ouverte");
+            stop.store(true, SeqCst);
+            let _ = (a.join(), c.join(), DestroyWindow(w));
+        }
+    }
 }
