@@ -7,9 +7,12 @@ mod extra;
 mod icons;
 mod alertes;
 mod atelier;
+mod barre;
+mod bureau;
 mod conflits;
 mod maj;
 mod pages;
+mod recherche;
 mod reseau;
 mod touches;
 mod widgets;
@@ -41,22 +44,9 @@ pub enum Page {
     Help,
 }
 
-const NAV: &[(Page, &str, &str)] = &[
-    (Page::Home, icons::HOUSE, "Accueil"),
-    (Page::Lights, icons::LIGHTBULB, "Éclairage"),
-    (Page::Keyboard, icons::KEYBOARD, "Clavier"),
-    (Page::Oled, icons::MONITOR, "Écran"),
-    (Page::Mouse, icons::MOUSE, "Souris"),
-    (Page::Headset, icons::HEADPHONES, "Casque"),
-    (Page::Net, icons::NETWORK, "Maison"),
-    (Page::Camera, icons::CAMERA, "Webcam"),
-    (Page::Audio, icons::VOLUME_2, "Audio"),
-    (Page::Pc, icons::ACTIVITY, "Mon PC"),
-    (Page::Profiles, icons::LAYERS, "Profils"),
-    (Page::Alerts, icons::BELL, "Alertes"),
-    (Page::Keys, icons::COMMAND, "Touches"),
-    (Page::Settings, icons::SETTINGS, "Réglages"),
-    (Page::Help, icons::CIRCLE_HELP, "Diagnostic"),
+const ALL_PAGES: [Page; 15] = [
+    Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
+    Page::Pc, Page::Profiles, Page::Keys, Page::Net, Page::Alerts, Page::Settings, Page::Help,
 ];
 
 pub struct App {
@@ -65,6 +55,22 @@ pub struct App {
     pub quit: Box<dyn Fn()>,
     ctx: egui::Context,
     page: Page,
+    /// Page de l'image précédente : un changement coupe ce qui n'a plus lieu d'être.
+    last_page: Page,
+    /// Page Lumières : atelier complet plutôt que la galerie.
+    compose: bool,
+    search: Option<recherche::Search>,
+    undo: Vec<recherche::Snap>,
+    redo: Vec<recherche::Snap>,
+    changed: Instant,
+    /// Le dernier changement vient d'« Annuler » : ne pas le retenir comme un geste.
+    jumped: bool,
+    /// Commandes à lancer une fois l'état libéré.
+    todo: Vec<crate::config::HotAction>,
+    /// Dernière ambiance inventée, et son nom.
+    surprise: Option<(String, crate::effects::Lighting)>,
+    /// L'utilisateur a déjà découvert les vagues : l'astuce disparaît.
+    waved: bool,
     /// Appareil choisi dans la page Éclairage.
     selected: String,
     brush: Rgb,
@@ -82,6 +88,8 @@ pub struct App {
     record_timing: bool,
     confirm_delete: bool,
     toast: Option<(String, Instant)>,
+    /// Appareils à essayer dépliés au-dessus du bureau.
+    show_pending: bool,
     logo: TextureHandle,
     /// Volume en cours de réglage : ignore les relectures pendant le geste.
     volume_hold: Option<(String, f32, Instant)>,
@@ -109,13 +117,23 @@ impl App {
         setup(&cc.egui_ctx);
         let png = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/openperiph-64.png")).expect("icône intégrée");
         let img = ColorImage::from_rgba_unmultiplied([png.width as usize, png.height as usize], &png.rgba);
-        let page = std::env::var("OPENPERIPH_PAGE").ok().and_then(|p| NAV.iter().find(|n| format!("{:?}", n.0) == p)).map_or(Page::Home, |n| n.0);
+        let page = std::env::var("OPENPERIPH_PAGE").ok().and_then(|p| ALL_PAGES.into_iter().find(|n| format!("{n:?}") == p)).unwrap_or(Page::Home);
         Self {
             shared,
             media,
             quit,
             ctx: cc.egui_ctx.clone(),
             page,
+            last_page: page,
+            compose: std::env::var_os("OPENPERIPH_COMPOSER").is_some(),
+            search: None,
+            undo: vec![],
+            redo: vec![],
+            changed: Instant::now() - Duration::from_secs(5),
+            jumped: false,
+            todo: vec![],
+            surprise: None,
+            waved: false,
             selected: String::new(),
             brush: Rgb::new(0xFF, 0x3D, 0x7F),
             eraser: false,
@@ -130,6 +148,7 @@ impl App {
             record_timing: false,
             confirm_delete: false,
             toast: None,
+            show_pending: false,
             logo: cc.egui_ctx.load_texture("logo", img, TextureOptions::LINEAR),
             volume_hold: None,
             #[cfg(windows)]
@@ -151,78 +170,27 @@ impl App {
         self.toast = Some((t.into(), Instant::now()));
     }
 
-    fn sidebar(&mut self, ui: &mut Ui, s: &mut State) {
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.add_space(6.0);
-            ui.add(Image::new(&self.logo).fit_to_exact_size(Vec2::splat(34.0)));
-            ui.label(RichText::new("OpenPeriph").font(semi(21.0)));
-        });
-        ui.add_space(14.0);
-        ui.spacing_mut().item_spacing.y = 3.0;
-        let before = self.page;
-        for (p, i, name) in NAV {
-            if matches!(p, Page::Settings) {
-                ui.add_space(8.0);
-            }
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if ui.ctx().content_rect().height() < 700.0 { 31.0 } else { 36.0 }), Sense::click());
-            resp.widget_info(|| WidgetInfo::selected(Role::Button, true, self.page == *p, *name));
-            let on = ui.ctx().animate_bool_responsive(resp.id, self.page == *p);
-            let hov = ui.ctx().animate_bool_responsive(resp.id.with("h"), resp.hovered() || resp.has_focus());
-            let pt = ui.painter();
-            pt.rect_filled(r, 10, blend(SIDE, RAISED, (on + hov * 0.55).min(1.0)));
-            let col = blend(DIM, TEXT, on.max(hov * 0.7));
-            pt.text(pos2(r.left() + 22.0, r.center().y), Align2::CENTER_CENTER, i, icon_font(18.0), blend(col, blend(ACCENT, TEXT, 0.35), on));
-            pt.text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, name, if self.page == *p { semi(14.5) } else { FontId::proportional(14.5) }, col);
-            if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                self.page = *p;
-            }
+    /// Un changement de page arrête les relevés et les confirmations en attente.
+    fn page_changed(&mut self, s: &mut State) {
+        if self.page == self.last_page {
+            return;
         }
-        if self.page != before {
-            self.media.send(Cmd::WatchAudio(matches!(self.page, Page::Audio | Page::Headset)));
-            self.confirm_delete = false;
-            self.hot_capture = None;
-            self.stop_capture(s);
-        }
-        ui.with_layout(egui::Layout::bottom_up(Align::Min), |ui| {
-            ui.add_space(4.0);
-            Frame::new().fill(CARD).corner_radius(12).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.label("Lumières");
-                        let t = if !s.lights_on {
-                            "Éteintes"
-                        } else if s.idle {
-                            "En veille"
-                        } else {
-                            "Allumées"
-                        };
-                        ui.label(RichText::new(t).color(DIM).size(12.5));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| toggle(ui, &mut s.lights_on, "Lumières"));
-                });
-            });
-            if s.demo {
-                ui.add_space(4.0);
-                ui.label(RichText::new("Mode démo").color(WARN).size(12.5));
-            }
-        });
+        self.last_page = self.page;
+        self.media.send(Cmd::WatchAudio(matches!(self.page, Page::Audio | Page::Headset)));
+        self.confirm_delete = false;
+        self.hot_capture = None;
+        self.stop_capture(s);
+    }
+
+    /// Y a-t-il un message à montrer au-dessus du bureau ?
+    fn has_banner(&self, s: &State) -> bool {
+        use crate::update::Status;
+        matches!(s.update, Status::Available(_) | Status::Ready(_)) || s.closing.is_some() || (!s.conflicts.is_empty() && s.cfg.settings.warn_conflicts && !self.dismissed_conflict)
     }
 
     fn banners(&mut self, ui: &mut Ui, s: &mut State) {
         self.update_banner(ui, s);
         self.conflict_banner(ui, s);
-        if let Some(i) = s.auto_profile {
-            if self.page != Page::Settings && self.page != Page::Help {
-                let n = s.cfg.profiles[i].name.clone();
-                banner(ui, ACCENT, icons::GAMEPAD_2, |ui| {
-                    ui.label(format!("Le profil « {n} » est actif à cause de {}.", s.foreground.as_deref().unwrap_or("l'application ouverte")));
-                });
-                ui.add_space(6.0);
-            }
-        }
     }
 }
 
@@ -271,33 +239,54 @@ impl eframe::App for App {
         draw::remember_oled(ui.ctx(), s.oled_frame.as_ref());
         let before = s.cfg.clone();
 
-        Panel::left("nav").resizable(false).exact_size(212.0).frame(Frame::new().fill(SIDE).inner_margin(Margin::same(12))).show_separator_line(false).show(ui, |ui| {
-            self.sidebar(ui, s);
-        });
-        CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin { left: 26, right: 12, top: 22, bottom: 10 })).show(ui, |ui| {
-            ScrollArea::vertical().id_salt(self.page as u8).auto_shrink([false, false]).show(ui, |ui| {
-                ui.set_max_width((ui.available_width() - 14.0).min(1180.0));
-                self.banners(ui, s);
-                match self.page {
-                    Page::Home => self.home(ui, s),
-                    Page::Lights => self.lights(ui, s),
-                    Page::Keyboard => self.keyboard(ui, s),
-                    Page::Oled => self.oled(ui, s),
-                    Page::Mouse => self.mouse(ui, s),
-                    Page::Headset => self.headset(ui, s),
-                    Page::Camera => self.camera(ui, s),
-                    Page::Audio => self.audio(ui, s),
-                    Page::Pc => self.pc(ui, s),
-                    Page::Profiles => self.profiles(ui, s),
-                    Page::Keys => self.hotkeys(ui, s),
-                    Page::Net => self.net(ui, s),
-                    Page::Alerts => self.alerts(ui, s),
-                    Page::Settings => self.settings(ui, s),
-                    Page::Help => self.help(ui, s),
-                }
-                ui.add_space(20.0);
+        let ctx = ui.ctx().clone();
+        self.shortcuts(&ctx, s);
+        let cur = s.current();
+        let look = if s.cfg.settings.live_accent && s.lights_on { crate::ambiances::tint(&s.cfg.profiles[cur].lighting) } else { None };
+        follow(&ctx, look);
+
+        Panel::top("barre").exact_size(60.0).frame(Frame::new().fill(BG).inner_margin(Margin::symmetric(20, 0))).show_separator_line(false).show(ui, |ui| self.top_bar(ui, s));
+        if self.page == Page::Home {
+            CentralPanel::default().frame(Frame::new().fill(BG)).show(ui, |ui| self.home(ui, s));
+        } else {
+            CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(Margin { left: 26, right: 12, top: 6, bottom: 0 })).show(ui, |ui| {
+                ScrollArea::vertical().id_salt((self.page as u8, self.compose)).auto_shrink([false, false]).show(ui, |ui| {
+                    let full = ui.available_width() - 14.0;
+                    let w = full.min(1120.0);
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 0.0;
+                        ui.add_space((full - w) / 2.0);
+                        ui.allocate_ui_with_layout(vec2(w, 0.0), egui::Layout::top_down(Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.set_width(w);
+                            self.banners(ui, s);
+                            self.sub_tabs(ui, s);
+                            match self.page {
+                                Page::Home => {}
+                                Page::Lights if self.compose => self.lights(ui, s),
+                                Page::Lights => self.gallery(ui, s),
+                                Page::Keyboard => self.keyboard(ui, s),
+                                Page::Oled => self.oled(ui, s),
+                                Page::Mouse => self.mouse(ui, s),
+                                Page::Headset => self.headset(ui, s),
+                                Page::Camera => self.camera(ui, s),
+                                Page::Audio => self.audio(ui, s),
+                                Page::Pc => self.pc(ui, s),
+                                Page::Profiles => self.profiles(ui, s),
+                                Page::Keys => self.hotkeys(ui, s),
+                                Page::Net => self.net(ui, s),
+                                Page::Alerts => self.alerts(ui, s),
+                                Page::Settings => self.settings(ui, s),
+                                Page::Help => self.help(ui, s),
+                            }
+                            ui.add_space(24.0);
+                        });
+                    });
+                });
             });
-        });
+        }
+        self.search_window(&ctx, s);
+        self.page_changed(s);
 
         self.dropped(&ui.ctx().clone(), s);
         // La webcam et le micro ne restent jamais ouverts hors de leur page.
@@ -314,12 +303,12 @@ impl eframe::App for App {
         }
         if s.cfg != before {
             s.touch();
+            self.remember(&before, &s.cfg);
         }
-        let ctx = ui.ctx().clone();
         if let Some((t, at)) = &self.toast {
             if at.elapsed() < Duration::from_secs(3) {
-                Area::new(Id::unique("toast")).anchor(Align2::CENTER_BOTTOM, [0.0, -24.0]).order(Order::Tooltip).show(&ctx, |ui| {
-                    Frame::new().fill(RAISED).stroke(Stroke::new(1.0, LINE)).corner_radius(12).inner_margin(Margin::symmetric(18, 11)).show(ui, |ui| ui.label(t));
+                Area::new(Id::unique("toast")).anchor(Align2::CENTER_TOP, [0.0, 74.0]).order(Order::Tooltip).show(&ctx, |ui| {
+                    Frame::new().fill(RAISED).stroke(Stroke::new(1.0, LINE)).corner_radius(12).inner_margin(Margin::symmetric(18, 11)).show(ui, |ui| ui.add(Label::new(t).extend()));
                 });
             } else {
                 self.toast = None;
@@ -335,6 +324,10 @@ impl eframe::App for App {
                 400
             };
             ctx.request_repaint_after(Duration::from_millis(ms));
+        }
+        drop(guard);
+        for a in std::mem::take(&mut self.todo) {
+            crate::engine::act(&shared, a);
         }
     }
 }

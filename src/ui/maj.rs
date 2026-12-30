@@ -44,7 +44,7 @@ impl App {
             return;
         }
         let ready = matches!(s.update, Status::Ready(_));
-        banner(ui, ACCENT, icons::DOWNLOAD, |ui| {
+        banner(ui, accent(), icons::DOWNLOAD, |ui| {
             ui.label(text);
             if ui.button(button).clicked() {
                 if ready { self.restart() } else { self.page = Page::Settings }

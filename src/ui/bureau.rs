@@ -1,0 +1,414 @@
+//! L'accueil : le bureau en grand. On clique sur un appareil pour le régler, sur la table
+//! pour envoyer une vague de lumière.
+
+use super::*;
+use crate::ambiances;
+use crate::effects::{self, Direction, Lighting};
+use crate::state::Ripple;
+
+/// Place d'un clic sur le bureau que voit le moteur.
+fn on_desk(s: &State, hit: Option<(usize, Rect)>, scene: Rect, at: Pos2) -> (f32, f32) {
+    let (r, [x, y, w, h]) = match hit {
+        Some((i, r)) => (r, crate::engine::desk(s.devices[i].desc.kind)),
+        None => (scene, [0.0, 0.0, 1.0, 1.0]),
+    };
+    let k = (at - r.min) / r.size();
+    (x + k.x.clamp(0.0, 1.0) * w, y + k.y.clamp(0.0, 1.0) * h)
+}
+
+pub(super) fn page_of(k: DeviceKind) -> Page {
+    match k {
+        DeviceKind::Keyboard => Page::Keyboard,
+        DeviceKind::Mouse => Page::Mouse,
+        DeviceKind::Headset => Page::Headset,
+        DeviceKind::Lamp => Page::Net,
+        _ => Page::Lights,
+    }
+}
+
+/// Aperçu fondu d'un éclairage, bord à bord dans une tuile arrondie.
+pub(super) fn mood(ui: &Ui, r: Rect, l: &Lighting, inp: &effects::Inputs, moving: bool) {
+    let (l, inp, t) = super::pages::sample_of(ui, l, inp, moving);
+    let phases = vec![t; l.layers.len() + 1];
+    let (nx, ny) = (20usize, 8usize);
+    let mut m = Mesh::default();
+    for j in 0..ny {
+        for i in 0..nx {
+            let (u, v) = (i as f32 / (nx - 1) as f32, j as f32 / (ny - 1) as f32);
+            let spot = effects::Spot { x: u, y: v, seed: (j * nx + i) as i32, kind: DeviceKind::Keyboard, led: j * nx + i };
+            m.colored_vertex(r.lerp_inside(vec2(u, v)), blend(Color32::from_rgb(0x12, 0x13, 0x18), c32(effects::compose(&l, spot, &phases, &inp)), 0.92));
+            if i > 0 && j > 0 {
+                let k = (j * nx + i) as u32;
+                let n = nx as u32;
+                m.add_triangle(k, k - 1, k - n);
+                m.add_triangle(k - 1, k - n, k - n - 1);
+            }
+        }
+    }
+    ui.painter().add(m);
+}
+
+/// Tuile d'ambiance. Le nom reste lisible sur n'importe quelle couleur.
+pub(super) fn tile(ui: &mut Ui, size: Vec2, name: &str, l: &Lighting, inp: &effects::Inputs, on: bool, back: Color32) -> Response {
+    let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, name));
+    if !ui.is_rect_visible(r) {
+        return resp;
+    }
+    let hot = resp.hovered() || resp.has_focus();
+    mood(ui, r, l, inp, on || hot);
+    let p = ui.painter();
+    // Bande sombre sous le nom.
+    let mut m = Mesh::default();
+    let top = r.bottom() - 46.0;
+    for (y, a) in [(top, 0u8), (r.bottom(), 190)] {
+        m.colored_vertex(pos2(r.left(), y), Color32::from_black_alpha(a));
+        m.colored_vertex(pos2(r.right(), y), Color32::from_black_alpha(a));
+    }
+    m.add_triangle(0, 1, 2);
+    m.add_triangle(1, 2, 3);
+    p.add(m);
+    p.text(r.left_bottom() + vec2(13.0, -11.0), Align2::LEFT_BOTTOM, name, semi(14.5), Color32::WHITE);
+    // Le contour, de la couleur du fond, arrondit les coins.
+    p.rect_stroke(r, 14, Stroke::new(7.0, back), StrokeKind::Outside);
+    if on || hot {
+        p.rect_stroke(r.shrink(1.0), 13, Stroke::new(2.5, if on { Color32::WHITE } else { Color32::from_white_alpha(110) }), StrokeKind::Inside);
+    }
+    resp.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+impl App {
+    /// Applique un éclairage à tout le bureau.
+    pub(super) fn wear(&mut self, s: &mut State, l: Lighting) {
+        let cur = s.current();
+        let p = &mut s.cfg.profiles[cur];
+        p.sync = true;
+        p.lighting = l;
+        s.lights_on = true;
+        self.layer = 0;
+    }
+
+    pub(super) fn surprise(&mut self, s: &mut State) {
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        let (name, l) = ambiances::surprise(seed);
+        self.wear(s, l.clone());
+        self.new_effect.clone_from(&name);
+        self.surprise = Some((name, l));
+        // Une vague accompagne le changement.
+        s.ripples.push(Ripple { x: 0.5, y: 0.5, at: Instant::now() });
+    }
+
+    /// Nom de l'éclairage en cours, s'il en a un.
+    pub(super) fn mood_name(&self, s: &State) -> Option<String> {
+        let p = &s.cfg.profiles[s.current()];
+        if !p.sync {
+            return Some("Chaque appareil à part".into());
+        }
+        let l = &p.lighting;
+        s.cfg.effects.iter().find(|e| e.lighting == *l).map(|e| e.effect_name.clone())
+            .or_else(|| ambiances::ALL.iter().find(|a| a.lighting() == *l).map(|a| a.name.to_string()))
+            .or_else(|| self.surprise.as_ref().filter(|x| x.1 == *l).map(|x| x.0.clone()))
+    }
+
+    pub(super) fn home(&mut self, ui: &mut Ui, s: &mut State) {
+        let full = ui.available_rect_before_wrap();
+        // Messages et essais au-dessus de la scène, dans une marge normale.
+        let inner = full.shrink2(vec2(26.0, 0.0));
+        let mut top = ui.new_child(UiBuilder::new().max_rect(inner));
+        // Un essai commencé garde la liste ouverte pour le suivant.
+        self.show_pending |= s.trial.is_some();
+        // Avec un bureau déjà en marche, les appareils à essayer tiennent sur une ligne.
+        let quiet = !s.devices.is_empty() && s.trial.is_none() && !s.pending.is_empty() && !self.show_pending;
+        let waiting = !quiet && (s.trial.is_some() || !s.pending.is_empty());
+        let (mut notices, devices) = (Rect::from_min_size(inner.min, Vec2::ZERO), !s.devices.is_empty());
+        if waiting || !devices {
+            let h = if devices { (full.height() - 330.0).max(200.0) } else { full.height() };
+            ScrollArea::vertical().id_salt("essais").max_height(h).show(&mut top, |ui| {
+                ui.set_max_width(ui.available_width().min(1080.0));
+                self.banners(ui, s);
+                self.trials(ui, s);
+                if devices && s.trial.is_none() && ui.button("Plus tard").clicked() {
+                    self.show_pending = false;
+                }
+                if !devices && !waiting {
+                    self.nobody(ui, s);
+                }
+            });
+            notices = top.min_rect();
+        } else if quiet || self.has_banner(s) {
+            self.banners(&mut top, s);
+            if quiet {
+                top.horizontal(|ui| {
+                    ui.set_min_height(44.0);
+                    ui.label(icon(icons::LIGHTBULB, 16.0).color(accent()));
+                    ui.label(if s.pending.len() == 1 { format!("{} attend son essai de 6 secondes.", s.pending[0].name) } else { format!("{} appareils attendent leur essai de 6 secondes.", s.pending.len()) });
+                    if ui.button("Voir").clicked() {
+                        self.show_pending = true;
+                    }
+                });
+            }
+            notices = top.min_rect();
+        }
+        if !devices {
+            return;
+        }
+        let strip = 166.0;
+        let scene = Rect::from_min_max(pos2(full.left(), notices.bottom()), pos2(full.right(), full.bottom() - strip));
+        self.scene(ui, s, scene);
+        let mut low = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(scene.left_bottom(), full.max).shrink2(vec2(26.0, 0.0))));
+        self.strip(&mut low, s);
+    }
+
+    fn scene(&mut self, ui: &mut Ui, s: &mut State, scene: Rect) {
+        let resp = ui.interact(scene, ui.scope_id().with("bureau"), Sense::click_and_drag());
+        resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Ton bureau"));
+        let places = draw::scene(ui, scene, &s.devices, s.cfg.settings.iso_keyboard, accent());
+        let at = resp.hover_pos().or(resp.interact_pointer_pos());
+        let hit = at.and_then(|p| places.iter().find(|x| x.1.contains(p)).copied());
+        let p = ui.painter();
+
+        // Étiquette de chaque appareil : au survol, ou s'il a un souci.
+        for (i, r) in &places {
+            let v = &s.devices[*i];
+            let hot = hit.is_some_and(|h| h.0 == *i);
+            let t = ui.ctx().animate_bool_responsive(resp.id.with(i), hot);
+            let bad = v.error.is_some();
+            if t < 0.02 && !bad {
+                continue;
+            }
+            let t = if bad { 1.0 } else { t };
+            let name = v.desc.name.strip_prefix(v.desc.vendor.as_str()).unwrap_or(&v.desc.name).trim();
+            let text = if bad { format!("{name} : à vérifier") } else { name.to_string() };
+            let g = p.layout_no_wrap(text, semi(14.0), if bad { WARN } else { TEXT });
+            let c = pos2(r.center().x, (r.top() + 14.0).max(scene.top() + 20.0) - 6.0 * t);
+            let b = Rect::from_center_size(c, g.size() + vec2(24.0, 12.0));
+            p.rect(b, 9, Color32::from_rgb(0x1C, 0x1E, 0x26).gamma_multiply(t), Stroke::new(1.0, LINE.gamma_multiply(t)), StrokeKind::Inside);
+            p.galley(b.center() - g.size() / 2.0, g, TEXT.gamma_multiply(t));
+        }
+        if hit.is_some() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        // Une vague au clic, et une traînée de vagues en glissant.
+        let mut wave = resp.clicked();
+        if resp.dragged() {
+            let now = ui.input(|i| i.time);
+            let last = ui.data(|d| d.get_temp::<f64>(resp.id)).unwrap_or(0.0);
+            if now - last > 0.13 {
+                ui.data_mut(|d| d.insert_temp(resp.id, now));
+                wave = true;
+            }
+        }
+        if let (true, Some(a)) = (wave, at) {
+            let (x, y) = on_desk(s, hit, scene, a);
+            s.ripples.push(Ripple { x, y, at: Instant::now() });
+            if s.ripples.len() > 12 {
+                s.ripples.remove(0);
+            }
+            self.waved = true;
+        }
+        if resp.clicked() {
+            if let Some((i, _)) = hit {
+                let d = &s.devices[i].desc;
+                self.selected = d.key.clone();
+                self.page = page_of(d.kind);
+                if self.page == Page::Lights {
+                    self.compose = true;
+                }
+            }
+        }
+
+        // Ce qui n'est pas dessiné reste à portée de clic.
+        let mut corner = ui.new_child(UiBuilder::new().max_rect(scene.shrink2(vec2(26.0, 12.0))).layout(egui::Layout::top_down(Align::Min)));
+        if icon_button(&mut corner, icons::CAMERA, "Webcam").clicked() {
+            self.page = Page::Camera;
+        }
+        if icon_button(&mut corner, icons::HOUSE_WIFI, "Maison").on_hover_text("Lumières WLED, Philips Hue et Govee").clicked() {
+            self.page = Page::Net;
+        }
+        if !self.waved {
+            ui.painter().text(scene.center_bottom() - vec2(0.0, 8.0), Align2::CENTER_BOTTOM, "Clique sur un appareil pour le régler, ou sur la table pour envoyer une vague", FontId::proportional(13.0), DIM);
+        }
+    }
+
+    /// Bande du bas : ambiances et luminosité.
+    fn strip(&mut self, ui: &mut Ui, s: &mut State) {
+        let cur = s.current();
+        let name = self.mood_name(s).unwrap_or_else(|| "Sur mesure".into());
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(name).font(display(22.0)));
+            ui.add_space(6.0);
+            self.undo_buttons(ui, s);
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let b = &mut s.cfg.profiles[cur].brightness;
+                ui.add_sized([44.0, 20.0], Label::new(RichText::new(format!("{:.0} %", *b * 100.0)).color(DIM)));
+                ui.spacing_mut().slider_width = 180.0;
+                let r = ui.add(Slider::new(b, 0.0..=1.0).show_value(false));
+                r.widget_info(|| WidgetInfo::slider(true, *b as f64 * 100.0, "Luminosité"));
+                ui.label(icon(icons::SUN, 17.0).color(DIM)).on_hover_text("Luminosité");
+            });
+        });
+        ui.add_space(4.0);
+        let inputs = s.inputs.clone();
+        let now = s.cfg.profiles[cur].lighting.clone();
+        let sync = s.cfg.profiles[cur].sync;
+        let size = vec2(152.0, 92.0);
+        let mut pick = None;
+        ScrollArea::horizontal().id_salt("ambiances").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                if self.surprise_tile(ui, size).clicked() {
+                    self.surprise(s);
+                }
+                let mine = s.cfg.effects.iter().map(|e| (e.effect_name.as_str(), e.lighting.clone()));
+                for (name, l) in mine.chain(ambiances::ALL.iter().map(|a| (a.name, a.lighting()))) {
+                    let on = sync && l == now;
+                    if tile(ui, size, name, &l, &inputs, on, BG).clicked() {
+                        pick = Some(l);
+                    }
+                }
+            });
+            ui.add_space(8.0);
+        });
+        if let Some(l) = pick {
+            self.wear(s, l);
+        }
+    }
+
+    pub(super) fn surprise_tile(&self, ui: &mut Ui, size: Vec2) -> Response {
+        let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+        resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Surprends-moi"));
+        let hot = resp.hovered() || resp.has_focus();
+        let p = ui.painter();
+        p.rect(r, 14, if hot { RAISED } else { CARD }, Stroke::new(if hot { 2.0 } else { 1.0 }, if hot { accent() } else { LINE }), StrokeKind::Inside);
+        p.text(r.center() - vec2(0.0, 11.0), Align2::CENTER_CENTER, icons::DICES, icon_font(26.0), accent());
+        p.text(r.center() + vec2(0.0, 23.0), Align2::CENTER_CENTER, "Surprends-moi", semi(14.0), TEXT);
+        resp.on_hover_text("Invente une ambiance. Autant de fois que tu veux.").on_hover_cursor(CursorIcon::PointingHand)
+    }
+
+    fn nobody(&mut self, ui: &mut Ui, s: &mut State) {
+        let msg = if s.scanning { "Recherche des appareils…" } else { "Aucun appareil compatible trouvé" };
+        empty(ui, icons::LINK, msg, "Branche ton clavier, ta souris, ton casque ou ton tapis, et ferme SteelSeries GG, Razer Synapse et G HUB. Tu peux aussi essayer OpenPeriph avec des appareils fictifs.");
+        ui.add_space(8.0);
+        ui.vertical_centered(|ui| {
+            ui.horizontal(|ui| {
+                ui.add_space((ui.available_width() - 360.0).max(0.0) / 2.0);
+                if icon_button(ui, icons::REFRESH_CW, "Chercher à nouveau").clicked() {
+                    s.want_rescan = true;
+                }
+                if icon_button(ui, icons::SPARKLES, "Essayer en démo").clicked() {
+                    s.demo = true;
+                    s.want_rescan = true;
+                }
+            });
+        });
+    }
+
+    // ------------------------------------------------------------ Galerie
+    /// Page Lumières, vue simple : les ambiances en grand, et de quoi les ajuster.
+    pub(super) fn gallery(&mut self, ui: &mut Ui, s: &mut State) {
+        let cur = s.current();
+        let inputs = s.inputs.clone();
+        let name = self.mood_name(s);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(name.clone().unwrap_or_else(|| "Sur mesure".into())).font(display(28.0)));
+            ui.add_space(6.0);
+            self.undo_buttons(ui, s);
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                if icon_button(ui, icons::SLIDERS_HORIZONTAL, "Composer").on_hover_text("Effets, calques, zones, et chaque appareil à part").clicked() {
+                    self.compose = true;
+                }
+                let kept = s.cfg.effects.iter().any(|e| e.lighting == s.cfg.profiles[cur].lighting);
+                if !kept && s.cfg.profiles[cur].sync && icon_button(ui, icons::HEART, "Garder").on_hover_text("L'ajouter à tes ambiances").clicked() {
+                    let base = name.clone().or(self.surprise.as_ref().map(|x| x.0.clone())).unwrap_or_else(|| "Mon ambiance".into());
+                    let mut n = base.clone();
+                    let mut i = 2;
+                    while s.cfg.effects.iter().any(|e| e.effect_name == n) {
+                        n = format!("{base} {i}");
+                        i += 1;
+                    }
+                    s.cfg.effects.push(crate::config::SavedEffect { effect_name: n.clone(), lighting: s.cfg.profiles[cur].lighting.clone() });
+                    self.say(format!("« {n} » gardée"));
+                }
+            });
+        });
+        ui.add_space(6.0);
+        if s.cfg.profiles[cur].sync {
+            self.quick(ui, &mut s.cfg.profiles[cur]);
+        } else {
+            dim(ui, "Tes appareils ont chacun leur éclairage. Choisir une ambiance les réunit ; Annuler (Ctrl + Z) revient en arrière.");
+        }
+        ui.add_space(14.0);
+        let now = s.cfg.profiles[cur].lighting.clone();
+        let sync = s.cfg.profiles[cur].sync;
+        let w = ui.available_width();
+        let (mut pick, mut surprise) = (None, false);
+        let mine: Vec<(String, Lighting)> = s.cfg.effects.iter().map(|e| (e.effect_name.clone(), e.lighting.clone())).collect();
+        let all = ambiances::ALL.iter().map(|a| (a.name.to_string(), a.lighting()));
+        let items: Vec<Option<(String, Lighting)>> = std::iter::once(None).chain(mine.into_iter().chain(all).map(Some)).collect();
+        // Une colonne de plus si la dernière rangée en est mieux remplie.
+        let least = ((w + 14.0) / 212.0).floor().clamp(2.0, 6.0) as usize;
+        let empty = |n: usize| (n - items.len() % n) % n;
+        let n = if empty(least + 1) < empty(least) { least + 1 } else { least };
+        let size = vec2((w + 14.0) / n as f32 - 14.0, 118.0);
+        ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
+        for row in items.chunks(n) {
+            ui.horizontal(|ui| {
+                for x in row {
+                    match x {
+                        None => surprise |= self.surprise_tile(ui, size).clicked(),
+                        Some((name, l)) => {
+                            if tile(ui, size, name, l, &inputs, sync && *l == now, BG).clicked() {
+                                pick = Some(l.clone());
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        if surprise {
+            self.surprise(s);
+        }
+        if let Some(l) = pick {
+            self.wear(s, l);
+        }
+    }
+
+    /// Couleurs, vitesse, direction et luminosité de l'ambiance en cours, sur une ligne.
+    fn quick(&mut self, ui: &mut Ui, p: &mut crate::config::Profile) {
+        let l = &mut p.lighting;
+        let m = l.effect.meta();
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            let n = l.colors.len().min(m.colors.1);
+            for c in &mut l.colors[..n] {
+                let mut a = [c.r, c.g, c.b];
+                ui.scope(|ui| {
+                    ui.spacing_mut().interact_size = vec2(38.0, 32.0);
+                    if ui.color_edit_button_srgb(&mut a).on_hover_text("Changer cette couleur").changed() {
+                        *c = Rgb::new(a[0], a[1], a[2]);
+                    }
+                });
+            }
+            if n > 1 && icon_button(ui, icons::SHUFFLE, "").on_hover_text("Tourner les couleurs").clicked() {
+                l.colors[..n].rotate_right(1);
+            }
+            ui.add_space(8.0);
+            ui.spacing_mut().slider_width = 150.0;
+            if m.speed {
+                ui.label(RichText::new("Vitesse").color(DIM));
+                ui.add(Slider::new(&mut l.speed, 0.0..=1.0).show_value(false));
+            }
+            if m.direction {
+                for d in Direction::ALL {
+                    if pill(ui, l.direction == d, d.arrow()).clicked() {
+                        l.direction = d;
+                    }
+                }
+            }
+            ui.add_space(8.0);
+            ui.label(icon(icons::SUN, 16.0).color(DIM)).on_hover_text("Luminosité");
+            ui.add(Slider::new(&mut p.brightness, 0.0..=1.0).show_value(false));
+        });
+    }
+}

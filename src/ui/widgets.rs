@@ -4,17 +4,58 @@ use super::icons;
 use crate::color::Rgb;
 use eframe::egui::{self, *};
 
-pub const BG: Color32 = Color32::from_rgb(0x0D, 0x0F, 0x16);
-pub const SIDE: Color32 = Color32::from_rgb(0x12, 0x15, 0x1F);
-pub const CARD: Color32 = Color32::from_rgb(0x18, 0x1C, 0x28);
-pub const RAISED: Color32 = Color32::from_rgb(0x24, 0x29, 0x39);
-pub const LINE: Color32 = Color32::from_rgb(0x2C, 0x32, 0x45);
+pub const BG: Color32 = Color32::from_rgb(0x0B, 0x0C, 0x10);
+pub const CARD: Color32 = Color32::from_rgb(0x15, 0x17, 0x1D);
+pub const RAISED: Color32 = Color32::from_rgb(0x23, 0x26, 0x2F);
+pub const LINE: Color32 = Color32::from_rgb(0x2E, 0x32, 0x3D);
 pub const TEXT: Color32 = Color32::from_rgb(0xEC, 0xEE, 0xF6);
-pub const DIM: Color32 = Color32::from_rgb(0xA0, 0xA8, 0xBE);
-pub const ACCENT: Color32 = Color32::from_rgb(0x7E, 0x5C, 0xFF);
+pub const DIM: Color32 = Color32::from_rgb(0xA3, 0xA8, 0xB6);
 pub const GOOD: Color32 = Color32::from_rgb(0x3D, 0xDC, 0x84);
 pub const WARN: Color32 = Color32::from_rgb(0xFF, 0xB0, 0x3A);
 pub const BAD: Color32 = Color32::from_rgb(0xFF, 0x5C, 0x6C);
+
+/// Couleur des boutons quand les lumières n'en imposent aucune.
+const VIOLET: Color32 = Color32::from_rgb(0x7E, 0x5C, 0xFF);
+
+thread_local!(static LIVE: std::cell::Cell<Color32> = const { std::cell::Cell::new(VIOLET) });
+
+/// Couleur des boutons et des sélections : celle de l'éclairage en cours.
+pub fn accent() -> Color32 {
+    LIVE.get()
+}
+
+/// Texte lisible posé sur la couleur vive : clair ou foncé selon elle.
+pub fn on_accent() -> Color32 {
+    if luminance(accent()) > 0.36 { Color32::from_rgb(0x10, 0x10, 0x14) } else { Color32::WHITE }
+}
+
+fn luminance(c: Color32) -> f32 {
+    let f = |v: u8| (v as f32 / 255.0).powf(2.2);
+    0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+}
+
+/// Glisse doucement vers la couleur de l'éclairage, assez claire pour se voir sur le noir.
+pub fn follow(ctx: &egui::Context, tint: Option<Rgb>) {
+    let mut goal = tint.map_or(VIOLET, c32);
+    for _ in 0..12 {
+        if luminance(goal) >= 0.15 {
+            break;
+        }
+        goal = blend(goal, Color32::WHITE, 0.1);
+    }
+    let now = accent();
+    let far = [(now.r(), goal.r()), (now.g(), goal.g()), (now.b(), goal.b())].iter().map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+    if far == 0 {
+        return;
+    }
+    LIVE.set(if far < 6 { goal } else { blend(now, goal, 0.18) });
+    ctx.all_styles_mut(|s| {
+        s.visuals.selection.bg_fill = accent();
+        s.visuals.widgets.active.bg_stroke.color = accent();
+        s.visuals.widgets.open.bg_stroke.color = accent();
+    });
+    ctx.request_repaint();
+}
 
 pub fn c32(c: Rgb) -> Color32 {
     Color32::from_rgb(c.r, c.g, c.b)
@@ -26,6 +67,10 @@ pub fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
 
 pub fn semi(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("semi".into()))
+}
+/// Police des grands titres.
+pub fn display(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("titre".into()))
 }
 pub fn icon_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("icons".into()))
@@ -39,6 +84,7 @@ pub fn setup(ctx: &egui::Context) {
     for (n, d) in [
         ("inter", &include_bytes!("../../assets/Inter-Regular.otf")[..]),
         ("inter-semi", &include_bytes!("../../assets/Inter-SemiBold.otf")[..]),
+        ("titre", &include_bytes!("../../assets/Bricolage-Bold.ttf")[..]),
         ("mono", &include_bytes!("../../assets/JetBrainsMono-Regular.ttf")[..]),
         ("lucide", &include_bytes!("../../assets/lucide.ttf")[..]),
     ] {
@@ -50,6 +96,9 @@ pub fn setup(ctx: &egui::Context) {
     let mut semi = vec!["inter-semi".to_string()];
     semi.extend(fallback);
     f.families.insert(FontFamily::Name("semi".into()), semi);
+    let mut titre = vec!["titre".to_string()];
+    titre.extend(f.families[&FontFamily::Proportional].clone());
+    f.families.insert(FontFamily::Name("titre".into()), titre);
     f.families.insert(FontFamily::Name("icons".into()), vec!["lucide".into()]);
     ctx.set_fonts(f);
 
@@ -57,7 +106,7 @@ pub fn setup(ctx: &egui::Context) {
     ctx.all_styles_mut(|s| {
         use TextStyle::*;
         s.text_styles = [
-            (Heading, self::semi(25.0)),
+            (Heading, display(26.0)),
             (Body, FontId::proportional(14.5)),
             (Button, FontId::proportional(14.5)),
             (Small, FontId::proportional(12.5)),
@@ -80,15 +129,15 @@ pub fn setup(ctx: &egui::Context) {
         v.menu_corner_radius = 12.into();
         v.extreme_bg_color = BG;
         v.override_text_color = Some(TEXT);
-        v.selection.bg_fill = ACCENT;
+        v.selection.bg_fill = accent();
         v.selection.stroke = Stroke::new(1.0, TEXT);
         v.slider_trailing_fill = true;
         v.handle_shape = style::HandleShape::Circle;
         for (w, bg, line) in [
             (&mut v.widgets.inactive, RAISED, Color32::TRANSPARENT),
             (&mut v.widgets.hovered, blend(RAISED, TEXT, 0.10), LINE),
-            (&mut v.widgets.active, blend(RAISED, TEXT, 0.18), ACCENT),
-            (&mut v.widgets.open, RAISED, ACCENT),
+            (&mut v.widgets.active, blend(RAISED, TEXT, 0.18), accent()),
+            (&mut v.widgets.open, RAISED, accent()),
         ] {
             w.bg_fill = bg;
             w.weak_bg_fill = bg;
@@ -122,12 +171,12 @@ pub fn dim(ui: &mut Ui, text: impl Into<String>) -> Response {
     ui.add(Label::new(RichText::new(text.into()).color(DIM).size(13.5)).wrap())
 }
 
-pub fn page_header(ui: &mut Ui, title: &str, sub: &str) {
-    ui.heading(title);
+/// Une phrase sous l'onglet : le titre, lui, est déjà dans l'onglet.
+pub fn page_header(ui: &mut Ui, sub: &str) {
     if !sub.is_empty() {
         dim(ui, sub);
+        ui.add_space(6.0);
     }
-    ui.add_space(8.0);
 }
 
 /// Interrupteur animé.
@@ -140,8 +189,8 @@ pub fn toggle(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     r.widget_info(|| WidgetInfo::selected(Role::Switch, true, *on, name));
     let t = ui.ctx().animate_bool_responsive(r.id, *on);
     let p = ui.painter();
-    p.rect_filled(rect, 12, blend(blend(RAISED, TEXT, 0.12), ACCENT, t));
-    p.circle_filled(pos2(egui::lerp(rect.left() + 12.0..=rect.right() - 12.0, t), rect.center().y), 8.5, TEXT);
+    p.rect_filled(rect, 12, blend(blend(RAISED, TEXT, 0.12), accent(), t));
+    p.circle_filled(pos2(egui::lerp(rect.left() + 12.0..=rect.right() - 12.0, t), rect.center().y), 8.5, blend(TEXT, on_accent(), t));
     if r.has_focus() {
         p.rect_stroke(rect.expand(3.0), 15, Stroke::new(2.0, TEXT), StrokeKind::Outside);
     }
@@ -175,13 +224,14 @@ pub fn switch(ui: &mut Ui, on: &mut bool, name: &str, help: &str) {
 
 /// Choix exclusif sous forme de pastille.
 pub fn pill(ui: &mut Ui, selected: bool, text: impl Into<WidgetText>) -> Response {
+    let text = if selected { text.into().color(on_accent()) } else { text.into() };
     let b = Button::new(text).corner_radius(16).min_size(vec2(0.0, 32.0));
-    let b = if selected { b.fill(ACCENT) } else { b };
+    let b = if selected { b.fill(accent()) } else { b };
     ui.add(b).on_hover_cursor(CursorIcon::PointingHand)
 }
 
 pub fn primary(ui: &mut Ui, text: &str) -> Response {
-    ui.add(Button::new(RichText::new(text).font(semi(14.5))).fill(ACCENT)).on_hover_cursor(CursorIcon::PointingHand)
+    ui.add(Button::new(RichText::new(text).font(semi(14.5)).color(on_accent())).fill(accent())).on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Bouton « icône + texte ».

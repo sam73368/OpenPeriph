@@ -80,6 +80,8 @@ pub struct Settings {
     pub iso_keyboard: bool,
     pub restore_cameras: bool,
     pub warn_conflicts: bool,
+    /// La fenêtre prend la couleur des lumières.
+    pub live_accent: bool,
     /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
     pub close_conflicts: bool,
     pub host_mode: bool,
@@ -113,6 +115,7 @@ impl Default for Settings {
             iso_keyboard: false,
             restore_cameras: true,
             warn_conflicts: true,
+            live_accent: true,
             close_conflicts: false,
             host_mode: false,
             motherboard: true,

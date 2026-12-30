@@ -110,7 +110,7 @@ impl App {
                 });
                 text(ui, "Attends si l'un d'eux met un appareil à jour (firmware) : l'interrompre peut l'abîmer. Un réglage non enregistré dans ces logiciels sera perdu.".into());
                 if chosen.contains(&0) {
-                    text(ui, "Si tu utilises Sonar, le son de SteelSeries GG, il s'arrête aussi : choisis ensuite ton casque dans la page Audio.".into());
+                    text(ui, "Si tu utilises Sonar, le son de SteelSeries GG, il s'arrête aussi : choisis ensuite ton casque dans Son, puis Volumes.".into());
                 }
                 dim(ui, "Rien n'est désinstallé. Ils reviendront quand tu les rouvriras, ou au prochain démarrage de Windows.");
                 let mut done = false;

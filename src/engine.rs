@@ -14,7 +14,7 @@ use crate::oled;
 use crate::drivers;
 use crate::effects::{self, Effect, Lighting};
 use crate::platform;
-use crate::state::{DevView, Gpu, Job, Shared, State, TRIAL, TRIAL_COLORS};
+use crate::state::{DevView, Gpu, Job, Ripple, Shared, State, TRIAL, TRIAL_COLORS};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Condvar, Mutex};
@@ -171,7 +171,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             if let Some(hz) = rate {
                 let r = match dev.set_rate(hz) {
                     Ok(now) if now == hz => None,
-                    Ok(now) => Some(format!("La souris est restée à {now} Hz. Active le contrôle logiciel dans la page Souris.")),
+                    Ok(now) => Some(format!("La souris est restée à {now} Hz. Active le contrôle logiciel sur la page Souris.")),
                     Err(e) => Some(format!("Fréquence : {e}")),
                 };
                 report(Some(dev.desc().clone()), Some(r));
@@ -188,7 +188,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             if let Some(v) = dpi {
                 let r = match dev.set_dpi(v) {
                     Ok(now) if now.abs_diff(v) <= 50 => None,
-                    Ok(now) => Some(format!("La souris est restée à {now} DPI. Active le contrôle logiciel dans la page Souris.")),
+                    Ok(now) => Some(format!("La souris est restée à {now} DPI. Active le contrôle logiciel sur la page Souris.")),
                     Err(e) => Some(format!("DPI : {e}")),
                 };
                 report(Some(dev.desc().clone()), Some(r));
@@ -360,6 +360,9 @@ impl Renderer {
         let now = Instant::now();
         s.alerts.retain(|a| a.level(now).is_some());
         moving |= !s.alerts.is_empty();
+        s.ripples.retain(|r| r.at.elapsed().as_secs_f32() < Ripple::LIFE);
+        moving |= !s.ripples.is_empty();
+        let ripples: Vec<_> = s.ripples.iter().map(|r| (r.x, r.y, r.at.elapsed().as_secs_f32())).collect();
         let shown: Vec<_> = s.alerts.iter().filter_map(|a| Some((a.alert.clone(), a.level(now)?))).collect();
         for (n, v) in s.devices.iter_mut().enumerate() {
             let key = v.desc.key.clone();
@@ -404,6 +407,15 @@ impl Renderer {
                     moving = true;
                 } else {
                     self.fade.remove(&key);
+                }
+            }
+            if !ripples.is_empty() && s.lights_on && s.trial.is_none() {
+                let [x, y, w, h] = desk(v.desc.kind);
+                for (c, led) in frame.iter_mut().zip(&v.desc.leds) {
+                    let k = ripples.iter().map(|r| Ripple::force(r.2, x + led.x * w - r.0, y + led.y * h - r.1)).fold(0.0, f32::max);
+                    if k > 0.01 {
+                        *c = c.mix(Rgb::WHITE.scale(1.0 - self.dim), k);
+                    }
                 }
             }
             // Alertes : par-dessus tout, sauf pendant un essai et si les lumières sont éteintes.
@@ -1364,6 +1376,15 @@ mod tests {
     fn l_essai_montre_trois_couleurs() {
         let at = |s: f32| crate::state::Trial { until: Some(Instant::now() + TRIAL - Duration::from_secs_f32(s)), ..Default::default() }.step();
         assert_eq!([at(0.2), at(1.8), at(2.2), at(3.8), at(4.2), at(5.9), at(5.99)], [0, 0, 1, 1, 2, 2, 2]);
+    }
+
+    #[test]
+    fn une_vague_traverse_le_bureau_puis_disparait() {
+        assert!(Ripple::force(0.0, 0.0, 0.0) > 0.9, "elle part du clic");
+        assert!(Ripple::force(0.0, 0.4, 0.0) < 0.01, "loin, rien encore");
+        assert!(Ripple::force(0.45, 0.4, 0.0) > 0.5, "elle y arrive plus tard");
+        assert!(Ripple::force(0.45, 0.0, 0.0) < 0.01, "et a quitté le centre");
+        assert_eq!(Ripple::force(Ripple::LIFE, 0.5, 0.5), 0.0);
     }
 
     #[test]

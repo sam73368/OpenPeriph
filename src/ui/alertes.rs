@@ -8,13 +8,13 @@ const STYLES: [(Style, &str); 3] = [(Style::Pulser, "Pulser"), (Style::Clignoter
 
 impl App {
     pub(super) fn alerts(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Alertes", "Tes lumières te préviennent, même quand tu es en plein écran.");
+        page_header(ui, "Tes lumières te préviennent, même quand tu es en plein écran.");
         card(ui, |ui| {
             title(ui, "Minuteur");
             ui.add_space(2.0);
             if let Some(t) = s.timer {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(alerts::clock(t.left())).font(semi(34.0)));
+                    ui.label(RichText::new(alerts::clock(t.left())).font(display(38.0)));
                     ui.add_space(8.0);
                     if icon_button(ui, icons::CIRCLE_STOP, "Arrêter").clicked() {
                         s.timer = None;
@@ -23,7 +23,7 @@ impl App {
                 let done = 1.0 - t.left().as_secs_f32() / t.total.as_secs_f32().max(1.0);
                 let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 8.0), Sense::hover());
                 ui.painter().rect_filled(r, 4, RAISED);
-                ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width() * done, 8.0)), 4, ACCENT);
+                ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width() * done, 8.0)), 4, accent());
                 ui.ctx().request_repaint_after(Duration::from_millis(200));
             } else {
                 ui.horizontal_wrapped(|ui| {
@@ -32,6 +32,7 @@ impl App {
                             s.cfg.timer = m;
                         }
                     }
+                    ui.label(RichText::new("ou").color(DIM));
                     ui.add(DragValue::new(&mut s.cfg.timer).range(1..=600).suffix(" min"));
                     if primary(ui, "Démarrer").clicked() {
                         s.timer = Some(Timer::start(s.cfg.timer));
@@ -41,7 +42,7 @@ impl App {
                     }
                 });
             }
-            dim(ui, "Le temps restant s'affiche aussi sur l'écran du clavier. Un raccourci peut le démarrer : page Touches.");
+            dim(ui, "Le temps restant s'affiche aussi sur l'écran du clavier. Un raccourci peut le démarrer : Automatismes, puis Touches et macros.");
         });
 
         let iso = s.cfg.settings.iso_keyboard;

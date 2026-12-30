@@ -378,13 +378,31 @@ pub fn table(p: &Painter, rect: Rect) {
     p.rect_stroke(rect, 14, Stroke::new(1.0, Color32::from_rgb(0x20, 0x24, 0x31)), StrokeKind::Inside);
 }
 
+/// Le bureau en grand, bord à bord, baigné par la lumière en cours. Retourne la place de
+/// chaque appareil dessiné, du dessus vers le dessous.
+pub fn scene(ui: &Ui, rect: Rect, devs: &[DevView], iso: bool, tint: Color32) -> Vec<(usize, Rect)> {
+    let p = &ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    p.rect_filled(rect, 0, BG);
+    let a = art(p.ctx());
+    let soft = |c: Color32, k: f32| { let g = c.gamma_multiply(k); Color32::from_rgba_premultiplied(g.r(), g.g(), g.b(), 0) };
+    p.image(a.blob.id(), Rect::from_center_size(rect.center_bottom(), vec2(rect.width() * 1.5, rect.height() * 1.5)), FULL, soft(tint, 0.20));
+    p.image(a.blob.id(), Rect::from_center_size(rect.lerp_inside(vec2(0.25, 0.0)), vec2(rect.width() * 1.2, rect.height() * 1.6)), FULL, Color32::from_rgba_premultiplied(17, 18, 24, 0));
+    place(ui, p, fit(Rect::from_min_max(rect.min + vec2(40.0, 22.0), rect.max - vec2(40.0, 38.0)), 2.12), devs, iso)
+}
+
 /// Le bureau complet : chaque appareil à sa place.
 pub fn desk(ui: &Ui, rect: Rect, devs: &[DevView], iso: bool) {
     let p = &ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     table(p, rect);
+    place(ui, p, rect.shrink2(vec2(26.0, 22.0)), devs, iso);
+}
+
+fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(usize, Rect)> {
+    let mut out = vec![];
+    let rect = area.expand2(vec2(26.0, 22.0));
     // Lueur d'ambiance derrière chaque appareil
     let find = |k: DeviceKind| devs.iter().find(|d| d.desc.kind == k);
-    let area = rect.shrink2(vec2(26.0, 22.0));
+    let index = |v: &DevView| devs.iter().position(|d| d.desc.key == v.desc.key).unwrap_or(0);
     let (w, h) = (area.width(), area.height());
     let sub = |x: f32, y: f32, sw: f32, sh: f32| Rect::from_min_size(area.min + vec2(x * w, y * h), vec2(sw * w, sh * h));
     let avg = |v: &DevView| {
@@ -408,11 +426,15 @@ pub fn desk(ui: &Ui, rect: Rect, devs: &[DevView], iso: bool) {
     // Seulement des appareils sans dessin à eux : on montre le premier.
     if [kb, ms, hs, mt, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
         if let Some(v) = find(DeviceKind::Other) {
-            device(ui, rect.shrink(36.0), v, iso);
+            let r = fit(rect.shrink(36.0), aspect(v));
+            device(ui, r, v, iso);
+            out.push((index(v), r));
         }
     }
     if let Some(v) = mt {
-        mat(p, sub(0.70, 0.05, 0.30, 0.95), v);
+        let r = sub(0.70, 0.05, 0.30, 0.95);
+        mat(p, r, v);
+        out.push((index(v), r));
     }
     if let Some(v) = kb {
         let area = sub(0.0, 0.48, 0.67, 0.52);
@@ -420,14 +442,23 @@ pub fn desk(ui: &Ui, rect: Rect, devs: &[DevView], iso: bool) {
         let r = r.translate(vec2(area.left() - r.left(), area.bottom() - r.bottom()));
         p.image(art(p.ctx()).blob.id(), r.expand2(vec2(r.width() * 0.16, r.height() * 0.45)), FULL, add(avg(v), 0.30));
         device(ui, r, v, iso);
+        out.push((index(v), r));
     }
     if let Some(v) = hs {
-        device(ui, sub(0.08, -0.06, 0.32, 0.58), v, iso);
+        let r = fit(sub(0.08, -0.06, 0.32, 0.58), aspect(v));
+        device(ui, r, v, iso);
+        out.push((index(v), r));
     }
     if let Some(v) = find(DeviceKind::Motherboard) {
-        device(ui, sub(0.43, -0.03, 0.21, 0.52), v, iso);
+        let r = fit(sub(0.43, -0.03, 0.21, 0.52), aspect(v));
+        device(ui, r, v, iso);
+        out.push((index(v), r));
     }
     if let Some(v) = ms {
-        device(ui, sub(0.74, 0.12, 0.22, 0.78), v, iso);
+        let r = fit(sub(0.74, 0.12, 0.22, 0.78), aspect(v));
+        device(ui, r, v, iso);
+        out.push((index(v), r));
     }
+    out.reverse();
+    out
 }

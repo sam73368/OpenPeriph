@@ -339,7 +339,6 @@ impl App {
 
     // --------------------------------------------------------------- Écran
     pub(super) fn oled(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Écran du clavier", "Choisis ce que montre le petit écran de ton clavier Apex.");
         if !s.devices.iter().any(|d| d.desc.screen) {
             empty(ui, icons::MONITOR, "Aucun clavier avec écran détecté", "Cette page sert aux Apex 5, Apex 7 et Apex Pro de première génération.");
             return;
@@ -417,7 +416,7 @@ impl App {
 
     // ---------------------------------------------------------- Raccourcis
     pub(super) fn hotkeys(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Touches", "Des raccourcis pour OpenPeriph, et un nouveau rôle pour les touches de ton clavier.");
+        page_header(ui, "Des raccourcis pour OpenPeriph, et un nouveau rôle pour les touches de ton clavier.");
         self.macros(ui, s);
         if let Some(a) = self.hot_capture {
             if let Some((m, k)) = pressed(ui, false) {

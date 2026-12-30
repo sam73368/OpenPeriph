@@ -21,7 +21,7 @@ impl App {
     }
 
     pub(super) fn net(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Maison", "Les lumières WLED, Philips Hue et Govee suivent les effets de ton bureau.");
+        page_header(ui, "Les lumières WLED, Philips Hue et Govee suivent les effets de ton bureau.");
         let mut go = None;
         card(ui, |ui| {
             title(ui, "Ajouter une lumière");

@@ -37,9 +37,8 @@ fn swatches(ui: &mut Ui) -> Option<Rgb> {
     hit
 }
 
-/// Aperçu animé d'un effet, dessiné avec le vrai code de l'effet.
-fn preview(ui: &Ui, r: Rect, l: &Lighting, inp: &Inputs, moving: bool) {
-    let (nx, ny) = (18, 5);
+/// Éclairage, mesures et instant à montrer dans un aperçu, même quand rien ne joue.
+pub(super) fn sample_of(ui: &Ui, l: &Lighting, inp: &Inputs, moving: bool) -> (Lighting, Inputs, f32) {
     let t = if moving { ui.input(|i| i.time) as f32 % 4000.0 * effects::rate(0.5) + 3.0 } else {
         // Un instant où l'effet se reconnaît bien, même figé.
         match l.effect {
@@ -72,6 +71,13 @@ fn preview(ui: &Ui, r: Rect, l: &Lighting, inp: &Inputs, moving: bool) {
         }
         _ => {}
     }
+    (l, inp, t)
+}
+
+/// Aperçu animé d'un effet, dessiné avec le vrai code de l'effet.
+fn preview(ui: &Ui, r: Rect, l: &Lighting, inp: &Inputs, moving: bool) {
+    let (nx, ny) = (18, 5);
+    let (l, inp, t) = sample_of(ui, l, inp, moving);
     let (w, h) = (r.width() / nx as f32, r.height() / ny as f32);
     for i in 0..nx * ny {
         let (x, y) = (i % nx, i / nx);
@@ -93,8 +99,8 @@ fn effect_tiles(ui: &mut Ui, l: &mut Lighting, inp: &Inputs) {
                 let m = e.meta();
                 resp.widget_info(|| WidgetInfo::selected(Role::Button, true, sel, m.name));
                 let hot = resp.hovered() || resp.has_focus();
-                let fill = if sel { blend(CARD, ACCENT, 0.28) } else if hot { RAISED } else { blend(CARD, RAISED, 0.45) };
-                ui.painter().rect(r, 10, fill, Stroke::new(if sel { 2.0 } else { 0.0 }, ACCENT), StrokeKind::Inside);
+                let fill = if sel { blend(CARD, accent(), 0.28) } else if hot { RAISED } else { blend(CARD, RAISED, 0.45) };
+                ui.painter().rect(r, 10, fill, Stroke::new(if sel { 2.0 } else { 0.0 }, accent()), StrokeKind::Inside);
                 let mut demo = l.clone();
                 demo.set_effect(e);
                 preview(ui, Rect::from_min_size(r.min + vec2(9.0, 9.0), vec2(w - 18.0, 36.0)), &demo, inp, sel || hot);
@@ -199,99 +205,17 @@ impl App {
         });
     }
 
-    // ------------------------------------------------------------- Accueil
-    pub(super) fn home(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Ton bureau", "Les couleurs affichées ici sont celles envoyées à tes appareils, en direct.");
-        self.trials(ui, s);
-        if s.devices.is_empty() && (s.trial.is_some() || !s.pending.is_empty()) {
-            return;
-        }
-        if s.devices.is_empty() {
-            let msg = if s.scanning { "Recherche des appareils…" } else { "Aucun appareil compatible trouvé" };
-            empty(ui, icons::LINK, msg, "Branche ton clavier, ta souris, ton casque ou ton tapis, et ferme SteelSeries GG, Razer Synapse et G HUB. Tu peux aussi essayer OpenPeriph avec des appareils fictifs.");
-            ui.add_space(8.0);
-            ui.vertical_centered(|ui| {
-                ui.horizontal(|ui| {
-                    ui.add_space((ui.available_width() - 360.0).max(0.0) / 2.0);
-                    if icon_button(ui, icons::REFRESH_CW, "Chercher à nouveau").clicked() {
-                        s.want_rescan = true;
-                    }
-                    if icon_button(ui, icons::SPARKLES, "Essayer en démo").clicked() {
-                        s.demo = true;
-                        s.want_rescan = true;
-                    }
-                });
-            });
-            return;
-        }
-        let w = ui.available_width();
-        let (r, _) = ui.allocate_exact_size(vec2(w, (w * 0.46).min(530.0)), Sense::hover());
-        draw::desk(ui, r, &s.devices, s.cfg.settings.iso_keyboard);
-        ui.add_space(10.0);
-
-        card(ui, |ui| {
-            let cur = s.current();
-            ui.horizontal_wrapped(|ui| {
-                title(ui, "Profil");
-                ui.add_space(6.0);
-                for i in 0..s.cfg.profiles.len() {
-                    if pill(ui, i == cur, s.cfg.profiles[i].name.clone()).clicked() {
-                        s.cfg.active = i;
-                        s.auto_profile = None;
-                    }
-                }
-            });
-            ui.add_space(4.0);
-            let cur = s.current();
-            ui.horizontal(|ui| {
-                ui.label("Luminosité");
-                percent(ui, &mut s.cfg.profiles[cur].brightness, "Luminosité");
-            });
-        });
-        ui.add_space(6.0);
-
-        // Une carte par appareil
-        let n = ((w + 10.0) / 215.0).floor().clamp(1.0, 4.0) as usize;
-        let cw = (w + 10.0) / n as f32 - 10.0;
-        let mut go = None;
-        for row in (0..s.devices.len()).collect::<Vec<_>>().chunks(n) {
-            ui.horizontal(|ui| {
-                for &i in row {
-                    let v = &s.devices[i];
-                    let (r, resp) = ui.allocate_exact_size(vec2(cw, 84.0), Sense::click());
-                    resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, &v.desc.name));
-                    let hot = resp.hovered() || resp.has_focus();
-                    let p = ui.painter_at(r);
-                    p.rect_filled(r, 14, if hot { RAISED } else { CARD });
-                    p.text(r.min + vec2(32.0, 42.0), Align2::CENTER_CENTER, kind_icon(v.desc.kind), icon_font(24.0), TEXT);
-                    let model = model(&v.desc);
-                    let g = p.layout_no_wrap(model.to_string(), semi(15.0), TEXT);
-                    p.galley(r.min + vec2(60.0, 16.0), g, TEXT);
-                    p.text(r.min + vec2(60.0, 44.0), Align2::LEFT_CENTER, &v.desc.vendor, FontId::proportional(13.0), DIM);
-                    let (col, txt) = if v.error.is_some() { (WARN, "À vérifier") } else { (GOOD, "Connecté") };
-                    p.circle_filled(r.min + vec2(64.0, 64.0), 3.5, col);
-                    p.text(r.min + vec2(73.0, 64.0), Align2::LEFT_CENTER, txt, FontId::proportional(12.5), DIM);
-                    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-                    let resp = if let Some(e) = &v.error { resp.on_hover_text(e) } else { resp };
-                    if resp.clicked() {
-                        go = Some((v.desc.kind, v.desc.key.clone()));
-                    }
-                }
-            });
-        }
-        if let Some((k, key)) = go {
-            self.selected = key;
-            self.page = match k {
-                DeviceKind::Keyboard => Page::Keyboard,
-                DeviceKind::Mouse => Page::Mouse,
-                _ => Page::Lights,
-            };
-        }
-    }
-
     // ----------------------------------------------------------- Éclairage
     pub(super) fn lights(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Éclairage", "Choisis un effet : il s'applique tout de suite et s'enregistre tout seul.");
+        ui.horizontal(|ui| {
+            if ui.add(Button::new(icon(icons::CHEVRON_LEFT, 18.0).color(DIM)).frame(false)).on_hover_text("Retour aux ambiances (Échap)").clicked() {
+                self.compose = false;
+            }
+            ui.label(RichText::new("Composer").font(display(24.0)));
+            ui.add_space(6.0);
+            self.undo_buttons(ui, s);
+        });
+        ui.add_space(4.0);
         let cur = s.current();
         if s.devices.is_empty() {
             return self.no_device(ui, s, icons::LIGHTBULB, "appareil lumineux");
@@ -402,7 +326,7 @@ impl App {
 
     // ------------------------------------------------------------- Clavier
     pub(super) fn keyboard(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Clavier", "Clique sur une touche, ou glisse sur plusieurs, pour les peindre par-dessus l'effet en cours.");
+        page_header(ui, "Clique sur une touche, ou glisse sur plusieurs, pour les peindre par-dessus l'effet en cours.");
         let cur = s.current();
         self.choose(ui, s, DeviceKind::Keyboard);
         let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Keyboard) else {
@@ -418,7 +342,7 @@ impl App {
         let DevLayout::Apex { tkl } = v.desc.layout else {
             let (r, _) = ui.allocate_exact_size(vec2(w, 260.0), Sense::hover());
             draw::device(ui, r, v, false);
-            dim(ui, "La peinture touche par touche est offerte pour les claviers SteelSeries Apex. Les effets fonctionnent dans la page Éclairage.");
+            dim(ui, "La peinture touche par touche est offerte pour les claviers SteelSeries Apex. Les effets fonctionnent dans Lumières.");
             return;
         };
         let iso = s.cfg.settings.iso_keyboard;
@@ -495,6 +419,11 @@ impl App {
         ui.add_space(6.0);
         card(ui, |ui| {
             switch(ui, &mut s.cfg.settings.iso_keyboard, "Clavier avec une touche à gauche du Z", "Active-le si ta touche Entrée a une forme de L (format ISO).");
+            ui.horizontal(|ui| {
+                if icon_button(ui, icons::COMMAND, "Donner un autre rôle à une touche").clicked() {
+                    self.page = Page::Keys;
+                }
+            });
         });
     }
 
@@ -518,7 +447,6 @@ impl App {
     }
 
     pub(super) fn mouse(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Souris", "Sensibilité et fréquence, enregistrées dans le profil actif.");
         let cur = s.current();
         self.choose(ui, s, DeviceKind::Mouse);
         let Some(v) = s.devices.iter().find(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Mouse) else {
@@ -546,7 +474,7 @@ impl App {
                     };
                     let cfg = s.cfg.profiles[cur].device(&desc.key);
                     let mut dpi = cfg.dpi.unwrap_or(d.current);
-                    ui.label(RichText::new(format!("{dpi}")).font(semi(34.0)));
+                    ui.label(RichText::new(format!("{dpi}")).font(display(38.0)));
                     ui.spacing_mut().slider_width = ui.available_width() - 10.0;
                     let max = if dpi > 6400 { d.max } else { d.max.min(6400) };
                     let r = ui.add(Slider::new(&mut dpi, d.min..=max).step_by(d.step as f64).show_value(false));
@@ -611,7 +539,7 @@ impl App {
 
     // -------------------------------------------------------------- Webcam
     pub(super) fn camera(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Webcam", "Les réglages s'appliquent partout : Discord, OBS, navigateur.");
+        page_header(ui, "Les réglages s'appliquent partout : Discord, OBS, navigateur.");
         let media = self.media.view.clone();
         let mut m = media.lock().unwrap();
         ui.horizontal(|ui| {
@@ -722,7 +650,6 @@ impl App {
 
     // --------------------------------------------------------------- Audio
     pub(super) fn audio(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Audio", "Sorties, micros et applications, au même endroit.");
         let view = self.media.view.clone();
         let mut m = view.lock().unwrap();
         if m.endpoints.is_empty() {
@@ -846,7 +773,6 @@ impl App {
 
     // -------------------------------------------------------------- Mon PC
     pub(super) fn pc(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Mon PC", "Les 90 dernières secondes.");
         let st = &s.stats;
         let big = |ui: &mut Ui, v: String, unit: &str| {
             ui.horizontal(|ui| {
@@ -936,7 +862,7 @@ impl App {
 
     // ------------------------------------------------------------- Profils
     pub(super) fn profiles(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Profils", "Un profil garde l'éclairage, les touches peintes et les réglages de la souris.");
+        page_header(ui, "Un profil garde l'éclairage, les touches peintes et les réglages de la souris.");
         let cur = s.current();
         ui.horizontal_wrapped(|ui| {
             for i in 0..s.cfg.profiles.len() {
@@ -1062,7 +988,7 @@ impl App {
 
     // ------------------------------------------------------------ Réglages
     pub(super) fn settings(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Réglages", "");
+        page_header(ui, "");
         let mut message = None;
         let mut rescan = false;
         card(ui, |ui| {
@@ -1082,6 +1008,7 @@ impl App {
         });
         card(ui, |ui| {
             title(ui, "Lumières");
+            switch(ui, &mut s.cfg.settings.live_accent, "Fenêtre assortie", "Les boutons d'OpenPeriph prennent la couleur de ton éclairage.");
             ui.add_space(4.0);
             let c = &mut s.cfg.settings;
             setting(ui, "Éteindre après une absence", "Les lumières reviennent dès que tu touches la souris ou le clavier.", |ui| {
@@ -1160,7 +1087,7 @@ impl App {
 
     // ---------------------------------------------------------- Diagnostic
     pub(super) fn help(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Diagnostic", "Un appareil manque ou réagit mal ? Copie le rapport et envoie-le à Claude pour ajouter ou corriger son pilote.");
+        page_header(ui, "Un appareil manque ou réagit mal ? Copie le rapport et envoie-le à Claude pour ajouter ou corriger son pilote.");
         ui.horizontal_wrapped(|ui| {
             let b = primary(ui, "Copier le rapport");
             if b.clicked() {
@@ -1183,7 +1110,7 @@ impl App {
                 dim(ui, "Aucun pour l'instant.");
             }
             for p in &s.pending {
-                let t = match &p.check { Ok(_) => "à essayer depuis l'accueil".to_string(), Err(e) => e.clone() };
+                let t = match &p.check { Ok(_) => "à essayer depuis le Bureau".to_string(), Err(e) => e.clone() };
                 dim(ui, format!("{}  {}  {t}", p.name, p.key.to_uppercase()));
             }
             let mut again = None;

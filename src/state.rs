@@ -50,6 +50,29 @@ impl Trial {
     }
 }
 
+/// Vague de lumière partie d'un point du bureau (0..1), visible sur les vrais appareils.
+#[derive(Debug, Clone, Copy)]
+pub struct Ripple {
+    pub x: f32,
+    pub y: f32,
+    pub at: std::time::Instant,
+}
+
+impl Ripple {
+    pub const LIFE: f32 = 1.5;
+
+    /// Force de la vague (0..1) à un endroit, `age` secondes après le clic.
+    pub fn force(age: f32, dx: f32, dy: f32) -> f32 {
+        if !(0.0..Self::LIFE).contains(&age) {
+            return 0.0;
+        }
+        // Le bureau est deux fois plus large que haut.
+        let d = (dx * dx * 4.0 + dy * dy).sqrt();
+        let ring = (d - age * 1.7) / 0.16;
+        (-ring * ring).exp() * (1.0 - age / Self::LIFE)
+    }
+}
+
 /// Dernier essai d'un appareil qui n'a pas été accepté.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tried {
@@ -137,6 +160,8 @@ pub struct State {
     pub net_busy: bool,
     pub net_found: Vec<crate::drivers::reseau::Connected>,
     pub net_msg: Option<(bool, String)>,
+    /// Vagues lancées en cliquant sur le bureau.
+    pub ripples: Vec<Ripple>,
     /// Alertes affichées en ce moment.
     pub alerts: Vec<crate::alerts::Active>,
     pub timer: Option<crate::alerts::Timer>,

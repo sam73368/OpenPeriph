@@ -242,7 +242,6 @@ impl App {
 
     // ------------------------------------------------------------------ Casque
     pub(super) fn headset(&mut self, ui: &mut Ui, s: &mut State) {
-        page_header(ui, "Casque", "Le son de ton casque : égaliseur intégré, retour de ta voix et son 3D.");
         let cur = s.current();
         let Some(v) = s.devices.iter().find(|d| d.desc.kind == DeviceKind::Headset) else {
             self.trials(ui, s);
@@ -272,7 +271,7 @@ impl App {
             if let Some(i) = m.tour {
                 for (k, (_, _, a)) in TOUR.iter().enumerate() {
                     let q = r.center() + Vec2::angled((a - 90.0).to_radians()) * 143.0;
-                    ui.painter().circle_filled(q, if k == i { 13.0 } else { 7.0 }, if k == i { ACCENT } else { RAISED });
+                    ui.painter().circle_filled(q, if k == i { 13.0 } else { 7.0 }, if k == i { accent() } else { RAISED });
                 }
                 ui.painter().text(r.center_bottom() - vec2(0.0, 2.0), Align2::CENTER_BOTTOM, TOUR[i].1, semi(15.0), TEXT);
             }
@@ -400,7 +399,7 @@ fn curve(ui: &mut Ui, bands: &[f32; 5]) {
     }).collect();
     let mut m = Mesh::default();
     for (i, q) in pts.iter().enumerate() {
-        m.colored_vertex(*q, ACCENT.gamma_multiply(0.28));
+        m.colored_vertex(*q, accent().gamma_multiply(0.28));
         m.colored_vertex(pos2(q.x, y(0.0)), Color32::TRANSPARENT);
         if i > 0 {
             let k = i as u32 * 2;
@@ -409,5 +408,5 @@ fn curve(ui: &mut Ui, bands: &[f32; 5]) {
         }
     }
     p.add(m);
-    p.add(Shape::line(pts, Stroke::new(2.0, if on { blend(ACCENT, TEXT, 0.3) } else { DIM })));
+    p.add(Shape::line(pts, Stroke::new(2.0, if on { blend(accent(), TEXT, 0.3) } else { DIM })));
 }

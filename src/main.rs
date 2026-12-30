@@ -2,6 +2,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod alerts;
+mod ambiances;
 mod color;
 mod config;
 mod conflits;
