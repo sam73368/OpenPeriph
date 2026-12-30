@@ -1184,7 +1184,7 @@ fn report(s: &State) -> String {
     let mut o = format!("OpenPeriph {} sur {}\n\nAppareils\n", env!("CARGO_PKG_VERSION"), std::env::consts::OS);
     for d in &s.devices {
         o += &format!(
-            "- {} [{}] lumières={} dpi={:?} fréquences={:?} mode_logiciel={:?} erreur={} mémoire={}\n",
+            "- {} [{}] lumières={} dpi={:?} fréquences={:?} mode_logiciel={:?} erreur={} image={:.1} ms mémoire={}\n",
             d.desc.name,
             d.desc.key,
             d.desc.leds.len(),
@@ -1192,6 +1192,7 @@ fn report(s: &State) -> String {
             d.desc.rates,
             d.desc.host_mode,
             d.error.as_deref().unwrap_or("aucune"),
+            d.write_ms,
             match &d.onboard {
                 None => "non lue".to_string(),
                 Some(Err(e)) => e.clone(),

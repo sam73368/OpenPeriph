@@ -271,7 +271,8 @@ impl Arctis5 {
                 host_mode: None,
                 screen: false,
                 sound: false,
-                fps: 12, // six rapports par oreille et par image : on reste doux
+                // Douze messages par image. Le moteur ralentit de lui-même si le casque ne suit pas.
+                fps: 30,
             },
         })
     }

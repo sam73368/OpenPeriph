@@ -77,6 +77,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
     let mut screen: Option<ScreenBits> = None;
     let mut sound: Option<Sound> = None;
     let mut failures = 0u32;
+    let (mut rest, mut pace, mut told) = (Duration::ZERO, 0f32, Instant::now());
     // Certaines souris gardent leur DPI en mémoire : on attend la fin du geste avant d'écrire.
     let mut settle: Option<(Option<u16>, Instant)> = None;
 
@@ -200,7 +201,18 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             if stale && every < Duration::from_secs(3) {
                 dev.refresh();
             }
+            let w0 = Instant::now();
             let result = dev.write_leds(&frame);
+            let took = w0.elapsed();
+            // Toujours un petit silence entre deux images, proportionnel à l'effort demandé.
+            rest = (took / 6).min(Duration::from_millis(40));
+            pace += (took.as_secs_f32() * 1000.0 - pace) * 0.1;
+            if told.elapsed() > Duration::from_secs(2) {
+                told = Instant::now();
+                if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
+                    v.write_ms = pace;
+                }
+            }
             if hold {
                 // Un essai ne dure que quelques secondes : un refus se dit tout de suite.
                 let mut s = shared.lock();
@@ -249,7 +261,8 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             sent = frame;
             sent_at = Instant::now();
         }
-        std::thread::sleep(period.saturating_sub(t0.elapsed()));
+        std::thread::sleep(period.saturating_sub(t0.elapsed()).max(rest));
+        rest = Duration::ZERO;
     }
 }
 
@@ -596,7 +609,7 @@ fn render_loop(shared: Shared) {
                 .map(|d| {
                     let desc = d.desc().clone();
                     let frame = old.iter().find(|o| o.desc.key == desc.key).map(|o| o.frame.clone()).unwrap_or_default();
-                    DevView { desc, frame, error: None, onboard: None, busy: false }
+                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0 }
                 })
                 .collect();
             s.hid = found.hid;

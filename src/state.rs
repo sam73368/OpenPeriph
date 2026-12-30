@@ -18,6 +18,8 @@ pub struct DevView {
     /// Profil lu dans la souris, ou la raison de l'échec.
     pub onboard: Option<Result<Onboard, String>>,
     pub busy: bool,
+    /// Temps que met l'appareil à recevoir une image, en millisecondes.
+    pub write_ms: f32,
 }
 
 /// Durée de la lumière pendant un essai : deux secondes par couleur.

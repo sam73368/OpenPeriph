@@ -8,7 +8,7 @@ SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
 ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable). La recherche
 de pilotes, elle, est faite par Windows Update, seulement quand tu la demandes.
 
-![OpenPeriph : le bureau, les ambiances, un appareil et la recherche](docs/apercu.png)
+![OpenPeriph : le bureau, les touches, les pilotes et les ambiances](docs/apercu.png)
 
 ## Télécharger
 
