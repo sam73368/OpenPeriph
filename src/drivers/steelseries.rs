@@ -265,6 +265,8 @@ struct Talk {
     /// Silences de suite.
     silent: u32,
     ms: f32,
+    /// Réponses différentes reçues (l'état de la puce des lumières), pour le diagnostic.
+    seen: Vec<Vec<u8>>,
 }
 
 impl Talk {
@@ -274,6 +276,11 @@ impl Talk {
         self.silent < 5 || self.images % 200 == 0
     }
 }
+
+/// Pause entre deux messages d'un envoi de contrôle.
+const GAP: Duration = Duration::from_millis(10);
+/// La plus faible lumière possible.
+const GLOW: Rgb = Rgb::new(0, 0, 1);
 
 impl Arctis5 {
     pub fn open(t: Box<dyn Transport>, pid: u16) -> Res<Self> {
@@ -315,6 +322,39 @@ impl Arctis5 {
         self.t.write(&b)
     }
 
+    /// Une oreille : la couleur, son numéro, puis le rangement. Chaque message part vers la puce des lumières
+    /// par un lien interne assez lent ; `gap` lui laisse le temps de finir.
+    fn store(&mut self, z: u8, c: Rgb, gap: Duration) -> Res<()> {
+        self.send(&[0x8A, 0x42, 0, 0x20, 0x41, 0, c.r, c.g, c.b, 0xFF, 0x32, 0xC8, 0xC8])?;
+        std::thread::sleep(gap);
+        self.send(&[0x8A, 0x42, 0, 0x20, 0x41, 0x08, z, 0x01])?;
+        std::thread::sleep(gap);
+        self.send(&[0x8A, 0x42, 0, 0x20, 0x60, z])?;
+        std::thread::sleep(gap);
+        Ok(())
+    }
+
+    fn apply(&mut self) -> Res<()> {
+        self.send(&[0x8A, 0x42, 0, 0x20, 0x05])
+    }
+
+    /// Envoi de contrôle : une oreille à la fois, sans se presser.
+    fn careful(&mut self, z: u8, c: Rgb) -> Res<()> {
+        self.ready()?;
+        std::thread::sleep(GAP);
+        // Avant le noir, une lueur presque invisible : si le casque ignorait le noir pur, il s'arrêterait là
+        // au lieu de garder sa dernière couleur.
+        if c == Rgb::BLACK {
+            self.store(z, GLOW, GAP)?;
+            self.apply()?;
+            std::thread::sleep(GAP);
+        }
+        self.store(z, c, GAP)?;
+        self.apply()?;
+        std::thread::sleep(GAP);
+        Ok(())
+    }
+
     /// Pose les deux questions que pose aussi le logiciel d'origine, puis attend les réponses (message 07).
     fn ready(&mut self) -> Res<()> {
         let mut b = [0u8; 64];
@@ -340,7 +380,14 @@ impl Arctis5 {
             }
             match self.t.read(&mut b, left) {
                 Ok(0) | Err(_) => break,
-                Ok(_) => got += (b[0] == 0x07) as u32,
+                Ok(n) if b[0] == 0x07 => {
+                    got += 1;
+                    let r = b[..n.min(8)].to_vec();
+                    if self.talk.seen.len() < 8 && !self.talk.seen.contains(&r) {
+                        self.talk.seen.push(r);
+                    }
+                }
+                Ok(_) => {}
             }
         }
         if got == 2 {
@@ -364,8 +411,8 @@ impl Device for Arctis5 {
         if ears.is_empty() {
             return Ok(());
         }
-        let split = std::mem::take(&mut self.careful) || self.split;
-        if !split {
+        let careful = std::mem::take(&mut self.careful);
+        if !careful && !self.split {
             // Si « appliquer » ne servait que la dernière oreille, chacune aurait quand même son tour.
             self.turn = !self.turn;
             if self.turn {
@@ -376,16 +423,17 @@ impl Device for Arctis5 {
         ears.iter().for_each(|(z, _)| self.last[*z] = None);
         for (i, (zone, c)) in ears.iter().enumerate() {
             let z = *zone as u8;
-            if i == 0 || split {
+            if careful {
+                self.careful(z, *c)?;
+                continue;
+            }
+            if i == 0 || self.split {
                 self.ready()?;
             }
-            // La couleur, son oreille, puis le rangement dans cette oreille.
-            self.send(&[0x8A, 0x42, 0, 0x20, 0x41, 0, c.r, c.g, c.b, 0xFF, 0x32, 0xC8, 0xC8])?;
-            self.send(&[0x8A, 0x42, 0, 0x20, 0x41, 0x08, z, 0x01])?;
-            self.send(&[0x8A, 0x42, 0, 0x20, 0x60, z])?;
+            self.store(z, *c, Duration::ZERO)?;
             // Appliquer une seule fois, quand les deux oreilles sont prêtes : elles changent ensemble.
-            if split || i + 1 == ears.len() {
-                self.send(&[0x8A, 0x42, 0, 0x20, 0x05])?;
+            if self.split || i + 1 == ears.len() {
+                self.apply()?;
             }
         }
         ears.iter().for_each(|(z, c)| self.last[*z] = Some(*c));
@@ -410,6 +458,11 @@ impl Device for Arctis5 {
         } else {
             format!("répond en {:.1} ms, {} silence(s) sur {} images", t.ms, t.missed, t.images)
         })
+    }
+
+    fn trace(&self) -> Option<String> {
+        let c = |c: Option<Rgb>| c.map_or("?".into(), |c| format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b));
+        Some(format!("dernières couleurs={} {} une_oreille_à_la_fois={} réponses={:02X?}", c(self.last[0]), c(self.last[1]), self.split, self.talk.seen))
     }
 
     fn attach_audio(&mut self, t: Box<dyn Transport>) {
@@ -634,6 +687,38 @@ mod tests {
             h.refresh();
             h.write_leds(&c).unwrap();
             assert_eq!(*shown.lock().unwrap().last().unwrap(), c, "message {lose} perdu");
+        }
+    }
+
+    /// Un casque occupé un moment après chaque message, et qui rate ce qui arrive trop tôt.
+    #[test]
+    fn un_casque_deborde_finit_eteint() {
+        for ignore_noir in [false, true] {
+            let ears = std::sync::Arc::new(std::sync::Mutex::new([Rgb::new(200, 0, 0); 2]));
+            let out = ears.clone();
+            let (mut color, mut zone, mut stored) = (Rgb::BLACK, 0usize, [Rgb::new(200, 0, 0); 2]);
+            let mut free = Instant::now();
+            let s = Sim::new(move |d| {
+                let late = Instant::now() < free;
+                free = Instant::now() + Duration::from_millis(4);
+                if late {
+                    return None;
+                }
+                match (d[1], d[5], d[6]) {
+                    (0x8A, 0x41, 0) => color = Rgb::new(d[7], d[8], d[9]),
+                    (0x8A, 0x41, _) => zone = d[7] as usize,
+                    (0x8A, 0x60, _) if !(ignore_noir && color == Rgb::BLACK) => stored[zone] = color,
+                    (0x8A, 0x05, _) => *out.lock().unwrap() = stored,
+                    _ => {}
+                }
+                None
+            });
+            let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
+            h.write_leds(&[Rgb::BLACK; 2]).unwrap();
+            assert_eq!(*ears.lock().unwrap(), [Rgb::new(200, 0, 0); 2], "l'envoi rapide se perd : c'est le défaut signalé");
+            h.refresh();
+            h.write_leds(&[Rgb::BLACK; 2]).unwrap();
+            assert_eq!(*ears.lock().unwrap(), [if ignore_noir { GLOW } else { Rgb::BLACK }; 2]);
         }
     }
 

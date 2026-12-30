@@ -45,11 +45,13 @@ struct Want {
 
 /// Délai avant de renvoyer une image qui n'a pas changé. `same` : renvois déjà faits.
 fn resend(headset: bool, hold: bool, contested: bool, same: u32) -> Duration {
+    // Une lumière qui doit être éteinte se remarque : un contrôle de plus ne coûte rien.
+    const CHECKS: u32 = 3;
     Duration::from_millis(match (hold, contested) {
         // Le casque demande beaucoup de messages par image : on le ménage un peu.
         (true, _) => if headset { 250 } else { 100 },
-        // Il peut en perdre un : deux contrôles dès que la couleur s'arrête, puis de loin en loin.
-        _ if headset && same < 2 => 200,
+        // Il peut en perdre un : des contrôles dès que la couleur s'arrête, puis de loin en loin.
+        _ if headset && same < CHECKS => 200,
         (_, true) => 1000,
         _ => if headset { 10_000 } else { 3000 },
     })
@@ -222,12 +224,15 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             let took = w0.elapsed();
             // Toujours un petit silence entre deux images, proportionnel à l'effort demandé.
             rest = (took / 6).min(Duration::from_millis(40));
-            pace += (took.as_secs_f32() * 1000.0 - pace) * 0.1;
-            if told.elapsed() > Duration::from_secs(2) {
+            // Un renvoi de contrôle prend son temps exprès : il ne dit rien du rythme normal.
+            if !stale || !headset {
+                pace += (took.as_secs_f32() * 1000.0 - pace) * 0.1;
+            }
+            if told.elapsed() > Duration::from_secs(2) || (stale && headset) {
                 told = Instant::now();
                 if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
                     v.write_ms = pace;
-                    v.health = dev.health();
+                    (v.health, v.trace) = (dev.health(), dev.trace());
                 }
             }
             if hold {
@@ -678,7 +683,7 @@ fn render_loop(shared: Shared) {
                 .map(|d| {
                     let desc = d.desc().clone();
                     let frame = old.iter().find(|o| o.desc.key == desc.key).map(|o| o.frame.clone()).unwrap_or_default();
-                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None }
+                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None }
                 })
                 .collect();
             s.hid = found.hid;
@@ -1546,7 +1551,7 @@ mod tests {
         let mut s = shared.lock();
         s.devices = drivers::demo()
             .iter()
-            .map(|d| DevView { desc: d.desc().clone(), frame: vec![], error: None, onboard: None, busy: false, write_ms: 0.0, health: None })
+            .map(|d| DevView { desc: d.desc().clone(), frame: vec![], error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None })
             .collect();
         std::mem::replace(&mut *s, State::new(Config::default()))
     }
@@ -1614,14 +1619,14 @@ mod tests {
     #[test]
     fn une_couleur_arretee_est_controlee_puis_laissee_tranquille() {
         let ms = |h, same| resend(h, false, false, same).as_millis();
-        assert_eq!([ms(true, 0), ms(true, 1), ms(true, 2), ms(false, 0)], [200, 200, 10_000, 3000]);
-        // Un vrai fil d'appareil : l'image fixe part, puis deux contrôles, puis plus rien.
+        assert_eq!([ms(true, 0), ms(true, 2), ms(true, 3), ms(false, 0)], [200, 200, 10_000, 3000]);
+        // Un vrai fil d'appareil : l'image fixe part, puis trois contrôles, puis plus rien.
         let desc = drivers::demo().iter().find(|d| d.desc().key == CASQUE).unwrap().desc().clone();
         let n = Arc::new(Mutex::new((0, 0)));
         let w = Worker::start(Box::new(Compteur(desc, n.clone(), false)), Shared::new(Config::default()));
         w.update(|w| w.frame = vec![Rgb::new(255, 0, 0); 2]);
-        std::thread::sleep(Duration::from_millis(1500));
-        assert_eq!(*n.lock().unwrap(), (3, 2));
+        std::thread::sleep(Duration::from_millis(2000));
+        assert_eq!(*n.lock().unwrap(), (4, 3));
     }
 
     #[test]

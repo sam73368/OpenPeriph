@@ -147,6 +147,10 @@ pub trait Device: Send {
     fn refresh(&mut self) {}
     /// Casque : appliquer les couleurs une oreille à la fois.
     fn set_split(&mut self, _on: bool) {}
+    /// Détails techniques, seulement pour le rapport de diagnostic.
+    fn trace(&self) -> Option<String> {
+        None
+    }
     /// Une ligne sur la santé de la liaison, pour le diagnostic.
     fn health(&self) -> Option<String> {
         None

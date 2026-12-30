@@ -1211,6 +1211,10 @@ fn report(s: &State) -> String {
             }
         );
     }
+    for (d, t) in s.devices.iter().filter_map(|d| Some((d, d.trace.as_ref()?))) {
+        o += &format!("  {} : {t}\n", d.desc.name);
+    }
+    o += &format!("Lumières allumées : {} ; absence : {} ; nuit : {}\n", s.lights_on, s.idle, s.night);
     for p in &s.pending {
         o += &format!("- {} [{}] pas accepté ; messages={:?} ; dernier essai={:?}\n", p.name, p.key, p.check, s.tried.get(&p.key));
     }
