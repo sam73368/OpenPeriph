@@ -26,6 +26,9 @@ pub struct Found {
     pub compat: Vec<String>,
     /// Celui par lequel le pilote actuel a été choisi.
     pub matching: String,
+    /// Nom unique de cet appareil sur ce PC, et fichier de son pilote (« oem12.inf »).
+    pub inst: String,
+    pub inf: String,
     /// Numéro d'erreur du Gestionnaire de périphériques ; 0 = tout va bien.
     pub problem: u32,
 }
@@ -522,6 +525,87 @@ pub fn outcome(code: u32) -> (bool, bool, String) {
     (ok, again, format!("{t}{note}"))
 }
 
+// ------------------------------------------------------- Retour en arrière
+
+/// Un pilote remplacé par une installation d'OpenPeriph.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Replaced {
+    pub name: String,
+    pub inst: String,
+    /// Identifiant de matériel pour lequel le remettre.
+    pub id: String,
+    pub inf: String,
+    pub provider: String,
+    pub version: String,
+    pub date: Option<Date>,
+    /// Version installée à la place.
+    pub new: String,
+}
+
+/// Une installation, et les pilotes qu'elle a remplacés.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Copy {
+    pub stamp: u64,
+    pub list: Vec<Replaced>,
+}
+
+/// Nom de fichier de pilote sans surprise : « oem12.inf » ou « usbaudio2.inf ».
+pub fn plain_inf(n: &str) -> bool {
+    n.len() < 80 && n.to_ascii_lowercase().ends_with(".inf") && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b)) && !n.starts_with('.')
+}
+
+/// Compare l'inventaire d'avant et celui d'après.
+pub fn replaced(before: &[Found], after: &[Found]) -> Vec<Replaced> {
+    before
+        .iter()
+        .filter(|b| !b.inst.is_empty() && plain_inf(&b.inf) && !b.version.is_empty())
+        .filter_map(|b| {
+            let a = after.iter().find(|a| a.inst == b.inst)?;
+            let id = b.ids.first().filter(|i| !i.contains('"'))?;
+            ((&a.inf, &a.version) != (&b.inf, &b.version)).then(|| Replaced { name: b.name.clone(), inst: b.inst.clone(), id: id.clone(), inf: b.inf.to_lowercase(), provider: b.provider.clone(), version: b.version.clone(), date: b.date, new: a.version.clone() })
+        })
+        .collect()
+}
+
+/// Ce que la copie lancée en administrateur doit remettre.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Back {
+    /// Pilote gardé par OpenPeriph : installation, puis rang dans sa liste.
+    Kept(u64, usize),
+    /// Pilote gardé par Windows pour cet appareil.
+    Windows(String),
+}
+
+impl Back {
+    pub fn text(&self) -> String {
+        match self {
+            Back::Kept(s, i) => format!("copie:{s}:{i}"),
+            // En chiffres : le nom d'un appareil contient des signes que la ligne de commande comprend mal.
+            Back::Windows(i) => format!("windows:{}", i.bytes().map(|b| format!("{b:02x}")).collect::<String>()),
+        }
+    }
+    pub fn parse(t: &str) -> Option<Self> {
+        if let Some(h) = t.strip_prefix("windows:") {
+            let b: Option<Vec<u8>> = (0..h.len()).step_by(2).map(|i| u8::from_str_radix(h.get(i..i + 2)?, 16).ok()).collect();
+            return String::from_utf8(b?).ok().filter(|i| !i.is_empty() && i.len() < 400).map(Back::Windows);
+        }
+        let (s, i) = t.strip_prefix("copie:")?.split_once(':')?;
+        Some(Back::Kept(s.parse().ok()?, i.parse().ok()?))
+    }
+}
+
+/// Résultat d'un retour en arrière.
+pub fn back_outcome(code: u32) -> (bool, bool, String) {
+    let c = if (NO_RESTORE..NO_RESTORE + 50).contains(&code) { code - NO_RESTORE } else { code };
+    let (ok, again, t) = match c {
+        DONE => (true, false, "L'ancien pilote est remis."),
+        DONE_RESTART => (true, true, "L'ancien pilote est remis. Redémarre le PC pour finir."),
+        NOT_FOUND => (false, false, "Aucun ancien pilote n'a été gardé pour cet appareil. Rien n'a changé."),
+        _ => (false, false, "Windows a refusé de remettre l'ancien pilote. Rien n'a changé."),
+    };
+    (ok, again, t.into())
+}
+
 #[derive(Default)]
 pub struct Hub {
     pub devices: Vec<Device>,
@@ -539,6 +623,13 @@ pub struct Hub {
     pub restart: bool,
     /// Fabricant et modèle de la carte mère.
     pub board: (String, String),
+    /// Pilotes remplacés, du plus récent au plus ancien.
+    pub copies: Vec<Copy>,
+}
+
+/// Un ancien pilote fictif, pour le mode démo.
+pub fn demo_copies() -> Vec<Copy> {
+    vec![Copy { stamp: 1, list: vec![Replaced { name: "MediaTek Wi-Fi 6E MT7922".into(), inst: "x".into(), id: "x".into(), inf: "oem21.inf".into(), provider: "MediaTek, Inc.".into(), version: "3.3.0.908".into(), date: None, new: "3.4.0.1329".into() }] }]
 }
 
 /// Appareils fictifs du mode démo.
@@ -607,6 +698,21 @@ pub fn demo() -> (Vec<Found>, Vec<Offer>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retour_en_arriere() {
+        let f = |inst: &str, inf: &str, v: &str| Found { name: "Réseau".into(), inst: inst.into(), inf: inf.into(), version: v.into(), ids: vec!["PCI\\VEN_10EC&DEV_8125".into()], ..Default::default() };
+        let before = [f("A", "oem4.inf", "1.0"), f("B", "usb.inf", "10.0"), f("C", "oem9.inf", "3"), f("D", "..\\x.inf", "1")];
+        let after = [f("A", "oem12.inf", "2.0"), f("B", "usb.inf", "10.0"), f("D", "oem1.inf", "2")];
+        let r = replaced(&before, &after);
+        assert_eq!(r.len(), 1, "ni l'inchangé, ni le débranché, ni un nom suspect");
+        assert_eq!((r[0].inf.as_str(), r[0].version.as_str(), r[0].new.as_str()), ("oem4.inf", "1.0", "2.0"));
+        for b in [Back::Kept(1798700000, 2), Back::Windows("PCI\\VEN_10EC&DEV_8125\\4&\"é".into())] {
+            assert!(b.text().bytes().all(|c| c.is_ascii_alphanumeric() || c == b':'));
+            assert_eq!(Back::parse(&b.text()), Some(b));
+        }
+        assert!(["", "copie:x:1", "windows:", "windows:zz", "windows:4", "autre:1"].iter().all(|t| Back::parse(t).is_none()));
+    }
 
     #[test]
     fn range_et_reconnait() {

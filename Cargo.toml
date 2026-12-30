@@ -1,6 +1,6 @@
 [package]
 name = "openperiph"
-version = "1.12.1"
+version = "1.13.0"
 edition = "2021"
 description = "OpenPeriph : contrôle unifié des périphériques PC"
 license = "GPL-3.0-or-later"
@@ -21,6 +21,7 @@ ab_glyph = "0.2"
 embedded-graphics = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 flate2 = "1"
+qrcode = { version = "0.14", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"
@@ -34,7 +35,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging",
   "Wdk_System_SystemInformation", "Win32_System_WindowsProgramming", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp",
   "Win32_Security", "Win32_Devices_Properties", "Win32_UI_Input", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_Services",
-  "Win32_System_UpdateAgent", "Win32_System_Power", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_System_UpdateAgent", "Win32_System_RemoteDesktop", "Win32_System_Shutdown", "Storage_Streams", "Win32_System_Power", "Win32_Security_WinTrust", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Devices_DeviceAndDriverInstallation",
 ] }
 
 [build-dependencies]

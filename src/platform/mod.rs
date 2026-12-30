@@ -31,6 +31,18 @@ pub struct Camera {
     pub controls: Vec<CamControl>,
 }
 
+/// Ce que Windows annonce sur le PC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub enum Power {
+    /// Fermeture de session, arrêt ou redémarrage.
+    End,
+    Sleep,
+    Wake,
+    Lock,
+    Unlock,
+}
+
 /// Date et heure locales.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Now {

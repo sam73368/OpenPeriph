@@ -395,7 +395,18 @@ impl App {
                 self.use_photo(s, &k, f.to_path_buf());
                 continue;
             }
-            let r = if f.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml")) {
+            if f.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::copie::EXT)) {
+                self.page = Page::Settings;
+                self.open_backup(Some(f.to_path_buf()));
+                continue;
+            }
+            let toml = f.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml"));
+            // Sur la page Lumières, une image devient une ambiance.
+            if self.page == Page::Lights && !toml {
+                self.mood_from(Some(f.to_path_buf()));
+                continue;
+            }
+            let r = if toml {
                 std::fs::read_to_string(f).map_err(|e| e.to_string()).and_then(|t| {
                     if let Ok(e) = crate::config::SavedEffect::import(&t) {
                         let name = e.effect_name.clone();
@@ -430,7 +441,7 @@ impl App {
             let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("glisser")));
             let r = ctx.content_rect();
             p.rect_filled(r, 0, Color32::from_black_alpha(190));
-            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else { "Dépose un profil, un effet (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
+            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else if self.page == Page::Lights { "Dépose une image : ses couleurs deviennent une ambiance" } else { "Dépose un profil, un effet (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
         }
     }
 }

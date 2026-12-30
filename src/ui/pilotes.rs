@@ -15,10 +15,11 @@ impl App {
         s.hub.busy = Some("Lecture des appareils…".into());
         let (shared, ctx, demo) = (self.shared.clone(), self.ctx.clone(), s.demo);
         std::thread::spawn(move || {
+            let copies = if demo { hub::demo_copies() } else { crate::platform::driver_copies() };
             let (found, board) = if demo { (hub::demo().0, ("Gigabyte Technology Co., Ltd.".to_string(), "B550 AORUS ELITE".to_string())) } else { (crate::platform::devices(), crate::platform::board()) };
             let v = hub::tidy(found);
             let mut s = shared.lock();
-            (s.hub.devices, s.hub.board, s.hub.busy) = (v, board, None);
+            (s.hub.devices, s.hub.board, s.hub.copies, s.hub.busy) = (v, board, copies, None);
             ctx.request_repaint();
         });
     }
@@ -110,7 +111,7 @@ impl App {
             let mut s = shared.lock();
             s.hub.busy = None;
             let m = match r {
-                Ok(()) => (true, format!("{title} est ouvert, avec une signature valide. Suis son installateur, puis relance la recherche.")),
+                Ok(()) => (true, format!("{title} est ouvert, avec une signature valide. Suis son installateur, puis relance la recherche. En cas de souci : détails de l'appareil, « Remettre l'ancien ».")),
                 Err(e) => (false, format!("{title} n'a pas été ouvert : {e}.")),
             };
             s.note(format!("Pilotes : {}", m.1));
@@ -130,7 +131,7 @@ impl App {
             } else {
                 crate::platform::run_as_admin_for(&format!("--pilotes {list}"), 45 * 60_000)
             };
-            let fresh = (!demo).then(|| hub::tidy(crate::platform::devices()));
+            let fresh = (!demo).then(|| (hub::tidy(crate::platform::devices()), crate::platform::driver_copies()));
             let mut s = shared.lock();
             s.hub.busy = None;
             let (ok, again, text) = match r {
@@ -145,7 +146,7 @@ impl App {
                 s.hub.offers = None;
             }
             if let Some(v) = fresh {
-                s.hub.devices = v;
+                (s.hub.devices, s.hub.copies) = v;
             }
             ctx.request_repaint();
         });
@@ -199,6 +200,7 @@ impl App {
             }
         });
         self.offers(ui, s);
+        self.old_drivers(ui, s);
         self.device_list(ui, s);
         card(ui, |ui| {
             title(ui, "Micrologiciels des claviers, souris et casques");
@@ -401,6 +403,11 @@ impl App {
         }
         if let Some(u) = open_url {
             self.open(&u);
+        }
+        // Sous la liste, pour l'appareil ouvert : elle est empruntée pendant qu'on la dessine.
+        let back = self.drv_open.and_then(|i| s.hub.devices.get(i)).and_then(|d| Some((d.name.clone(), d.parts.iter().find(|p| p.version == d.version && !p.inst.is_empty())?.inst.clone())));
+        if let Some((name, inst)) = back {
+            card(ui, |ui| self.back_by_windows(ui, s, &name, &inst));
         }
     }
 

@@ -13,6 +13,7 @@ mod bureau;
 mod catalogue;
 mod conflits;
 mod maj;
+mod outils;
 mod pages;
 mod pilotes;
 mod recherche;
@@ -40,7 +41,13 @@ pub enum Page {
     Audio,
     Pc,
     Drivers,
+    /// Mises à jour des logiciels et programmes au démarrage.
+    Software,
+    Tests,
     Profiles,
+    Routines,
+    Games,
+    Remote,
     Keys,
     /// Couleurs d'un appareil sans page à lui.
     Colors,
@@ -54,7 +61,8 @@ pub enum Page {
     Help,
 }
 
-const ALL_PAGES: [Page; 19] = [
+const ALL_PAGES: [Page; 24] = [
+    Page::Software, Page::Tests, Page::Routines, Page::Games, Page::Remote,
     Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
     Page::Pc, Page::Drivers, Page::Profiles, Page::Keys, Page::Colors, Page::Info, Page::Net, Page::Alerts, Page::Settings, Page::Catalog, Page::Help,
 ];
@@ -77,6 +85,19 @@ pub struct App {
     jumped: bool,
     /// Commandes à lancer une fois l'état libéré.
     todo: Vec<crate::config::HotAction>,
+    #[allow(clippy::type_complexity)]
+    later: Vec<Box<dyn FnOnce(Shared)>>,
+    /// Fenêtre de Windows ouverte à côté, et sauvegarde à confirmer.
+    aside: Option<std::sync::mpsc::Receiver<outils::Answer>>,
+    restore: Option<crate::copie::Backup>,
+    soft_read: bool,
+    soft_off: Vec<String>,
+    soft_confirm: bool,
+    open_routine: Option<usize>,
+    screen_test: Option<usize>,
+    mouse_test: Option<outils::MouseTest>,
+    games_seen: Option<(Instant, [Option<bool>; 2])>,
+    drv_back: Option<crate::pilotes::Back>,
     /// Dernière ambiance inventée, et son nom.
     surprise: Option<(String, crate::effects::Lighting)>,
     /// L'utilisateur a déjà découvert les vagues : l'astuce disparaît.
@@ -164,6 +185,17 @@ impl App {
             changed: Instant::now() - Duration::from_secs(5),
             jumped: false,
             todo: vec![],
+            later: vec![],
+            aside: None,
+            restore: None,
+            soft_read: false,
+            soft_off: vec![],
+            soft_confirm: false,
+            open_routine: None,
+            screen_test: None,
+            mouse_test: None,
+            games_seen: None,
+            drv_back: None,
             surprise: None,
             waved: false,
             selected: String::new(),
@@ -225,9 +257,10 @@ impl App {
         if self.page != Page::Lights {
             self.alone = None;
         }
-        self.media.send(Cmd::WatchAudio(matches!(self.page, Page::Audio | Page::Headset)));
+        self.media.send(Cmd::WatchAudio(matches!(self.page, Page::Audio | Page::Headset | Page::Routines)));
         self.confirm_delete = false;
         self.stop_capture(s);
+        s.tuning = None;
         // Rien de ce qui a été tapé ne survit à la page.
         self.tidy(s);
         s.keys_test = false;
@@ -236,6 +269,10 @@ impl App {
         s.probe = Default::default();
         self.mute_help = false;
         self.drv_confirm = false;
+        self.drv_back = None;
+        self.soft_confirm = false;
+        self.mouse_test = None;
+        s.games_show = false;
     }
 
     /// Y a-t-il un message à montrer au-dessus du bureau ?
@@ -293,6 +330,9 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut Ui, _f: &mut eframe::Frame) {
+        if self.screen_test.is_some() {
+            return self.screen_page(ui);
+        }
         let shared = self.shared.clone();
         let mut guard = shared.lock();
         let s = &mut *guard;
@@ -349,6 +389,11 @@ impl eframe::App for App {
                                 Page::Audio => self.audio(ui, s),
                                 Page::Pc => self.pc(ui, s),
                                 Page::Drivers => self.drivers(ui, s),
+                                Page::Software => self.software(ui, s),
+                                Page::Tests => self.tests(ui, s),
+                                Page::Routines => self.routines(ui, s),
+                                Page::Games => self.games(ui, s),
+                                Page::Remote => self.remote(ui, s),
                                 Page::Profiles => self.profiles(ui, s),
                                 Page::Keys => self.hotkeys(ui, s),
                                 Page::Net => self.net(ui, s),
@@ -369,6 +414,7 @@ impl eframe::App for App {
         self.page_changed(s);
 
         self.dropped(&ui.ctx().clone(), s);
+        self.take_aside(s);
         // La webcam et le micro ne restent jamais ouverts hors de leur page.
         use std::sync::atomic::Ordering::Relaxed;
         if self.page != Page::Camera || !shown {
@@ -395,7 +441,7 @@ impl eframe::App for App {
             }
         }
         if shown {
-            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Colors | Page::Info | Page::Keys) || self.media.preview.load(Relaxed);
+            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Colors | Page::Info | Page::Keys | Page::Tests) || self.media.preview.load(Relaxed);
             let ms = if live {
                 33
             } else if matches!(self.page, Page::Audio | Page::Oled) {
@@ -411,6 +457,9 @@ impl eframe::App for App {
         drop(guard);
         for a in std::mem::take(&mut self.todo) {
             crate::engine::act(&shared, a);
+        }
+        for f in std::mem::take(&mut self.later) {
+            f(shared.clone());
         }
     }
 }

@@ -20,6 +20,12 @@ pub enum Cmd {
     Session(String, f32, bool),
     ToggleMic,
     NextOutput,
+    /// Sortie par défaut, d'après son nom.
+    Output(String),
+    /// Volume de la sortie par défaut.
+    Master(f32),
+    /// Couper ou réactiver le micro par défaut.
+    Mic(bool),
 }
 
 static TX: std::sync::OnceLock<Mutex<Sender<Cmd>>> = std::sync::OnceLock::new();
@@ -121,6 +127,19 @@ impl MediaHandle {
                         Cmd::ToggleMic => match m.endpoints().into_iter().find(|e| e.input && e.default) {
                             Some(e) => m.set_mute(&e.id, !e.muted),
                             None => Err("aucun micro".into()),
+                        },
+                        Cmd::Mic(off) => match m.endpoints().into_iter().find(|e| e.input && e.default) {
+                            Some(e) => m.set_mute(&e.id, off),
+                            None => Err("aucun micro".into()),
+                        },
+                        Cmd::Master(x) => match m.endpoints().into_iter().find(|e| !e.input && e.default) {
+                            Some(e) => m.set_volume(&e.id, x.clamp(0.0, 1.0)),
+                            None => Err("aucune sortie audio".into()),
+                        },
+                        Cmd::Output(name) => match m.endpoints().into_iter().find(|e| !e.input && e.name == name) {
+                            Some(e) if e.default => Ok(()),
+                            Some(e) => m.set_default(&e.id),
+                            None => Err(format!("sortie « {name} » introuvable")),
                         },
                         Cmd::NextOutput => {
                             let mut o: Vec<_> = m.endpoints().into_iter().filter(|e| !e.input).collect();

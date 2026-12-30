@@ -7,6 +7,7 @@ mod clavier;
 mod color;
 mod config;
 mod conflits;
+mod copie;
 mod device;
 mod drivers;
 mod effects;
@@ -14,16 +15,21 @@ mod engine;
 mod formes;
 mod guard;
 mod http;
+mod jeux;
 mod keymap;
+mod logiciels;
 mod macros;
 mod media;
 mod oled;
 mod pilotes;
+mod palette;
 mod photos;
 mod platform;
+mod routines;
 mod sonde;
 mod sources;
 mod state;
+mod telecommande;
 mod transport;
 #[cfg(windows)]
 mod tray;
@@ -44,6 +50,17 @@ fn main() {
     if arg("--pilotes") {
         let list = std::env::args().skip_while(|a| a != "--pilotes").nth(1).unwrap_or_default();
         std::process::exit(platform::driver_install(&pilotes::parse(&list)) as i32);
+    }
+    // Relancé en administrateur pour changer un programme au démarrage de tout le PC.
+    if arg("--au-demarrage") {
+        let what = std::env::args().skip_while(|a| a != "--au-demarrage").nth(1).unwrap_or_default();
+        let ok = logiciels::Startup::parse(&what).is_some_and(|(p, on, n)| platform::set_startup(p, &n, on).is_ok());
+        std::process::exit(!ok as i32);
+    }
+    // Relancé en administrateur pour remettre un ancien pilote.
+    if arg("--retour") {
+        let what = std::env::args().skip_while(|a| a != "--retour").nth(1).unwrap_or_default();
+        std::process::exit(pilotes::Back::parse(&what).map_or(pilotes::NOT_FOUND, |b| platform::driver_back(&b)) as i32);
     }
     // Après une mise à jour, l'ancien OpenPeriph est encore en train de se fermer.
     if !platform::single_instance(arg("--apres-maj")) {

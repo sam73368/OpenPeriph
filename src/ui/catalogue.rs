@@ -19,7 +19,7 @@ fn models(ctx: &egui::Context) -> Option<Arc<Vec<DevView>>> {
             let v = crate::drivers::showcase().into_iter().map(|desc| {
                 // Un arc-en-ciel : on voit d'un coup d'œil quelles lumières sont séparées.
                 let frame = desc.leds.iter().map(|l| crate::color::Rgb::hsv(l.x * 0.75 + l.y * 0.12, 0.85, 1.0)).collect();
-                DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None }
+                DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None, dark: false }
             });
             let _ = ALL.set(Arc::new(v.collect()));
             ctx.request_repaint();

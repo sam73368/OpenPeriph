@@ -322,6 +322,8 @@ impl App {
         });
         ui.add_space(6.0);
         self.quick(ui, &mut s.cfg.profiles[cur]);
+        ui.add_space(4.0);
+        self.color_source(ui, s);
         self.apart_note(ui, s);
         ui.add_space(14.0);
         let now = s.cfg.profiles[cur].lighting.clone();

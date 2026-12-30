@@ -5,7 +5,7 @@ use crate::color::Rgb;
 use crate::config::Config;
 use crate::conflits;
 use crate::config::{HotAction, OledPage};
-use crate::device::{Device, DeviceDesc, DeviceKind, Onboard, ScreenBits, Sound};
+use crate::device::{Device, DeviceDesc, DeviceKind, Onboard, ScreenBits, Sound, Tune};
 use crate::drivers::steelseries as ss;
 use crate::alerts::{self, When};
 use crate::macros;
@@ -13,7 +13,7 @@ use crate::media;
 use crate::oled;
 use crate::drivers;
 use crate::effects::{self, Effect, Lighting};
-use crate::platform;
+use crate::platform::{self, Power};
 use crate::state::{DevView, Gpu, Job, Ripple, Shared, State, TRIAL, TRIAL_COLORS};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
@@ -39,8 +39,7 @@ struct Want {
     hold: bool,
     /// Un autre logiciel peut repeindre l'appareil : renvoyer plus souvent.
     contested: bool,
-    /// Casque : une oreille à la fois.
-    split: bool,
+    tune: Tune,
 }
 
 /// Délai avant de renvoyer une image qui n'a pas changé. `same` : renvois déjà faits.
@@ -91,7 +90,8 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
     let mut sent_at = Instant::now();
     let headset = dev.desc().kind == DeviceKind::Headset;
     let mut same = 0u32;
-    let mut split = false;
+    let mut tune = Tune::default();
+    let mut dark = false;
     let (mut dpi, mut rate, mut host) = (None, None, false);
     let mut screen: Option<ScreenBits> = None;
     let mut sound: Option<Sound> = None;
@@ -117,7 +117,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
 
     loop {
         let t0 = Instant::now();
-        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, w_split, every) = {
+        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, w_tune, every) = {
             let g = want.0.lock().unwrap();
             let every = resend(headset, g.hold, g.contested, same);
             // Rien de neuf : on dort jusqu'au prochain changement ou au rappel périodique.
@@ -127,11 +127,11 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
                     !w.stop && w.job.is_none() && w.screen == screen && w.sound == sound && w.frame == sent && w.dpi == dpi && w.rate == rate && w.host == host
                 })
                 .unwrap();
-            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, g.split, every)
+            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, g.tune, every)
         };
-        if w_split != split {
-            split = w_split;
-            dev.set_split(split);
+        if w_tune != tune {
+            tune = w_tune;
+            dev.set_tune(tune);
         }
         if stop {
             dev.release();
@@ -280,6 +280,14 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
                     }
                 }
             }
+            // Le casque n'est sûr qu'après un envoi de contrôle.
+            let now_dark = failures == 0 && frame.iter().all(|c| *c == Rgb::BLACK) && (!headset || same > 0);
+            if now_dark != dark {
+                dark = now_dark;
+                if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
+                    v.dark = dark;
+                }
+            }
             sent = frame;
             sent_at = Instant::now();
         }
@@ -343,7 +351,7 @@ struct Renderer {
     /// Temps d'animation de chaque éclairage, par profil (« » = éclairage commun).
     clocks: HashMap<String, Clock>,
     /// Effet et profil affichés, et remises à l'heure : un changement déclenche un fondu.
-    signature: HashMap<String, (usize, Vec<Effect>, u32)>,
+    signature: HashMap<String, (usize, Vec<Effect>, u32, u32)>,
     fade: HashMap<String, (Instant, Vec<Rgb>)>,
     level: f32,
     dim: f32,
@@ -411,8 +419,19 @@ impl Renderer {
     fn render(&mut self, s: &mut State, dt: f64) -> bool {
         self.time += dt;
         let cur = s.current();
-        let Some(profile) = s.cfg.profiles.get(cur).cloned() else { return false };
-        let target = if s.lights_on && !s.idle { 1.0 } else { 0.0 };
+        let Some(mut profile) = s.cfg.profiles.get(cur).cloned() else { return false };
+        // Couleurs de la chanson ou du fond d'écran : le mouvement de l'ambiance reste le même.
+        let mut dress = 0;
+        if let Some((n, c)) = s.palette.as_ref().filter(|_| s.cfg.colors_from != crate::palette::From::Ambiance) {
+            profile.lighting = crate::palette::dress(&profile.lighting, c);
+            dress = *n;
+        }
+        let target = if s.lights_on && !s.idle && !s.gone() { 1.0 } else { 0.0 };
+        let gone = s.gone();
+        if gone && (s.away.ending || s.away.asleep) {
+            // Le PC n'attend pas : pas de fondu.
+            self.level = 0.0;
+        }
         self.level += (target - self.level).clamp(-dt as f32 * 3.0, dt as f32 * 3.0);
         let set = &s.cfg.settings;
         s.night = set.is_night(platform::now().hour);
@@ -439,6 +458,12 @@ impl Renderer {
         moving |= !s.alerts.is_empty();
         s.ripples.retain(|r| r.at.elapsed().as_secs_f32() < Ripple::LIFE);
         moving |= !s.ripples.is_empty();
+        // La partie en cours se pose sur l'effet habituel.
+        let mut live = s.live.take().filter(|l| !l.over(now));
+        if let Some(l) = &mut live {
+            l.tidy(now);
+            moving |= l.busy();
+        }
         let ripples: Vec<_> = s.ripples.iter().map(|r| (r.x, r.y, r.at.elapsed().as_secs_f32())).collect();
         let shown: Vec<_> = s.alerts.iter().filter_map(|a| Some((a.alert.clone(), a.level(now)?))).collect();
         for (n, v) in s.devices.iter_mut().enumerate() {
@@ -453,7 +478,7 @@ impl Renderer {
             }
             moving |= l.uses(Effect::animated);
 
-            let sig = (cur, l.shape(), set);
+            let sig = (cur, l.shape(), set, if own { 0 } else { dress });
             if self.signature.insert(key.clone(), sig.clone()).is_some_and(|old| old != sig) {
                 self.fade.insert(key.clone(), (Instant::now(), v.frame.clone()));
             }
@@ -486,9 +511,19 @@ impl Renderer {
                 }
             }
 
+            if let Some(l) = &live {
+                l.draw(&mut frame, &v.desc, s.cfg.settings.iso_keyboard, s.cfg.games.dim, self.level * (1.0 - self.dim), now);
+            }
+
             if let Some(t) = s.trial.as_ref().filter(|t| t.key == drivers::base(&key)) {
                 frame.fill(TRIAL_COLORS[t.step()].0);
                 self.fade.remove(&key);
+            }
+            // Réglage du casque : pour la synchro, tout le bureau change avec lui.
+            if let Some(t) = s.tuning.as_ref().filter(|t| (t.sync || t.key == key) && !gone) {
+                frame.fill(t.color());
+                self.fade.remove(&key);
+                moving = true;
             }
             if let Some((t, from)) = self.fade.get(&key) {
                 let a = t.elapsed().as_secs_f32() / FADE;
@@ -499,7 +534,7 @@ impl Renderer {
                     self.fade.remove(&key);
                 }
             }
-            if !ripples.is_empty() && s.lights_on && s.trial.is_none() {
+            if !ripples.is_empty() && s.lights_on && s.trial.is_none() && s.tuning.is_none() && !gone {
                 let [x, y, w, h] = desk(v.desc.kind);
                 for (c, led) in frame.iter_mut().zip(&v.desc.leds) {
                     let k = ripples.iter().map(|r| Ripple::force(r.2, x + led.x * w - r.0, y + led.y * h - r.1)).fold(0.0, f32::max);
@@ -509,7 +544,7 @@ impl Renderer {
                 }
             }
             // Alertes : par-dessus tout, sauf pendant un essai et si les lumières sont éteintes.
-            if s.lights_on && s.trial.is_none() {
+            if s.lights_on && s.trial.is_none() && s.tuning.is_none() && !gone {
                 for (a, k) in &shown {
                     for (i, c) in frame.iter_mut().enumerate() {
                         if a.zone.has(v.desc.kind, i) {
@@ -521,6 +556,7 @@ impl Renderer {
             v.frame = frame;
         }
         inputs.presses.clear();
+        s.live = live;
         s.inputs = inputs;
         moving
     }
@@ -579,6 +615,11 @@ impl Engine {
         go("touches", keys_loop);
         go("signaux", signal_loop);
         go("alertes", flash_loop);
+        go("veille", power_loop);
+        go("jeux", crate::jeux::run);
+        go("télécommande", crate::telecommande::run);
+        go("fond d'écran", wallpaper_loop);
+        go("routines", crate::routines::watch);
         go("mises à jour", update_loop);
         Self { threads, shared }
     }
@@ -683,7 +724,7 @@ fn render_loop(shared: Shared) {
                 .map(|d| {
                     let desc = d.desc().clone();
                     let frame = old.iter().find(|o| o.desc.key == desc.key).map(|o| o.frame.clone()).unwrap_or_default();
-                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None }
+                    DevView { desc, frame, error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None, dark: false }
                 })
                 .collect();
             s.hid = found.hid;
@@ -747,11 +788,11 @@ fn render_loop(shared: Shared) {
             let profile = s.cfg.profiles[cur].clone();
             let uses = |e: Effect| s.devices.iter().any(|d| profile.lighting_for(&d.desc.key).uses(|x| x == e));
             let has_screen = s.devices.iter().any(|d| d.desc.screen);
-            let oled_on = s.cfg.oled.on && has_screen && s.lights_on && !s.idle;
+            let oled_on = s.cfg.oled.on && has_screen && s.lights_on && !s.idle && !s.gone();
             let pages = &s.cfg.oled.pages;
             shared.flags.screen.store(uses(Effect::Ecran), Relaxed);
             shared.flags.audio.store(uses(Effect::Musique) || uses(Effect::Spectre) || (oled_on && pages.contains(&OledPage::Spectre)), Relaxed);
-            shared.flags.music.store(oled_on && pages.contains(&OledPage::Morceau), Relaxed);
+            shared.flags.music.store(oled_on && pages.contains(&OledPage::Morceau) || s.cfg.colors_from == crate::palette::From::Chanson || s.remote.seen.is_some_and(|t| t.elapsed().as_secs() < 10), Relaxed);
             if has_screen && s.cfg.oled.on && oled_at.elapsed() > Duration::from_millis(90) {
                 oled_at = Instant::now();
                 let t = start.elapsed().as_secs_f32();
@@ -770,7 +811,7 @@ fn render_loop(shared: Shared) {
                 w.update(|w| {
                     w.hold = trying && s.trial.as_ref().is_some_and(|t| t.until.is_some());
                     w.contested = !s.conflicts.is_empty();
-                    w.split = s.cfg.settings.headset_split;
+                    w.tune = s.tuning.as_ref().filter(|t| t.key == v.desc.key).map_or(s.cfg.settings.headset, |t| t.tune());
                     match order {
                         Some(o) => {
                             w.frame.clear();
@@ -816,6 +857,9 @@ fn oled_image(s: &State, t: f32) -> ScreenBits {
     // Une alerte passe avant tout ; le minuteur s'ajoute aux pages.
     if let Some(a) = s.alerts.iter().rev().find(|a| a.alert.oled) {
         return oled::render(OledPage::Texte, &oled::Data { text: a.text.clone(), t: a.since.elapsed().as_secs_f32(), ..Default::default() });
+    }
+    if let Some(b) = s.live.as_ref().and_then(|l| l.screen(t)) {
+        return b;
     }
     let slot = (t / every) as usize % (o.pages.len() + s.timer.is_some() as usize).max(1);
     if let (Some(m), true) = (s.timer, slot == o.pages.len()) {
@@ -915,12 +959,113 @@ pub fn act(shared: &Shared, a: HotAction) {
     s.touch();
 }
 
+/// Range les nouvelles couleurs. `last` : sans image, on revient à celles de l'ambiance.
+fn wear_palette(shared: &Shared, from: crate::palette::From, colors: Option<Vec<Rgb>>, last: bool) {
+    let mut s = shared.lock();
+    if s.cfg.colors_from != from {
+        return;
+    }
+    match colors {
+        Some(c) if s.palette.as_ref().is_none_or(|p| p.1 != c) => {
+            let n = s.palette.as_ref().map_or(1, |p| p.0 + 1);
+            s.palette = Some((n, c));
+        }
+        None if last => s.palette = None,
+        _ => {}
+    }
+}
+
+/// Suit le fond d'écran de Windows, seulement si l'utilisateur veut ses couleurs.
+fn wallpaper_loop(shared: Shared) {
+    let mut seen = None;
+    while !shared.flags.quit.load(Relaxed) {
+        let from = shared.lock().cfg.colors_from;
+        if from == crate::palette::From::FondEcran {
+            let f = platform::wallpaper();
+            let now = f.as_ref().and_then(|f| Some((f.clone(), std::fs::metadata(f).ok()?.modified().ok()?)));
+            if now != seen {
+                seen = now;
+                let c = f.and_then(|f| std::fs::read(f).ok()).and_then(|b| crate::palette::read(&b)).map(|i| crate::palette::of(&i));
+                wear_palette(&shared, from, c, true);
+            }
+        } else {
+            seen = None;
+            if from == crate::palette::From::Ambiance {
+                shared.lock().palette = None;
+            }
+        }
+        for _ in 0..10 {
+            if shared.flags.quit.load(Relaxed) || shared.lock().cfg.colors_from != from {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+/// Arrêt, veille et verrouillage de Windows.
+fn power_loop(shared: Shared) {
+    let run = shared.clone();
+    platform::power_events(&move || !run.flags.quit.load(Relaxed), Box::new(move |p| on_power(&shared, p)));
+}
+
+/// Windows attend la fin de cette fonction avant de s'endormir ou de s'arrêter : deux secondes au plus.
+fn on_power(shared: &Shared, p: Power) {
+    let wait = {
+        let mut s = shared.lock();
+        match p {
+            Power::End => s.away.ending = true,
+            Power::Sleep => s.away.asleep = true,
+            Power::Wake => {
+                s.away.asleep = false;
+                // Les appareils ont pu perdre leur réglage ou changer d'adresse.
+                s.want_rescan = true;
+            }
+            Power::Lock => s.away.locked = true,
+            Power::Unlock => s.away.locked = false,
+        }
+        if p == Power::End {
+            let _ = s.cfg.save();
+        }
+        s.gone() && matches!(p, Power::End | Power::Sleep)
+    };
+    let t = Instant::now();
+    while wait && t.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(40));
+        if t.elapsed() > Duration::from_millis(120) && shared.lock().all_dark() {
+            return;
+        }
+    }
+}
+
 /// Titre en cours, demandé à Windows seulement quand une page de l'écran l'affiche.
 fn playing_loop(shared: Shared) {
+    // Morceau dont la pochette a été lue, et moment de la lecture suivante : elle arrive souvent après le titre.
+    let mut song: Option<(String, String)> = None;
+    let mut again: Vec<Instant> = vec![];
     while !shared.flags.quit.load(Relaxed) {
         if shared.flags.music.load(Relaxed) {
             let p = platform::now_playing();
-            shared.lock().playing = p;
+            let now = p.as_ref().map(|p| (p.title.clone(), p.artist.clone()));
+            let want = {
+                let mut s = shared.lock();
+                s.playing = p;
+                s.cfg.colors_from == crate::palette::From::Chanson
+            };
+            if !want {
+                song = None;
+            } else if now != song {
+                song = now;
+                again = [0, 1, 4].map(|s| Instant::now() + Duration::from_secs(s)).to_vec();
+                if song.is_none() {
+                    shared.lock().palette = None;
+                }
+            }
+            if want && song.is_some() && again.first().is_some_and(|t| Instant::now() >= *t) {
+                again.remove(0);
+                let c = platform::cover().and_then(|b| crate::palette::read(&b)).map(|i| crate::palette::of(&i));
+                wear_palette(&shared, crate::palette::From::Chanson, c, again.is_empty());
+            }
         }
         for _ in 0..10 {
             if shared.flags.quit.load(Relaxed) {
@@ -1551,7 +1696,7 @@ mod tests {
         let mut s = shared.lock();
         s.devices = drivers::demo()
             .iter()
-            .map(|d| DevView { desc: d.desc().clone(), frame: vec![], error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None })
+            .map(|d| DevView { desc: d.desc().clone(), frame: vec![], error: None, onboard: None, busy: false, write_ms: 0.0, health: None, trace: None, dark: false })
             .collect();
         std::mem::replace(&mut *s, State::new(Config::default()))
     }
@@ -1627,6 +1772,54 @@ mod tests {
         w.update(|w| w.frame = vec![Rgb::new(255, 0, 0); 2]);
         std::thread::sleep(Duration::from_millis(2000));
         assert_eq!(*n.lock().unwrap(), (4, 3));
+    }
+
+    #[test]
+    fn le_pc_s_endort_dans_le_noir() {
+        let mut cfg = Config::default();
+        cfg.settings.idle_minutes = 0;
+        let shared = Shared::new(cfg);
+        shared.lock().demo = true;
+        let mut e = Engine::start(shared.clone());
+        wait("détection", || shared.lock().devices.len() == 5);
+        let lit = || shared.lock().devices.iter().all(|d| d.frame.iter().any(|c| *c != Rgb::BLACK) && !d.dark);
+        wait("allumé", lit);
+        let t = Instant::now();
+        on_power(&shared, Power::Sleep);
+        assert!(shared.lock().all_dark(), "tout est noir avant que Windows s'endorme");
+        assert!(t.elapsed() < Duration::from_millis(1900), "{:?}", t.elapsed());
+        on_power(&shared, Power::Wake);
+        wait("réveil", lit);
+        // Le verrouillage respecte le réglage.
+        shared.lock().cfg.settings.dark_lock = false;
+        on_power(&shared, Power::Lock);
+        assert!(!shared.lock().gone());
+        shared.lock().cfg.settings.dark_lock = true;
+        wait("verrouillé", || shared.lock().all_dark());
+        on_power(&shared, Power::Unlock);
+        wait("déverrouillé", lit);
+        e.stop();
+    }
+
+    #[test]
+    fn le_reglage_du_casque_montre_chaque_facon() {
+        let mut s = bureau();
+        let mut r = Renderer::default();
+        r.render(&mut s, 0.1);
+        s.lights_on = false;
+        let mut t = crate::state::Tuning::new(CASQUE);
+        assert_eq!((t.ways(), t.tune()), (3, Tune::default()));
+        t.way = 2;
+        assert_eq!(t.tune().off, crate::device::Off::Lueur);
+        s.tuning = Some(t.clone());
+        (0..30).for_each(|_| { r.render(&mut s, 0.05); });
+        assert_eq!(look(&s, CASQUE)[0], t.color(), "visible même lumières éteintes");
+        assert_eq!(look(&s, SOURIS)[0], Rgb::BLACK, "les autres n'y participent pas");
+        (t.sync, t.way) = (true, 3);
+        assert_eq!((t.tune().split, t.tune().gap), (true, 8));
+        s.tuning = Some(t.clone());
+        r.render(&mut s, 0.05);
+        assert_eq!((look(&s, CASQUE)[0], look(&s, SOURIS)[0]), (t.color(), t.color()));
     }
 
     #[test]

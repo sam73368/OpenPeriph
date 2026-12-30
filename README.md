@@ -6,7 +6,7 @@ Une seule application pour l'éclairage et les réglages de tes périphériques 
 SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
 100 % Rust, sans publicité, sans compte. OpenPeriph utilise le réseau pour deux choses : les lumières que tu
 ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable). La recherche
-de pilotes, seulement quand tu la demandes, interroge NVIDIA, AMD, Intel et Microsoft : elle leur envoie le modèle des puces, rien d'autre.
+de pilotes, seulement quand tu la demandes, interroge NVIDIA, AMD, Intel et Microsoft : elle leur envoie le modèle des puces, rien d'autre. La recherche de logiciels passe par winget, de Microsoft. La télécommande, éteinte par défaut, ne répond qu'au réseau de la maison.
 
 ![OpenPeriph : le bureau, la page du clavier, le casque et les modèles pris en charge](docs/apercu.png)
 
@@ -41,6 +41,13 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Carte mère Gigabyte :** couleurs des zones RGB Fusion 2 reliées par USB.
 - **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
+- **Logiciels :** toutes les mises à jour en un clic, par winget, et la liste de ce qui se lance avec Windows.
+- **Routines :** « quand Discord s'ouvre, le son passe sur le casque ». Programme, heure, appareil branché, verrouillage, absence.
+- **Tests du matériel :** pixels morts, double clic fantôme, fréquence réelle de la souris, touches muettes.
+- **Télécommande :** lumières, volume et profils depuis un téléphone du même Wi-Fi, avec un QR code. Éteinte par défaut.
+- **Sauvegarde complète :** tous les réglages dans un seul fichier.
+- **Extinction avec le PC :** à l'arrêt, en veille et au verrouillage.
+- **Jeux en direct :** Counter-Strike 2, Dota 2, League of Legends et jeux compatibles SteelSeries GameSense.
 - **Casque (Arctis 5) :** deux oreilles synchronisées entre elles et avec le bureau, égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
 - **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
 - **Pilotes :** compare chaque appareil du PC aux dernières versions de NVIDIA, d'AMD (chipset et Radeon) et d'Intel, au catalogue complet de
@@ -127,7 +134,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.12.1 && git push origin v1.12.1`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.13.0 && git push origin v1.13.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -155,6 +162,12 @@ Options : `--demo` (appareils fictifs), `--demarrage` (démarre caché).
 ```
 src/
   main.rs            démarrage
+  jeux.rs            jeux en direct : serveur local, GameSense, CS2, Dota 2, LoL
+  logiciels.rs       mises à jour par winget, programmes au démarrage
+  routines.rs        « quand… alors… »
+  telecommande.rs    page servie au téléphone (assets/telecommande.html)
+  copie.rs           sauvegarde complète
+  palette.rs         couleurs tirées d'une image
   engine.rs          moteur : images, appareils, surveillance (un fil par appareil)
   effects.rs         les effets, en fonctions pures
   ambiances.rs       ambiances toutes prêtes et « Surprends-moi »

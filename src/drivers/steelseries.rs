@@ -247,8 +247,7 @@ pub struct Arctis5 {
     audio: Option<Box<dyn Transport>>,
     /// Ce que la puce a reçu (`None` : jamais touchée).
     sound: Option<Sound>,
-    /// Appliquer une oreille à la fois, comme OpenRGB.
-    split: bool,
+    tune: Tune,
     /// Prochaine image : renvoi complet, une oreille à la fois.
     careful: bool,
     /// Oreille servie en premier : elle change à chaque image groupée.
@@ -289,7 +288,7 @@ impl Arctis5 {
             last: [None; 2],
             audio: None,
             sound: None,
-            split: false,
+            tune: Tune::default(),
             careful: false,
             turn: true,
             talk: Talk::default(),
@@ -341,17 +340,22 @@ impl Arctis5 {
     /// Envoi de contrôle : une oreille à la fois, sans se presser.
     fn careful(&mut self, z: u8, c: Rgb) -> Res<()> {
         self.ready()?;
-        std::thread::sleep(GAP);
+        let (gap, times) = if c == Rgb::BLACK && self.tune.off == Off::Lent { (GAP * 4, 2) } else { (GAP, 1) };
+        std::thread::sleep(gap);
         // Avant le noir, une lueur presque invisible : si le casque ignorait le noir pur, il s'arrêterait là
         // au lieu de garder sa dernière couleur.
-        if c == Rgb::BLACK {
-            self.store(z, GLOW, GAP)?;
-            self.apply()?;
-            std::thread::sleep(GAP);
+        let steps: &[Rgb] = match (c == Rgb::BLACK, self.tune.off) {
+            (true, Off::Lueur) => &[GLOW],
+            (true, _) => &[GLOW, c],
+            _ => &[c],
+        };
+        for _ in 0..times {
+            for s in steps {
+                self.store(z, *s, gap)?;
+                self.apply()?;
+                std::thread::sleep(gap);
+            }
         }
-        self.store(z, c, GAP)?;
-        self.apply()?;
-        std::thread::sleep(GAP);
         Ok(())
     }
 
@@ -412,7 +416,7 @@ impl Device for Arctis5 {
             return Ok(());
         }
         let careful = std::mem::take(&mut self.careful);
-        if !careful && !self.split {
+        if !careful && !self.tune.split {
             // Si « appliquer » ne servait que la dernière oreille, chacune aurait quand même son tour.
             self.turn = !self.turn;
             if self.turn {
@@ -427,12 +431,13 @@ impl Device for Arctis5 {
                 self.careful(z, *c)?;
                 continue;
             }
-            if i == 0 || self.split {
+            if i == 0 || self.tune.split {
                 self.ready()?;
             }
-            self.store(z, *c, Duration::ZERO)?;
+            let c = if *c == Rgb::BLACK && self.tune.off == Off::Lueur { GLOW } else { *c };
+            self.store(z, c, Duration::from_millis(self.tune.gap as u64))?;
             // Appliquer une seule fois, quand les deux oreilles sont prêtes : elles changent ensemble.
-            if self.split || i + 1 == ears.len() {
+            if self.tune.split || i + 1 == ears.len() {
                 self.apply()?;
             }
         }
@@ -445,8 +450,10 @@ impl Device for Arctis5 {
         self.careful = true;
     }
 
-    fn set_split(&mut self, on: bool) {
-        self.split = on;
+    fn set_tune(&mut self, t: Tune) {
+        self.tune = t;
+        // L'image suivante repart en entier, avec la nouvelle façon.
+        self.last = [None; 2];
     }
 
     fn health(&self) -> Option<String> {
@@ -462,7 +469,7 @@ impl Device for Arctis5 {
 
     fn trace(&self) -> Option<String> {
         let c = |c: Option<Rgb>| c.map_or("?".into(), |c| format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b));
-        Some(format!("dernières couleurs={} {} une_oreille_à_la_fois={} réponses={:02X?}", c(self.last[0]), c(self.last[1]), self.split, self.talk.seen))
+        Some(format!("dernières couleurs={} {} réglage={:?} réponses={:02X?}", c(self.last[0]), c(self.last[1]), self.tune, self.talk.seen))
     }
 
     fn attach_audio(&mut self, t: Box<dyn Transport>) {
@@ -720,6 +727,24 @@ mod tests {
             h.write_leds(&[Rgb::BLACK; 2]).unwrap();
             assert_eq!(*ears.lock().unwrap(), [if ignore_noir { GLOW } else { Rgb::BLACK }; 2]);
         }
+    }
+
+    #[test]
+    fn trois_facons_d_eteindre() {
+        let last = |off: Off| {
+            let (s, shown) = casque(true, None, true);
+            let mut h = Arctis5::open(Box::new(s), 0x12AA).unwrap();
+            h.set_tune(Tune { off, ..Default::default() });
+            h.write_leds(&[Rgb::WHITE; 2]).unwrap();
+            h.refresh();
+            h.write_leds(&[Rgb::BLACK; 2]).unwrap();
+            let s = shown.lock().unwrap();
+            (s.len(), *s.last().unwrap())
+        };
+        // Départ, blanc, puis : lueur et noir par oreille, le double si c'est lent, la lueur seule sinon.
+        assert_eq!(last(Off::Normal), (6, [Rgb::BLACK; 2]));
+        assert_eq!(last(Off::Lent), (10, [Rgb::BLACK; 2]));
+        assert_eq!(last(Off::Lueur), (4, [GLOW; 2]));
     }
 
     #[test]

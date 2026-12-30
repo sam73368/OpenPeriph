@@ -23,10 +23,63 @@ pub struct DevView {
     /// Santé de la liaison, telle que la voit le pilote.
     pub health: Option<String>,
     pub trace: Option<String>,
+    /// Le noir est bien parti vers l'appareil.
+    pub dark: bool,
 }
 
 /// Durée de la lumière pendant un essai : deux secondes par couleur.
 pub const TRIAL: std::time::Duration = std::time::Duration::from_secs(6);
+
+/// Ce que fait le PC, quand il ne sert pas.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Away {
+    pub asleep: bool,
+    pub locked: bool,
+    pub ending: bool,
+}
+
+/// Réglage guidé du casque : chaque façon est montrée jusqu'à ce que l'utilisateur réponde.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tuning {
+    pub key: String,
+    /// Première partie : l'extinction. Seconde : les deux oreilles ensemble.
+    pub sync: bool,
+    pub way: usize,
+    pub since: std::time::Instant,
+    /// Façon d'éteindre déjà choisie.
+    pub off: crate::device::Off,
+}
+
+impl Tuning {
+    pub const OFF: [crate::device::Off; 3] = [crate::device::Off::Normal, crate::device::Off::Lent, crate::device::Off::Lueur];
+    /// Une oreille à la fois ou non, et pause entre les messages.
+    pub const SYNC: [(bool, u8); 4] = [(false, 0), (false, 4), (true, 0), (true, 8)];
+
+    pub fn new(key: &str) -> Self {
+        Self { key: key.into(), sync: false, way: 0, since: std::time::Instant::now(), off: Default::default() }
+    }
+    pub fn ways(&self) -> usize {
+        if self.sync { Self::SYNC.len() } else { Self::OFF.len() }
+    }
+    pub fn tune(&self) -> crate::device::Tune {
+        if self.sync {
+            let (split, gap) = Self::SYNC[self.way.min(3)];
+            crate::device::Tune { split, gap, off: self.off }
+        } else {
+            crate::device::Tune { off: Self::OFF[self.way.min(2)], ..Default::default() }
+        }
+    }
+    /// Couleur du moment. Extinction : deux secondes allumé, quatre éteint. Synchro : rouge, puis bleu.
+    pub fn color(&self) -> Rgb {
+        let t = self.since.elapsed().as_secs_f32();
+        match self.sync {
+            false if t % 6.0 < 2.0 => Rgb::new(255, 120, 40),
+            false => Rgb::BLACK,
+            true if t % 2.4 < 1.2 => Rgb::new(255, 0, 0),
+            true => Rgb::new(0, 0, 255),
+        }
+    }
+}
 
 /// Les couleurs pures de l'essai. Une bande dont les couleurs sont inversées se voit tout de suite.
 pub const TRIAL_COLORS: [(Rgb, &str); 3] = [(Rgb { r: 255, g: 0, b: 0 }, "rouge"), (Rgb { r: 0, g: 255, b: 0 }, "vert"), (Rgb { r: 0, g: 0, b: 255 }, "bleu")];
@@ -149,6 +202,10 @@ pub struct State {
     pub audio_error: Option<String>,
     pub lights_on: bool,
     pub idle: bool,
+    pub away: Away,
+    pub tuning: Option<Tuning>,
+    /// Réponses données pendant le dernier réglage du casque, pour le diagnostic.
+    pub tuned: Vec<String>,
     pub demo: bool,
     pub night: bool,
     pub caps: bool,
@@ -172,6 +229,15 @@ pub struct State {
     /// Alertes affichées en ce moment.
     pub alerts: Vec<crate::alerts::Active>,
     pub timer: Option<crate::alerts::Timer>,
+    /// Partie en cours, telle que le jeu la raconte.
+    pub live: Option<crate::jeux::Live>,
+    pub games: crate::jeux::Status,
+    pub remote: crate::telecommande::Status,
+    pub soft: crate::logiciels::Soft,
+    /// Couleurs tirées de la pochette ou du fond d'écran, et leur numéro.
+    pub palette: Option<(u32, Vec<Rgb>)>,
+    /// Partie simulée en cours.
+    pub games_show: bool,
     pub update: crate::update::Status,
     /// Touches relevées pour choisir ou enregistrer : code, enfoncée, millisecondes depuis la précédente.
     pub capture: bool,
@@ -230,6 +296,15 @@ impl State {
         if self.log.len() > 200 {
             self.log.pop_front();
         }
+    }
+    /// Le PC s'arrête, dort ou est verrouillé, et l'utilisateur veut le noir dans ce cas.
+    pub fn gone(&self) -> bool {
+        let (a, c) = (self.away, &self.cfg.settings);
+        a.ending && c.dark_end || a.asleep && c.dark_sleep || a.locked && c.dark_lock
+    }
+    /// Tous les appareils ont reçu le noir.
+    pub fn all_dark(&self) -> bool {
+        self.devices.iter().all(|d| d.desc.leds.is_empty() || d.dark || d.error.is_some())
     }
     /// Profil réellement appliqué en ce moment.
     pub fn current(&self) -> usize {

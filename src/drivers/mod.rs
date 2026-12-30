@@ -433,7 +433,7 @@ pub mod tests {
         }
         for pid in [0x1250, 0x12AA] {
             let k = format!("1038:{pid:04x}");
-            let (start, f, _) = run(Sim::silent(), 0x1038, &|t| { let mut d = steelseries::Arctis5::open(t, pid).unwrap(); d.set_split(true); Box::new(d) }, vec![vec![col(0), col(1)], vec![col(10), col(11)]]);
+            let (start, f, _) = run(Sim::silent(), 0x1038, &|t| { let mut d = steelseries::Arctis5::open(t, pid).unwrap(); d.set_tune(crate::device::Tune { split: true, ..Default::default() }); Box::new(d) }, vec![vec![col(0), col(1)], vec![col(10), col(11)]]);
             assert!(start.is_empty());
             assert_eq!(f, part(&k, "couleurs"), "{k}");
             checked += 1;

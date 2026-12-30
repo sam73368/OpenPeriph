@@ -99,11 +99,12 @@ impl Snap {
         c.effects.clone_from(&self.0.effects);
         c.macros.clone_from(&self.0.macros);
         c.alerts.clone_from(&self.0.alerts);
+        c.routines.clone_from(&self.0.routines);
         c.oled.clone_from(&self.0.oled);
     }
 
     fn same(&self, c: &Config) -> bool {
-        self.0.profiles == c.profiles && self.0.active == c.active && self.0.effects == c.effects && self.0.macros == c.macros && self.0.alerts == c.alerts && self.0.oled == c.oled
+        self.0.profiles == c.profiles && self.0.active == c.active && self.0.effects == c.effects && self.0.macros == c.macros && self.0.alerts == c.alerts && self.0.routines == c.routines && self.0.oled == c.oled
     }
 }
 
@@ -189,6 +190,11 @@ impl App {
             Page::Keys => "raccourci macro reprogrammer remapper powertoys pause tester clavier muette",
             Page::Alerts => "notification discord teams pomodoro",
             Page::Drivers => "drivers pilotes mise à jour nvidia amd intel realtek gestionnaire de périphériques micrologiciel firmware",
+            Page::Software => "winget application mise à jour démarrage autostart lent désactiver",
+            Page::Tests => "écran pixel mort souris double clic fréquence hz",
+            Page::Routines => "automatisation quand si heure discord sortie audio",
+            Page::Games => "counter strike cs2 dota league gamesense vie munitions",
+            Page::Remote => "téléphone qr code android iphone distance",
             Page::Pc => "température processeur carte graphique mémoire disque réseau",
             Page::Settings => "démarrage windows mise à jour nuit conflit démo",
             Page::Catalog => "modèles pris en charge liste marque razer logitech steelseries corsair",

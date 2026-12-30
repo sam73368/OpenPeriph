@@ -1,6 +1,7 @@
 //! Un appareil, une place : tout ce qui se règle sur lui est ici, sous des onglets.
 
 use super::*;
+use crate::state::Tuning;
 use crate::ambiances;
 use crate::config::Follow;
 use crate::device::Layout as DevLayout;
@@ -291,10 +292,7 @@ impl App {
             }
         });
         if ears {
-            card(ui, |ui| {
-                title(ui, "Synchronisation");
-                switch(ui, &mut s.cfg.settings.headset_split, "Une oreille à la fois", "Essaie ce réglage seulement si un côté reste bloqué ou en retard. Sinon, les deux oreilles changent ensemble.");
-            });
+            card(ui, |ui| tuning(ui, s, &key));
         }
         if let Some(l) = pick {
             s.cfg.profiles[cur].device(&key).lighting = l;
@@ -528,6 +526,79 @@ fn chip(ui: &mut Ui, w: f32, on: bool, name: &str) -> Response {
     }
     p.galley_with_override_text_color(pos2(r.center().x - g.size().x / 2.0, r.bottom() - 21.0), g, if on || hot { TEXT } else { DIM });
     resp.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Réglage guidé du casque : l'utilisateur regarde, et dit ce qu'il voit.
+fn tuning(ui: &mut Ui, s: &mut State, key: &str) {
+    use crate::device::Off;
+    title(ui, "Réglage du casque");
+    let Some(t) = s.tuning.clone().filter(|t| t.key == key) else {
+        dim(ui, "Une oreille reste allumée, ou change en retard ? OpenPeriph essaie plusieurs façons de parler à ton casque. Tu regardes, et il garde celle qui marche.");
+        ui.horizontal(|ui| {
+            if primary(ui, "Régler le casque").clicked() {
+                s.tuned.clear();
+                s.tuning = Some(Tuning::new(key));
+            }
+            if s.cfg.settings.headset != Default::default() && ui.button("Revenir au réglage d'origine").clicked() {
+                s.cfg.settings.headset = Default::default();
+            }
+        });
+        return;
+    };
+    let lit = t.color() != Rgb::BLACK;
+    let (part, ask, yes, no) = if t.sync {
+        ("2 sur 2 : les deux oreilles", "Tout le bureau passe du rouge au bleu. Les deux oreilles changent-elles ensemble, en même temps que la souris ?", "Oui, ensemble", "Non, une est en retard")
+    } else {
+        ("1 sur 2 : l'extinction", "Le casque s'allume en orange deux secondes, puis s'éteint quatre secondes. Regarde bien quand c'est écrit « éteint ».", "Oui, complètement éteint", "Non, il reste allumé")
+    };
+    ui.label(RichText::new(format!("Étape {part}")).font(semi(15.5)));
+    ui.label(ask);
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
+        ui.painter().circle(r.center(), 9.0, c32(t.color()), Stroke::new(1.5, LINE));
+        let now = if t.sync { if t.color().r > 0 { "En ce moment : rouge" } else { "En ce moment : bleu" } } else if lit { "En ce moment : allumé" } else { "En ce moment : éteint" };
+        ui.label(RichText::new(now).font(semi(15.0)));
+        dim(ui, format!("Façon {} sur {}", t.way + 1, t.ways()));
+    });
+    ui.add_space(4.0);
+    let mut answer = None;
+    ui.horizontal_wrapped(|ui| {
+        if primary(ui, yes).clicked() {
+            answer = Some("oui");
+        }
+        if ui.button(no).clicked() {
+            answer = Some("non");
+        }
+        if !t.sync && ui.button("Presque : une faible lueur").clicked() {
+            answer = Some("lueur");
+        }
+        if ui.button("Arrêter").clicked() {
+            s.tuning = None;
+        }
+    });
+    let Some(a) = answer else { return };
+    s.tuned.push(format!("{} façon {} : {a}", if t.sync { "synchro" } else { "extinction" }, t.way + 1));
+    let mut n = Tuning { since: Instant::now(), ..t.clone() };
+    if a == "oui" {
+        if t.sync {
+            s.cfg.settings.headset = t.tune();
+            s.tuning = None;
+            s.note(format!("Casque réglé : {:?}", t.tune()));
+            return;
+        }
+        (n.sync, n.way, n.off) = (true, 0, t.tune().off);
+    } else if t.way + 1 < t.ways() {
+        n.way += 1;
+    } else if !t.sync {
+        // Rien n'éteint complètement : la lueur est ce qui s'en approche le plus.
+        (n.sync, n.way, n.off) = (true, 0, Off::Lueur);
+    } else {
+        s.cfg.settings.headset = crate::device::Tune { off: t.off, ..Default::default() };
+        s.tuning = None;
+        s.note("Casque : aucune façon n'a synchronisé les deux oreilles. Copie le rapport de Diagnostic.");
+        return;
+    }
+    s.tuning = Some(n);
 }
 
 #[cfg(test)]

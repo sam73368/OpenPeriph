@@ -136,6 +136,30 @@ impl Default for Sound {
     }
 }
 
+/// Façon de parler au casque, trouvée avec le réglage guidé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Tune {
+    /// Appliquer les couleurs une oreille à la fois.
+    pub split: bool,
+    /// Pause entre deux messages d'une image, en millisecondes.
+    pub gap: u8,
+    pub off: Off,
+}
+
+/// Comment éteindre le casque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Off {
+    /// Une lueur, puis le noir.
+    #[default]
+    Normal,
+    /// Pareil, deux fois et bien plus lentement.
+    Lent,
+    /// S'arrêter à la plus faible lumière possible.
+    Lueur,
+}
+
 pub type Res<T> = Result<T, DeviceError>;
 
 pub trait Device: Send {
@@ -145,8 +169,8 @@ pub trait Device: Send {
     /// Oublie ce qui a déjà été envoyé : la prochaine image repart en entier, même identique.
     /// Sert quand un autre logiciel a pu repeindre l'appareil.
     fn refresh(&mut self) {}
-    /// Casque : appliquer les couleurs une oreille à la fois.
-    fn set_split(&mut self, _on: bool) {}
+    /// Casque : façon d'envoyer les couleurs.
+    fn set_tune(&mut self, _t: Tune) {}
     /// Détails techniques, seulement pour le rapport de diagnostic.
     fn trace(&self) -> Option<String> {
         None

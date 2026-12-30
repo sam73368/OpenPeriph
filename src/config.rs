@@ -116,8 +116,15 @@ pub struct Settings {
     /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
     pub close_conflicts: bool,
     pub host_mode: bool,
-    /// Casque : appliquer les couleurs une oreille à la fois, si l'envoi groupé pose problème.
+    /// Façon de parler au casque, trouvée avec le réglage guidé.
+    pub headset: crate::device::Tune,
+    /// Réglage de la 1.12, repris dans `headset`.
+    #[serde(skip_serializing)]
     pub headset_split: bool,
+    /// Éteindre les lumières quand le PC s'arrête, s'endort ou se verrouille.
+    pub dark_end: bool,
+    pub dark_sleep: bool,
+    pub dark_lock: bool,
     pub motherboard: bool,
     pub night: bool,
     pub night_from: u32,
@@ -151,7 +158,11 @@ impl Default for Settings {
             live_accent: true,
             close_conflicts: false,
             host_mode: false,
+            headset: Default::default(),
             headset_split: false,
+            dark_end: true,
+            dark_sleep: true,
+            dark_lock: true,
             motherboard: true,
             night: false,
             night_from: 22,
@@ -268,6 +279,11 @@ pub struct Config {
     /// Lumières du réseau ajoutées par l'utilisateur.
     pub connected: Vec<crate::drivers::reseau::Connected>,
     pub alerts: Vec<crate::alerts::Alert>,
+    pub games: crate::jeux::Games,
+    pub remote: crate::telecommande::Remote,
+    pub routines: Vec<crate::routines::Routine>,
+    /// D'où viennent les couleurs du bureau.
+    pub colors_from: crate::palette::From,
     /// Dernière durée choisie pour le minuteur, en minutes.
     pub timer: u32,
     pub macros: Vec<crate::macros::Macro>,
@@ -307,7 +323,7 @@ impl SavedEffect {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
     }
 }
 
@@ -394,6 +410,7 @@ impl Config {
         self.alerts.iter_mut().for_each(crate::alerts::Alert::fix);
         self.macros.iter_mut().for_each(crate::macros::Macro::fix);
         self.effects.iter_mut().for_each(|e| e.lighting.fix());
+        self.routines.iter_mut().for_each(crate::routines::Routine::fix);
         self.photos.values_mut().for_each(crate::photos::Photo::fix);
         self.timer = self.timer.clamp(1, 600);
         self.oled.seconds = self.oled.seconds.clamp(3, 120);
@@ -401,6 +418,8 @@ impl Config {
         (n.night_from, n.night_to) = (n.night_from.min(23), n.night_to.min(23));
         n.night_level = if n.night_level.is_finite() { n.night_level.clamp(0.0, 1.0) } else { 0.3 };
         self.settings.fps = self.settings.fps.clamp(10, 60);
+        self.settings.headset.split |= std::mem::take(&mut self.settings.headset_split);
+        self.settings.headset.gap = self.settings.headset.gap.min(20);
         for p in &mut self.profiles {
             p.brightness = if p.brightness.is_finite() { p.brightness.clamp(0.0, 1.0) } else { 1.0 };
             p.lighting.fix();

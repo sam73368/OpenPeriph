@@ -1023,6 +1023,14 @@ impl App {
             rescan = c.motherboard != was;
         });
         card(ui, |ui| {
+            title(ui, "Quand le PC ne sert pas");
+            ui.add_space(4.0);
+            let c = &mut s.cfg.settings;
+            switch(ui, &mut c.dark_end, "Éteindre quand le PC s'arrête", "Tes appareils ne restent plus allumés toute la nuit. Vaut aussi pour un redémarrage.");
+            switch(ui, &mut c.dark_sleep, "Éteindre en veille", "Les couleurs reviennent au réveil.");
+            switch(ui, &mut c.dark_lock, "Éteindre quand Windows est verrouillé", "Avec Windows + L, par exemple. Tout se rallume quand tu ouvres ta session.");
+        });
+        card(ui, |ui| {
             title(ui, "Nuit");
             ui.add_space(4.0);
             let c = &mut s.cfg.settings;
@@ -1049,6 +1057,7 @@ impl App {
             }
         });
         self.updates(ui, s);
+        self.backup_card(ui, s);
         card(ui, |ui| {
             title(ui, "À propos");
             dim(
@@ -1213,6 +1222,9 @@ fn report(s: &State) -> String {
     }
     for (d, t) in s.devices.iter().filter_map(|d| Some((d, d.trace.as_ref()?))) {
         o += &format!("  {} : {t}\n", d.desc.name);
+    }
+    if !s.tuned.is_empty() {
+        o += &format!("  Réglage guidé du casque : {}\n", s.tuned.join(" ; "));
     }
     o += &format!("Lumières allumées : {} ; absence : {} ; nuit : {}\n", s.lights_on, s.idle, s.night);
     for p in &s.pending {

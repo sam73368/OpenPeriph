@@ -217,7 +217,7 @@ pub fn probe(ip: &str, p: Ports) -> Res<Connected> {
 // ------------------------------------------------------------------- Hue
 
 /// `pin` vide : retient l'empreinte ; sinon, exige la même.
-fn pinned(ip: Ipv4Addr, port: u16, pin: &str) -> Res<(Http, String)> {
+pub fn pinned(ip: Ipv4Addr, port: u16, pin: &str) -> Res<(Http, String)> {
     let seen = Arc::new(Mutex::new(String::new()));
     let check = Pin { pin: pin.into(), seen: seen.clone(), provider: crypto() };
     let cfg = rustls::ClientConfig::builder_with_provider(crypto())

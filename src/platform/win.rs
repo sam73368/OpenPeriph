@@ -162,6 +162,37 @@ pub fn now_playing() -> Option<NowPlaying> {
     })
 }
 
+/// Pochette du morceau en cours, telle que le lecteur la donne à Windows.
+pub fn cover() -> Option<Vec<u8>> {
+    use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager;
+    use windows::Storage::Streams::DataReader;
+    let m = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().ok()?.join().ok()?;
+    let p = m.GetCurrentSession().ok()?.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
+    let s = p.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
+    let n = u32::try_from(s.Size().ok()?).ok().filter(|n| (1..=16 << 20).contains(n))?;
+    let r = DataReader::CreateDataReader(&s).ok()?;
+    let got = r.LoadAsync(n).ok()?.join().ok()?;
+    let mut b = vec![0u8; got as usize];
+    r.ReadBytes(&mut b).ok()?;
+    Some(b)
+}
+
+/// Image du fond d'écran. Windows en garde une copie à jour, même pendant un diaporama.
+pub fn wallpaper() -> Option<std::path::PathBuf> {
+    let copy = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join(r"Microsoft\Windows\Themes\TranscodedWallpaper");
+    if copy.exists() {
+        return Some(copy);
+    }
+    let mut b = [0u16; 520];
+    unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, b.len() as u32, Some(b.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) }.ok()?;
+    let end = b.iter().position(|c| *c == 0).unwrap_or(b.len());
+    Some(std::path::PathBuf::from(String::from_utf16_lossy(&b[..end]))).filter(|p| p.exists())
+}
+
+pub fn lock_pc() {
+    let _ = unsafe { windows::Win32::System::Shutdown::LockWorkStation() };
+}
+
 /// Heure locale, pour le journal.
 pub fn clock() -> String {
     let t = unsafe { GetLocalTime() };
@@ -442,6 +473,135 @@ pub fn adopt_autostart() {
             let _ = RegCloseKey(k);
         }
     }
+}
+
+/// Lance winget, l'outil de Microsoft qui installe et met à jour les logiciels. Retourne son code et son texte.
+pub fn winget(args: &[&str]) -> std::result::Result<(u32, String), String> {
+    use std::os::windows::process::CommandExt;
+    let exe = std::env::var_os("LOCALAPPDATA").map(|d| Path::new(&d).join(r"Microsoft\WindowsApps\winget.exe")).filter(|p| std::fs::symlink_metadata(p).is_ok());
+    let Some(exe) = exe else { return Err("Il manque « Programme d'installation d'application », l'outil gratuit de Microsoft. Installe-le depuis le Microsoft Store, puis réessaie.".into()) };
+    let o = std::process::Command::new(exe).args(args).stdin(std::process::Stdio::null()).creation_flags(0x0800_0000).output().map_err(|e| format!("L'outil de Microsoft ne démarre pas : {e}"))?;
+    Ok((o.status.code().unwrap_or(-1) as u32, String::from_utf8_lossy(&o.stdout).into_owned()))
+}
+
+const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+
+/// Racine du registre et nom de la liste où Windows note les programmes désactivés.
+fn approved(p: crate::logiciels::Place) -> (HKEY, String) {
+    use crate::logiciels::Place::*;
+    let (root, list) = match p {
+        User => (HKEY_CURRENT_USER, "Run"),
+        Machine => (HKEY_LOCAL_MACHINE, "Run"),
+        Machine32 => (HKEY_LOCAL_MACHINE, "Run32"),
+        Folder => (HKEY_CURRENT_USER, "StartupFolder"),
+        FolderAll => (HKEY_LOCAL_MACHINE, "StartupFolder"),
+    };
+    (root, format!(r"{APPROVED}\{list}"))
+}
+
+/// Tous les programmes qui se lancent avec Windows, sauf ceux du Microsoft Store.
+pub fn startup() -> Vec<crate::logiciels::Startup> {
+    use crate::logiciels::{Place, Startup};
+    let on = |p: Place, name: &str| {
+        let (root, key) = approved(p);
+        let (mut b, mut n) = ([0u8; 64], 64u32);
+        let r = unsafe { RegGetValueW(root, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_BINARY, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) };
+        // Premier octet impair : désactivé. Rien de noté : actif.
+        r != ERROR_SUCCESS || b[0] & 1 == 0
+    };
+    let mut v = vec![];
+    for (p, root, key) in [(Place::User, HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run"), (Place::Machine, HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Run"), (Place::Machine32, HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run")] {
+        for (name, command) in reg_values(root, key) {
+            v.push(Startup { on: on(p, &name), name, command, place: p });
+        }
+    }
+    let menu = r"Microsoft\Windows\Start Menu\Programs\Startup";
+    for (p, base) in [(Place::Folder, "APPDATA"), (Place::FolderAll, "ProgramData")] {
+        let Some(d) = std::env::var_os(base) else { continue };
+        for e in std::fs::read_dir(Path::new(&d).join(menu)).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !name.eq_ignore_ascii_case("desktop.ini") {
+                v.push(Startup { on: on(p, &name), name, command: e.path().display().to_string(), place: p });
+            }
+        }
+    }
+    v
+}
+
+/// Active ou désactive un programme, comme le fait le Gestionnaire des tâches. Rien n'est effacé.
+pub fn set_startup(p: crate::logiciels::Place, name: &str, on: bool) -> std::result::Result<(), String> {
+    let (root, key) = approved(p);
+    let mut b = [0u8; 12];
+    b[0] = if on { 2 } else { 3 };
+    if !on {
+        // Date de désactivation : centaines de nanosecondes depuis 1601.
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64 / 100 + 116_444_736_000_000_000);
+        b[4..].copy_from_slice(&t.to_le_bytes());
+    }
+    unsafe {
+        let mut k = HKEY::default();
+        RegCreateKeyExW(root, &HSTRING::from(key), None, None, REG_OPTION_NON_VOLATILE, KEY_SET_VALUE, None, &mut k, None).ok().map_err(err)?;
+        let r = RegSetValueExW(k, &HSTRING::from(name), None, REG_BINARY, Some(&b));
+        let _ = RegCloseKey(k);
+        r.ok().map_err(err)
+    }
+}
+
+/// Noms et textes d'une clé du registre.
+fn reg_values(root: HKEY, key: &str) -> Vec<(String, String)> {
+    let mut v = vec![];
+    unsafe {
+        let mut h = HKEY::default();
+        if RegOpenKeyExW(root, &HSTRING::from(key), None, KEY_READ, &mut h).is_err() {
+            return v;
+        }
+        for i in 0..512 {
+            let (mut name, mut data) = ([0u16; 512], vec![0u16; 4096]);
+            let (mut n, mut size, mut kind) = (name.len() as u32, (data.len() * 2) as u32, 0u32);
+            let r = RegEnumValueW(h, i, Some(windows::core::PWSTR(name.as_mut_ptr())), &mut n, None, Some(&mut kind), Some(data.as_mut_ptr().cast()), Some(&mut size));
+            if r == ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            if r.is_err() || (kind != REG_SZ.0 && kind != REG_EXPAND_SZ.0) {
+                continue;
+            }
+            let t = String::from_utf16_lossy(&data[..size as usize / 2]);
+            v.push((String::from_utf16_lossy(&name[..n as usize]), t.trim_end_matches('\0').to_string()));
+        }
+        let _ = RegCloseKey(h);
+    }
+    v
+}
+
+/// Compte les messages de la souris, sans rien savoir de ses mouvements. `hit` reçoit un compte tous les dixièmes de seconde.
+pub fn mouse_packets(run: &dyn Fn() -> bool, hit: &mut dyn FnMut(u32)) -> std::result::Result<(), String> {
+    unsafe {
+        let class = WNDCLASSW { lpfnWndProc: Some(plain_window), lpszClassName: w!("OpenPeriphSouris"), ..Default::default() };
+        RegisterClassW(&class);
+        let h = CreateWindowExW(WINDOW_EX_STYLE(0), w!("OpenPeriphSouris"), w!(""), WS_POPUP, 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).map_err(err)?;
+        let want = |flags, target| RegisterRawInputDevices(&[RAWINPUTDEVICE { usUsagePage: 1, usUsage: 2, dwFlags: flags, hwndTarget: target }], size_of::<RAWINPUTDEVICE>() as u32);
+        let r = want(RIDEV_INPUTSINK, h).map_err(err);
+        let (mut n, mut from) = (0, std::time::Instant::now());
+        while r.is_ok() && run() {
+            MsgWaitForMultipleObjects(None, false, 20, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                n += (m.message == WM_INPUT) as u32;
+                DispatchMessageW(&m);
+            }
+            if from.elapsed().as_millis() >= 100 {
+                hit((n as f32 * 0.1 / from.elapsed().as_secs_f32()).round() as u32);
+                (n, from) = (0, std::time::Instant::now());
+            }
+        }
+        let _ = want(RIDEV_REMOVE, HWND::default());
+        let _ = DestroyWindow(h);
+        r
+    }
+}
+
+unsafe extern "system" fn plain_window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    unsafe { DefWindowProcW(h, m, w, l) }
 }
 
 /// Tient à jour la version affichée dans « Applications installées ».
@@ -1405,6 +1565,59 @@ pub fn flashes(run: &dyn Fn() -> bool, want: &dyn Fn() -> bool, hit: &dyn Fn(Str
     }
 }
 
+thread_local! {
+    /// Ce qu'il faut faire quand Windows annonce la veille, l'arrêt ou le verrouillage.
+    static ON_POWER: std::cell::RefCell<Option<Box<dyn Fn(super::Power)>>> = const { std::cell::RefCell::new(None) };
+}
+
+unsafe extern "system" fn on_power(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    use super::Power::*;
+    let p = match (m, w.0 as u32) {
+        (WM_POWERBROADCAST, PBT_APMSUSPEND) => Some(Sleep),
+        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) => Some(Wake),
+        (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK) => Some(Lock),
+        (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK) => Some(Unlock),
+        // w vaut 0 quand un programme a annulé l'arrêt.
+        (WM_ENDSESSION, 1..) => Some(End),
+        _ => None,
+    };
+    if let Some(p) = p {
+        ON_POWER.with_borrow(|f| {
+            if let Some(f) = f {
+                f(p);
+            }
+        });
+        if m == WM_POWERBROADCAST {
+            return LRESULT(1);
+        }
+    }
+    unsafe { DefWindowProcW(h, m, w, l) }
+}
+
+/// Veille, arrêt et verrouillage. `hit` est appelé avant que Windows continue.
+pub fn power_events(run: &dyn Fn() -> bool, hit: Box<dyn Fn(super::Power)>) {
+    use windows::Win32::System::Power::RegisterSuspendResumeNotification;
+    use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, WTSUnRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
+    ON_POWER.set(Some(hit));
+    unsafe {
+        let class = WNDCLASSW { lpfnWndProc: Some(on_power), lpszClassName: w!("OpenPeriphVeille"), ..Default::default() };
+        RegisterClassW(&class);
+        // Une vraie fenêtre, jamais affichée : les fenêtres « message seulement » n'entendent pas ces annonces.
+        let Ok(h) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("OpenPeriphVeille"), w!("OpenPeriph veille"), WS_POPUP, 0, 0, 0, 0, None, None, None, None) else { return };
+        let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
+        let _ = RegisterSuspendResumeNotification(HANDLE(h.0), DEVICE_NOTIFY_WINDOW_HANDLE);
+        while run() {
+            MsgWaitForMultipleObjects(None, false, 300, QS_ALLINPUT);
+            let mut m = MSG::default();
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&m);
+            }
+        }
+        let _ = WTSUnRegisterSessionNotification(h);
+        let _ = DestroyWindow(h);
+    }
+}
+
 /// Nom d'une touche dans la langue du clavier.
 pub fn key_name(vk: u16) -> Option<String> {
     unsafe {
@@ -1658,6 +1871,8 @@ pub fn devices() -> Vec<crate::pilotes::Found> {
                 ids: texts(&DEVPKEY_Device_HardwareIds),
                 compat: texts(&DEVPKEY_Device_CompatibleIds),
                 matching: text(&DEVPKEY_Device_MatchingDeviceId),
+                inst: text(&DEVPKEY_Device_InstanceId),
+                inf: text(&DEVPKEY_Device_DriverInfPath),
                 problem: if known && status.0 & DN_HAS_PROBLEM.0 != 0 { problem.0 } else { 0 },
             });
         }
@@ -1819,6 +2034,108 @@ pub fn driver_search() -> std::result::Result<Vec<crate::pilotes::Offer>, String
 
 /// Installe les pilotes choisis. Appelé dans la copie lancée en administrateur.
 pub fn driver_install(list: &[(String, i32, bool)]) -> u32 {
+    let before = devices();
+    let code = driver_run(list);
+    keep_old(&crate::pilotes::replaced(&before, &devices()));
+    code
+}
+
+/// Dossier des anciens pilotes. Sous Program Files, où seul un administrateur écrit : personne ne peut
+/// échanger les fichiers qu'OpenPeriph remettra plus tard.
+fn copies_dir() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None).ok()?;
+        let t = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as _));
+        Some(std::path::PathBuf::from(t?).join("OpenPeriph").join("Anciens pilotes"))
+    }
+}
+
+/// Garde les pilotes qui viennent d'être remplacés. Windows les a encore dans sa réserve.
+fn keep_old(list: &[crate::pilotes::Replaced]) {
+    let Some(root) = copies_dir().filter(|_| !list.is_empty()) else { return };
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let dir = root.join(stamp.to_string());
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let mut kept = vec![];
+    for r in list {
+        // Les pilotes livrés avec Windows restent dans C:\Windows\INF.
+        let ok = !r.inf.starts_with("oem") || {
+            let to = dir.join(r.inf.trim_end_matches(".inf"));
+            to.is_dir() || (std::fs::create_dir(&to).is_ok() && tool("pnputil.exe", &["/export-driver".as_ref(), r.inf.as_ref(), to.as_os_str()]) == Some(0))
+        };
+        if ok {
+            kept.push(r.clone());
+        }
+    }
+    if kept.is_empty() || std::fs::write(dir.join("liste.json"), serde_json::to_string(&kept).unwrap_or_default()).is_err() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+    // Un pilote de carte graphique pèse plus d'un gigaoctet : seules les trois dernières installations restent.
+    for old in driver_copies().iter().skip(3) {
+        let _ = std::fs::remove_dir_all(root.join(old.stamp.to_string()));
+    }
+}
+
+/// Anciens pilotes gardés, du plus récent au plus ancien.
+pub fn driver_copies() -> Vec<crate::pilotes::Copy> {
+    let mut v: Vec<_> = copies_dir()
+        .and_then(|d| std::fs::read_dir(d).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let stamp = e.file_name().to_string_lossy().parse().ok()?;
+            let list = serde_json::from_str(&std::fs::read_to_string(e.path().join("liste.json")).ok()?).ok()?;
+            Some(crate::pilotes::Copy { stamp, list })
+        })
+        .collect();
+    v.sort_by_key(|c| std::cmp::Reverse(c.stamp));
+    v
+}
+
+/// Remet un ancien pilote. Appelé dans la copie lancée en administrateur.
+pub fn driver_back(b: &crate::pilotes::Back) -> u32 {
+    use crate::pilotes::*;
+    use windows::Win32::Devices::DeviceAndDriverInstallation::*;
+    let mut again = windows::core::BOOL(0);
+    let r = match b {
+        Back::Kept(stamp, i) => {
+            let Some(r) = driver_copies().into_iter().find(|c| c.stamp == *stamp).and_then(|c| c.list.into_iter().nth(*i)).filter(|r| plain_inf(&r.inf)) else { return NOT_FOUND };
+            let inf = if r.inf.starts_with("oem") {
+                let dir = copies_dir().unwrap_or_default().join(stamp.to_string()).join(r.inf.trim_end_matches(".inf"));
+                std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("inf")))
+            } else {
+                system_dir().parent().map(|w| w.join("INF").join(&r.inf)).filter(|p| p.exists())
+            };
+            let Some(inf) = inf else { return NOT_FOUND };
+            maj::restore_point();
+            unsafe { UpdateDriverForPlugAndPlayDevicesW(None, &HSTRING::from(r.id.as_str()), &HSTRING::from(inf.as_os_str()), INSTALLFLAG_FORCE, Some(&mut again)) }
+        }
+        Back::Windows(inst) => {
+            maj::restore_point();
+            unsafe {
+                let Ok(set) = SetupDiCreateDeviceInfoList(None, None) else { return INSTALL_FAILED };
+                let mut d = SP_DEVINFO_DATA { cbSize: size_of::<SP_DEVINFO_DATA>() as u32, ..Default::default() };
+                let r = SetupDiOpenDeviceInfoW(set, &HSTRING::from(inst.as_str()), None, 0, Some(&mut d)).and_then(|_| DiRollbackDriver(set, &d, None, ROLLBACK_FLAG_NO_UI, Some(&mut again)));
+                let _ = SetupDiDestroyDeviceInfoList(set);
+                r
+            }
+        }
+    };
+    match r {
+        Ok(()) if again.as_bool() => DONE_RESTART,
+        Ok(()) => DONE,
+        Err(e) if e.code() == ERROR_NO_MORE_ITEMS.to_hresult() || e.code() == ERROR_NO_SUCH_DEVINST.to_hresult() => NOT_FOUND,
+        Err(_) => INSTALL_FAILED,
+    }
+}
+
+fn driver_run(list: &[(String, i32, bool)]) -> u32 {
     use crate::pilotes::*;
     let (cat, wu): (Vec<_>, Vec<_>) = list.iter().cloned().partition(|x| x.1 == CATALOG);
     match (cat.is_empty(), wu.is_empty()) {
@@ -1878,6 +2195,11 @@ fn catalog_install(id: &str) -> u32 {
     })();
     let _ = std::fs::remove_dir_all(&dir);
     code.unwrap_or_else(|e| e)
+}
+
+/// Dossier de Steam, tel qu'il l'a noté pour cet utilisateur.
+pub fn steam() -> Option<std::path::PathBuf> {
+    reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath").map(|p| p.replace('/', "\\").into())
 }
 
 /// Ce que les sources ont besoin de savoir du PC.
@@ -1981,6 +2303,49 @@ mod tests {
 
     /// Sur un vrai Windows seulement : une fenêtre au premier plan, une touche Pause envoyée, et ce que
     /// chaque voie en reçoit. Wine ne reproduit pas ce comportement.
+    /// Démarrage, logiciels, veille et verrouillage sur un vrai Windows.
+    #[test]
+    #[ignore]
+    fn vrai_outils() {
+        use crate::logiciels::{table, Place};
+        use crate::platform::Power;
+        // OpenPeriph s'ajoute au démarrage, puis se désactive comme dans le Gestionnaire des tâches.
+        set_autostart(true).unwrap();
+        let me = || startup().into_iter().find(|s| s.name == "OpenPeriph" && s.place == Place::User).unwrap();
+        assert!(me().on && me().exe().to_lowercase().ends_with(".exe"), "{:?}", me());
+        set_startup(Place::User, "OpenPeriph", false).unwrap();
+        assert!(!me().on);
+        set_startup(Place::User, "OpenPeriph", true).unwrap();
+        assert!(me().on);
+        set_autostart(false).unwrap();
+        println!("démarrage : {:?}", startup());
+        println!("fond : {:?} ; pochette : {:?} ; Steam : {:?} ; anciens pilotes : {}", wallpaper(), cover().map(|c| c.len()), steam(), driver_copies().len());
+        // Les annonces de Windows arrivent à la bonne fenêtre, et Windows attend la réponse.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let end = stop.clone();
+        let t = std::thread::spawn(move || power_events(&|| !end.load(Ordering::SeqCst), Box::new(move |p| tx.send(p).unwrap())));
+        let h = (0..50).find_map(|_| { std::thread::sleep(std::time::Duration::from_millis(50)); unsafe { FindWindowW(w!("OpenPeriphVeille"), None) }.ok() }).unwrap();
+        for (m, w) in [(WM_POWERBROADCAST, PBT_APMSUSPEND as usize), (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC as usize), (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK as usize), (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK as usize), (WM_ENDSESSION, 0), (WM_ENDSESSION, 1)] {
+            unsafe { SendMessageW(h, m, Some(WPARAM(w)), Some(LPARAM(0))) };
+        }
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), [Power::Sleep, Power::Wake, Power::Lock, Power::Unlock, Power::End]);
+        stop.store(true, Ordering::SeqCst);
+        t.join().unwrap();
+        let mut n = 0;
+        let left = std::cell::Cell::new(5);
+        mouse_packets(&|| left.replace(left.get() - 1) > 0, &mut |x| n += x).unwrap();
+        println!("souris : {n} message(s)");
+        // winget : seulement la liste, rien n'est installé.
+        match winget(&["upgrade", "--accept-source-agreements", "--disable-interactivity"]) {
+            Ok((c, t)) => {
+                let l = table(&t);
+                println!("winget {c:08X} : {} ligne(s) lue(s)\n{}\n{:?}", l.len(), t.lines().rev().take(12).collect::<Vec<_>>().join("\n"), l.iter().take(4).collect::<Vec<_>>());
+            }
+            Err(e) => println!("winget : {e}"),
+        }
+    }
+
     #[test]
     #[ignore]
     fn vrai_clavier() {
@@ -2051,14 +2416,31 @@ mod tests {
 
 /// Fenêtre « Ouvrir » de Windows, limitée aux images. Bloque le fil qui l'appelle.
 pub fn pick_image() -> Option<std::path::PathBuf> {
-    use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH};
+    pick(w!("Images"), w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp"), w!("Choisis la photo de ton appareil"), None)
+}
+
+pub fn pick_backup() -> Option<std::path::PathBuf> {
+    pick(w!("Sauvegardes OpenPeriph"), w!("*.openperiph"), w!("Choisis la sauvegarde à reprendre"), None)
+}
+
+/// Fenêtre « Enregistrer sous ».
+pub fn save_as(name: &str) -> Option<std::path::PathBuf> {
+    pick(w!("Sauvegardes OpenPeriph"), w!("*.openperiph"), w!("Où garder ta sauvegarde ?"), Some(name))
+}
+
+fn pick(kind: PCWSTR, files: PCWSTR, title: PCWSTR, save: Option<&str>) -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{Common::COMDLG_FILTERSPEC, FileOpenDialog, FileSaveDialog, IFileDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, SIGDN_FILESYSPATH};
     unsafe {
         let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).is_ok();
         let pick = || -> windows::core::Result<std::path::PathBuf> {
-            let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
-            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: w!("Images"), pszSpec: w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp") }])?;
-            d.SetOptions(d.GetOptions()? | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM)?;
-            d.SetTitle(w!("Choisis la photo de ton appareil"))?;
+            let d: IFileDialog = CoCreateInstance(if save.is_some() { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_ALL)?;
+            d.SetFileTypes(&[COMDLG_FILTERSPEC { pszName: kind, pszSpec: files }])?;
+            d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM | if save.is_some() { FOS_OVERWRITEPROMPT } else { FOS_FILEMUSTEXIST })?;
+            if let Some(n) = save {
+                d.SetFileName(&HSTRING::from(n))?;
+                d.SetDefaultExtension(w!("openperiph"))?;
+            }
+            d.SetTitle(title)?;
             d.Show(Some(GetForegroundWindow()))?;
             let name = d.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
             let path = name.to_string().unwrap_or_default();

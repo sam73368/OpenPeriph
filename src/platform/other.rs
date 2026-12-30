@@ -33,6 +33,30 @@ pub fn keys_down(_out: &mut Vec<u8>) {}
 pub fn now_playing() -> Option<crate::oled::NowPlaying> {
     None
 }
+pub fn cover() -> Option<Vec<u8>> {
+    None
+}
+pub fn wallpaper() -> Option<std::path::PathBuf> {
+    std::env::var_os("OPENPERIPH_FOND").map(Into::into)
+}
+pub fn lock_pc() {}
+pub fn winget(_args: &[&str]) -> Result<(u32, String), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn startup() -> Vec<crate::logiciels::Startup> {
+    vec![]
+}
+pub fn set_startup(_p: crate::logiciels::Place, _name: &str, _on: bool) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+/// Souris simulée à 1000 Hz.
+pub fn mouse_packets(run: &dyn Fn() -> bool, hit: &mut dyn FnMut(u32)) -> Result<(), String> {
+    while run() {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        hit(99);
+    }
+    Ok(())
+}
 pub fn hotkeys(_run: &dyn Fn() -> bool, _list: &dyn Fn() -> Vec<(u32, u32)>, _hit: &dyn Fn(usize), _refused: &dyn Fn(Vec<usize>)) {}
 pub fn camera_preview(_name: &str, run: &dyn Fn() -> bool, show: &mut dyn FnMut(Picture)) -> Result<(), String> {
     let mut k = 0usize;
@@ -240,6 +264,10 @@ pub fn launch(path: &str) -> Result<(), String> {
 pub fn fullscreen() -> bool {
     false
 }
+pub fn steam() -> Option<std::path::PathBuf> {
+    std::env::var_os("OPENPERIPH_STEAM").map(Into::into)
+}
+pub fn power_events(_run: &dyn Fn() -> bool, _hit: Box<dyn Fn(super::Power)>) {}
 pub fn flashes(_run: &dyn Fn() -> bool, _want: &dyn Fn() -> bool, _hit: &dyn Fn(String)) {}
 #[allow(dead_code)]
 pub struct KeyWant {
@@ -289,6 +317,18 @@ pub fn driver_search() -> Result<Vec<crate::pilotes::Offer>, String> {
 }
 pub fn driver_install(_list: &[(String, i32, bool)]) -> u32 {
     crate::pilotes::NOT_FOUND
+}
+pub fn driver_copies() -> Vec<crate::pilotes::Copy> {
+    vec![]
+}
+pub fn driver_back(_b: &crate::pilotes::Back) -> u32 {
+    crate::pilotes::NOT_FOUND
+}
+pub fn pick_backup() -> Option<std::path::PathBuf> {
+    std::env::var_os("OPENPERIPH_SAUVEGARDE").map(Into::into)
+}
+pub fn save_as(name: &str) -> Option<std::path::PathBuf> {
+    Some(std::env::temp_dir().join(name))
 }
 pub fn run_as_admin_for(_args: &str, _ms: u32) -> Result<Option<u32>, String> {
     Err("disponible seulement sous Windows".into())

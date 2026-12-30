@@ -190,6 +190,23 @@ pub fn timer(left: &str, done: f32) -> ScreenBits {
     c.bits
 }
 
+/// Partie en cours : une à trois lignes, et une jauge s'il reste de la place.
+pub fn game(lines: &[String], bar: Option<f32>, t: f32) -> ScreenBits {
+    let mut c = Canvas::new();
+    let n = lines.len().min(3);
+    let room = if bar.is_some() { 31 } else { 40 };
+    for (i, l) in lines.iter().take(3).enumerate() {
+        let font = if n == 1 { &f::FONT_9X18_BOLD } else if i == 0 && n == 2 { &f::FONT_7X13_BOLD } else { &f::FONT_6X10 };
+        let h = font.character_size.height as i32;
+        let slot = room / n as i32;
+        c.line(l, i as i32 * slot + (slot - h) / 2, font, t);
+    }
+    if let Some(v) = bar {
+        c.bar(4, if n == 0 { 14 } else { 32 }, 120, if n == 0 { 12 } else { 7 }, v);
+    }
+    c.bits
+}
+
 /// Convertit une image : recadrage, puis tramage de Floyd-Steinberg.
 pub fn from_image(path: &std::path::Path) -> Result<ScreenBits, String> {
     let img = image::open(path).map_err(|e| e.to_string())?;

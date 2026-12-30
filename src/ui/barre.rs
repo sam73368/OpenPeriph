@@ -6,14 +6,14 @@ pub const TABS: [(&str, &[(Page, &str)]); 5] = [
     ("Bureau", &[(Page::Home, "")]),
     ("Lumières", &[(Page::Lights, "")]),
     ("Son", &[(Page::Audio, "Volumes"), (Page::Headset, "Casque")]),
-    ("Automatismes", &[(Page::Profiles, "Profils et jeux"), (Page::Keys, "Touches et macros"), (Page::Alerts, "Minuteur et alertes")]),
-    ("Mon PC", &[(Page::Pc, "État"), (Page::Drivers, "Pilotes")]),
+    ("Automatismes", &[(Page::Routines, "Routines"), (Page::Profiles, "Profils"), (Page::Keys, "Touches et macros"), (Page::Alerts, "Minuteur et alertes"), (Page::Games, "Jeux en direct")]),
+    ("Mon PC", &[(Page::Pc, "État"), (Page::Drivers, "Pilotes"), (Page::Software, "Logiciels"), (Page::Tests, "Tests")]),
 ];
 
 /// Pages rangées sous un appareil du bureau (voir appareil.rs).
 pub const DEVICE: &[(Page, &str)] = &[(Page::Keyboard, "Couleurs du clavier"), (Page::Oled, "Petit écran du clavier"), (Page::Mouse, "Souris"), (Page::Colors, "Couleurs d'un appareil"), (Page::Info, "Fiche et photo d'un appareil"), (Page::Camera, "Webcam"), (Page::Net, "Maison")];
 
-pub const GEAR: &[(Page, &str)] = &[(Page::Settings, "Réglages"), (Page::Catalog, "Appareils compatibles"), (Page::Help, "Diagnostic")];
+pub const GEAR: &[(Page, &str)] = &[(Page::Settings, "Réglages"), (Page::Remote, "Télécommande"), (Page::Catalog, "Appareils compatibles"), (Page::Help, "Diagnostic")];
 
 /// Pages sœurs de celle-ci.
 fn family(p: Page) -> &'static [(Page, &'static str)] {
@@ -52,7 +52,7 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let gear = matches!(self.page, Page::Settings | Page::Catalog | Page::Help);
+                let gear = matches!(self.page, Page::Settings | Page::Remote | Page::Catalog | Page::Help);
                 if self.round(ui, icons::SETTINGS, "Réglages", gear, TEXT).clicked() {
                     self.page = Page::Settings;
                 }
