@@ -267,11 +267,11 @@ pub fn traces(all: &[Installed], env: &dyn Fn(&str) -> Option<PathBuf>, open_pat
         let mut left = vec![];
         if programs.is_empty() && !maker {
             for (var, sub) in b.left {
-                let Some(d) = env(var).filter(|d| d.is_absolute()).map(|d| d.join(sub)) else { continue };
+                let Some(d) = env(var).filter(|d| d.is_absolute()).map(|d| d.join(sub).components().collect::<PathBuf>()) else { continue };
                 // Un vrai dossier, pas un lien, et rien qui tourne dedans.
                 let real = std::fs::symlink_metadata(&d).is_ok_and(|m| m.is_dir());
                 let low = d.to_string_lossy().to_lowercase();
-                if real && !open_paths.iter().any(|p| p.starts_with(&low)) {
+                if real && !open_paths.iter().any(|p| p.strip_prefix(&low).is_some_and(|r| r.starts_with(std::path::MAIN_SEPARATOR))) {
                     let mut n = 0;
                     walk(&d, Duration::ZERO, &AtomicBool::new(false), &mut |_, s| n += s);
                     left.push((d, n));
@@ -546,7 +546,7 @@ mod tests {
         assert_eq!((t[0].programs.len(), t[0].left.len()), (1, 0), "encore installé : on ne touche pas aux dossiers");
         assert_eq!((BRANDS[t[1].brand].name, t[1].left[0].1), ("Logitech G HUB", 100));
         // Un programme tourne depuis ce dossier.
-        let run = d.join("ProgramData/LGHUB/agent.exe").to_string_lossy().to_lowercase();
+        let run = d.join("ProgramData").join("LGHUB").join("agent.exe").to_string_lossy().to_lowercase();
         assert_eq!(traces(&all, &env, &[run]).len(), 1);
         assert!(!starts("é", "SteelSeries"));
         let s = |l: &str| split_line(l).map(|x| format!("{}|{}", x.0, x.1));

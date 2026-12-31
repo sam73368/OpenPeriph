@@ -53,6 +53,8 @@ pub fn start(shared: &Shared) {
     }
     let shared = shared.clone();
     std::thread::spawn(move || {
+        // Le temps que la recherche ou le menu d'OpenPeriph disparaisse de l'écran.
+        std::thread::sleep(std::time::Duration::from_millis(250));
         let r = platform::read_screen();
         BUSY.store(false, SeqCst);
         let mut s = shared.lock();
