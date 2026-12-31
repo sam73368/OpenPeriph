@@ -27,4 +27,5 @@ const BUILTIN: &[(&str, &str)] = &[
     ("witmod", include_str!("../../pilotes/witmod.toml")),
     ("wushi", include_str!("../../pilotes/wushi.toml")),
     ("xpg", include_str!("../../pilotes/xpg.toml")),
+    ("enceintes-micros", include_str!("../../pilotes/enceintes-micros.toml")),
 ];

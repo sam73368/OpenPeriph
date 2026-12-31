@@ -1,0 +1,311 @@
+# Enceintes, micros et casques récents : écrit à la main d'après des sources ouvertes.
+# - HyperX QuadCast, Razer Kraken : OpenRGB (GPL-2.0-or-later), comparés octet par octet
+# - SteelSeries Arena 7 : Prismatic et Arena-7-Lighting (MIT)
+# - Razer Seiren V3 Chroma : openrgb-razer-seiren-v3-chroma
+# Aucune commande d'enregistrement : au débranchement, l'appareil retrouve ses couleurs à lui.
+
+[[appareil]]
+nom = "HyperX QuadCast S"
+marque = "HyperX"
+type = "micro"
+lumieres = ["Haut", "Bas"]
+maintien = 45
+places = [[0.5, 0.2], [0.5, 0.8]]
+modele = [
+  { vid = 0x0951, pid = 0x171F, interface = 0 },
+  { vid = 0x03F0, pid = 0x0F8B, interface = 0 },
+  { vid = 0x03F0, pid = 0x068C, interface = 0 },
+  { vid = 0x03F0, pid = 0x0294, interface = 0 },
+  { vid = 0x03F0, pid = 0x028C, interface = 0 },
+  { vid = 0x03F0, pid = 0x048C, interface = 0 },
+  { vid = 0x03F0, pid = 0x0D8B, interface = 0 },
+  { vid = 0x03F0, pid = 0x098C, nom = "HyperX DuoCast", interface = 0 },
+]
+
+[[appareil.image]]
+envoi = "reglage"
+taille = 65
+octets = "00 81 00 00 00 81"
+couleurs = [{ octet = 2, pas = 4, lampes = "0,1" }]
+pause = 15
+
+[[appareil.image]]
+envoi = "reglage"
+taille = 65
+octets = "00 04 F2 00 00 00 00 00 00 01"
+pause = 15
+
+[[appareil]]
+nom = "HyperX QuadCast 2 S"
+marque = "HyperX"
+type = "micro"
+lumieres = ["Arrière, rang 9, 5", "Arrière, rang 8, 5", "Arrière, rang 7, 5", "Arrière, rang 6, 5", "Arrière, rang 5, 5", "Arrière, rang 4, 5", "Arrière, rang 3, 5", "Arrière, rang 2, 5", "Arrière, rang 1, 5", "Arrière, rang 1, 6", "Arrière, rang 2, 6", "Arrière, rang 3, 6", "Arrière, rang 4, 6", "Arrière, rang 5, 6", "Arrière, rang 6, 6", "Arrière, rang 7, 6", "Arrière, rang 8, 6", "Arrière, rang 9, 6", "Avant, rang 9, 1", "Avant, rang 8, 1", "Avant, rang 7, 1", "Avant, rang 6, 1", "Avant, rang 5, 1", "Avant, rang 4, 1", "Avant, rang 3, 1", "Avant, rang 2, 1", "Avant, rang 1, 1", "Avant, rang 1, 2", "Avant, rang 2, 2", "Avant, rang 3, 2", "Avant, rang 4, 2", "Avant, rang 5, 2", "Avant, rang 6, 2", "Avant, rang 7, 2", "Avant, rang 8, 2", "Avant, rang 9, 2", "Avant, rang 9, 3", "Avant, rang 8, 3", "Avant, rang 7, 3", "Avant, rang 6, 3", "Avant, rang 5, 3", "Avant, rang 4, 3", "Avant, rang 3, 3", "Avant, rang 2, 3", "Avant, rang 1, 3", "Avant, rang 1, 4", "Avant, rang 2, 4", "Avant, rang 3, 4", "Avant, rang 4, 4", "Avant, rang 5, 4", "Avant, rang 6, 4", "Avant, rang 7, 4", "Avant, rang 8, 4", "Avant, rang 9, 4", "Avant, rang 9, 5", "Avant, rang 8, 5", "Avant, rang 7, 5", "Avant, rang 6, 5", "Avant, rang 5, 5", "Avant, rang 4, 5", "Avant, rang 3, 5", "Avant, rang 2, 5", "Avant, rang 1, 5", "Avant, rang 1, 6", "Avant, rang 2, 6", "Avant, rang 3, 6", "Avant, rang 4, 6", "Avant, rang 5, 6", "Avant, rang 6, 6", "Avant, rang 7, 6", "Avant, rang 8, 6", "Avant, rang 9, 6", "Arrière, rang 9, 1", "Arrière, rang 8, 1", "Arrière, rang 7, 1", "Arrière, rang 6, 1", "Arrière, rang 5, 1", "Arrière, rang 4, 1", "Arrière, rang 3, 1", "Arrière, rang 2, 1", "Arrière, rang 1, 1", "Arrière, rang 1, 2", "Arrière, rang 2, 2", "Arrière, rang 3, 2", "Arrière, rang 4, 2", "Arrière, rang 5, 2", "Arrière, rang 6, 2", "Arrière, rang 7, 2", "Arrière, rang 8, 2", "Arrière, rang 9, 2", "Arrière, rang 9, 3", "Arrière, rang 8, 3", "Arrière, rang 7, 3", "Arrière, rang 6, 3", "Arrière, rang 5, 3", "Arrière, rang 4, 3", "Arrière, rang 3, 3", "Arrière, rang 2, 3", "Arrière, rang 1, 3", "Arrière, rang 1, 4", "Arrière, rang 2, 4", "Arrière, rang 3, 4", "Arrière, rang 4, 4", "Arrière, rang 5, 4", "Arrière, rang 6, 4", "Arrière, rang 7, 4", "Arrière, rang 8, 4", "Arrière, rang 9, 4"]
+maintien = 900
+places = [[0.909, 1.0], [0.909, 0.875], [0.909, 0.75], [0.909, 0.625], [0.909, 0.5], [0.909, 0.375], [0.909, 0.25], [0.909, 0.125], [0.909, 0.0], [1.0, 0.0], [1.0, 0.125], [1.0, 0.25], [1.0, 0.375], [1.0, 0.5], [1.0, 0.625], [1.0, 0.75], [1.0, 0.875], [1.0, 1.0], [0.0, 1.0], [0.0, 0.875], [0.0, 0.75], [0.0, 0.625], [0.0, 0.5], [0.0, 0.375], [0.0, 0.25], [0.0, 0.125], [0.0, 0.0], [0.091, 0.0], [0.091, 0.125], [0.091, 0.25], [0.091, 0.375], [0.091, 0.5], [0.091, 0.625], [0.091, 0.75], [0.091, 0.875], [0.091, 1.0], [0.182, 1.0], [0.182, 0.875], [0.182, 0.75], [0.182, 0.625], [0.182, 0.5], [0.182, 0.375], [0.182, 0.25], [0.182, 0.125], [0.182, 0.0], [0.273, 0.0], [0.273, 0.125], [0.273, 0.25], [0.273, 0.375], [0.273, 0.5], [0.273, 0.625], [0.273, 0.75], [0.273, 0.875], [0.273, 1.0], [0.364, 1.0], [0.364, 0.875], [0.364, 0.75], [0.364, 0.625], [0.364, 0.5], [0.364, 0.375], [0.364, 0.25], [0.364, 0.125], [0.364, 0.0], [0.455, 0.0], [0.455, 0.125], [0.455, 0.25], [0.455, 0.375], [0.455, 0.5], [0.455, 0.625], [0.455, 0.75], [0.455, 0.875], [0.455, 1.0], [0.545, 1.0], [0.545, 0.875], [0.545, 0.75], [0.545, 0.625], [0.545, 0.5], [0.545, 0.375], [0.545, 0.25], [0.545, 0.125], [0.545, 0.0], [0.636, 0.0], [0.636, 0.125], [0.636, 0.25], [0.636, 0.375], [0.636, 0.5], [0.636, 0.625], [0.636, 0.75], [0.636, 0.875], [0.636, 1.0], [0.727, 1.0], [0.727, 0.875], [0.727, 0.75], [0.727, 0.625], [0.727, 0.5], [0.727, 0.375], [0.727, 0.25], [0.727, 0.125], [0.727, 0.0], [0.818, 0.0], [0.818, 0.125], [0.818, 0.25], [0.818, 0.375], [0.818, 0.5], [0.818, 0.625], [0.818, 0.75], [0.818, 0.875], [0.818, 1.0]]
+modele = [
+  { vid = 0x03F0, pid = 0x02B5, interface = 1, page = 0xFF13, usage = 0xFF00 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 01 06"
+pause = 3
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 02 00"
+couleurs = [{ octet = 4, lampes = "0-19" }]
+pause = 3
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 02 01"
+couleurs = [{ octet = 4, lampes = "20-39" }]
+pause = 3
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 02 02"
+couleurs = [{ octet = 4, lampes = "40-59" }]
+pause = 3
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 02 03"
+couleurs = [{ octet = 4, lampes = "60-79" }]
+pause = 3
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 02 04"
+couleurs = [{ octet = 4, lampes = "80-99" }]
+pause = 3
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "44 02 05"
+couleurs = [{ octet = 4, lampes = "100-107" }]
+pause = 3
+
+[[appareil]]
+nom = "Razer Seiren V3 Chroma"
+marque = "Razer"
+type = "micro"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7", "Lumière 8", "Lumière 9", "Lumière 10", "Lumière 11", "Lumière 12", "Lumière 13", "Lumière 14", "Lumière 15", "Lumière 16"]
+modele = [
+  { vid = 0x1532, pid = 0x056F, page = 0xFF53 },
+]
+
+[[appareil.image]]
+envoi = "reglage"
+taille = 64
+octets = "07 00 1F 00 00 00 35 0F 03 00 00 00 00 0F"
+couleurs = [{ octet = 14, lampes = "0-15" }]
+somme = { type = "xor", octet = 62, de = 3, a = 61 }
+
+[[appareil.fermeture]]
+envoi = "reglage"
+taille = 64
+octets = "07 00 1F 00 00 00 06 0F 02 00 00 03 00 00 00 00"
+somme = { type = "xor", octet = 62, de = 3, a = 61 }
+
+[[appareil]]
+nom = "SteelSeries Arena 7"
+marque = "SteelSeries"
+type = "enceinte"
+lumieres = ["Pied gauche", "Arrière gauche", "Pied droit", "Arrière droit"]
+places = [[0.15, 0.95], [0.15, 0.35], [0.85, 0.95], [0.85, 0.35]]
+modele = [
+  { vid = 0x1038, pid = 0x1A00, page = 0xFFC0 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "06 A1 00 00 00 01 1E 0A 00 00 00 01 1E 0A 00 00 00 01 1E 0A 00 00 00 01 1E 0A 0F"
+couleurs = [{ octet = 2, pas = 6, lampes = "0-3" }]
+
+[[appareil]]
+nom = "Razer Kraken V3"
+marque = "Razer"
+type = "casque"
+lumieres = ["Oreillettes"]
+modele = [
+  { vid = 0x1532, pid = 0x0549, interface = 3, page = 0x000C, usage = 0x0001 },
+  { vid = 0x1532, pid = 0x0537, nom = "Razer Kraken V3 X", interface = 3, page = 0x000C, usage = 0x0001 },
+  { vid = 0x1532, pid = 0x0533, nom = "Razer Kraken V3 HyperSense", interface = 3, page = 0x000C, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 15
+octets = "40 01 00 0F 08"
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 15
+octets = "40 02 00 00 FF"
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 15
+octets = "40 03"
+couleurs = [{ octet = 3, lampes = "0" }]
+
+[[appareil]]
+nom = "Razer Kraken Kitty Black Edition V2"
+marque = "Razer"
+type = "casque"
+lumieres = ["Oreillette gauche", "Oreillette droite", "Oreille gauche", "Oreille droite"]
+modele = [
+  { vid = 0x1532, pid = 0x0560, interface = 3, page = 0x000C, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 15
+octets = "40 01 00 0F 08"
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 15
+octets = "40 02 00 00 FF"
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 15
+octets = "40 03"
+couleurs = [{ octet = 3, lampes = "0-3" }]
+
+[[appareil]]
+nom = "Razer Kraken Kitty V2 Pro"
+marque = "Razer"
+type = "casque"
+lumieres = ["Oreillette gauche", "Oreillette droite", "Oreille gauche", "Oreille droite"]
+modele = [
+  { vid = 0x1532, pid = 0x0554, interface = 3, page = 0x000C, usage = 0x0001 },
+]
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 15
+octets = "40 01 00 0F 08"
+
+[[appareil.ouverture]]
+envoi = "sortie"
+taille = 15
+octets = "40 02 00 00 FF"
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 15
+octets = "40 03"
+couleurs = [{ octet = 3, lampes = "2,3,0,1" }]
+
+[[appareil]]
+nom = "Razer Kraken V4 (Wired)"
+marque = "Razer"
+type = "casque"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7", "Lumière 8", "Lumière 9"]
+modele = [
+  { vid = 0x1532, pid = 0x056B, interface = 5, page = 0xFF14, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "02 00 60 00 00 00 20 0F 03 00 00 00 00 00 08"
+couleurs = [{ octet = 15, lampes = "0-8" }]
+
+[[appareil]]
+nom = "Razer Kraken V4 (Wireless)"
+marque = "Razer"
+type = "casque"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7", "Lumière 8", "Lumière 9"]
+modele = [
+  { vid = 0x1532, pid = 0x056C, interface = 5, page = 0xFF14, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "02 00 60 00 00 00 20 0F 03 80 00 00 00 00 08"
+couleurs = [{ octet = 15, lampes = "0-8" }]
+
+[[appareil]]
+nom = "Razer Kraken Kitty V3 Pro (Wired)"
+marque = "Razer"
+type = "casque"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7", "Lumière 8", "Lumière 9", "Oreilles"]
+modele = [
+  { vid = 0x1532, pid = 0x0587, interface = 5, page = 0xFF14, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "02 00 60 00 00 00 23 0F 03 00 00 00 00 00 09"
+couleurs = [{ octet = 15, lampes = "0-9" }]
+
+[[appareil]]
+nom = "Razer Kraken Kitty V3 Pro (Wireless)"
+marque = "Razer"
+type = "casque"
+lumieres = ["Lumière 1", "Lumière 2", "Lumière 3", "Lumière 4", "Lumière 5", "Lumière 6", "Lumière 7", "Lumière 8", "Lumière 9", "Oreilles"]
+modele = [
+  { vid = 0x1532, pid = 0x0588, interface = 5, page = 0xFF14, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 64
+octets = "02 00 60 00 00 00 23 0F 03 80 00 00 00 00 09"
+couleurs = [{ octet = 15, lampes = "0-9" }]
+
+[[appareil]]
+nom = "Razer Kraken 7.1 Chroma"
+marque = "Razer"
+type = "casque"
+lumieres = ["Oreillettes"]
+modele = [
+  { vid = 0x1532, pid = 0x0504, interface = 3, page = 0x000C, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 37
+octets = "04 40 03 11 89"
+couleurs = [{ octet = 5, lampes = "0" }]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 37
+octets = "04 40 01 10 08 01"
+
+[[appareil]]
+nom = "Razer Kraken 7.1 V2"
+marque = "Razer"
+type = "casque"
+lumieres = ["Oreillettes"]
+modele = [
+  { vid = 0x1532, pid = 0x0510, interface = 3, page = 0x000C, usage = 0x0001 },
+  { vid = 0x1532, pid = 0x0527, nom = "Razer Kraken Ultimate", interface = 3, page = 0x000C, usage = 0x0001 },
+]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 37
+octets = "04 40 03 11 89"
+couleurs = [{ octet = 5, lampes = "0" }]
+
+[[appareil.image]]
+envoi = "sortie"
+taille = 37
+octets = "04 40 01 17 2D 01"

@@ -5,8 +5,8 @@ use super::*;
 use crate::state::DevView;
 use std::sync::{Arc, OnceLock};
 
-const KINDS: [(Option<DeviceKind>, &str); 6] = [
-    (None, "Tous"), (Some(DeviceKind::Keyboard), "Claviers"), (Some(DeviceKind::Mouse), "Souris"), (Some(DeviceKind::Headset), "Casques"), (Some(DeviceKind::Mousepad), "Tapis"), (Some(DeviceKind::Other), "Autres"),
+const KINDS: [(Option<DeviceKind>, &str); 8] = [
+    (None, "Tous"), (Some(DeviceKind::Keyboard), "Claviers"), (Some(DeviceKind::Mouse), "Souris"), (Some(DeviceKind::Headset), "Casques"), (Some(DeviceKind::Mousepad), "Tapis"), (Some(DeviceKind::Speaker), "Enceintes"), (Some(DeviceKind::Microphone), "Micros"), (Some(DeviceKind::Other), "Autres"),
 ];
 
 /// Les fiches se préparent à part : la première visite n'arrête pas l'interface.
@@ -45,7 +45,7 @@ impl App {
         });
         ui.add_space(4.0);
         let words: Vec<String> = self.cat_find.to_lowercase().split_whitespace().map(String::from).collect();
-        let main = |k: DeviceKind| matches!(k, DeviceKind::Keyboard | DeviceKind::Mouse | DeviceKind::Headset | DeviceKind::Mousepad);
+        let main = |k: DeviceKind| matches!(k, DeviceKind::Keyboard | DeviceKind::Mouse | DeviceKind::Headset | DeviceKind::Mousepad | DeviceKind::Speaker | DeviceKind::Microphone);
         let list: Vec<&DevView> = all
             .iter()
             .filter(|v| match self.cat_kind {

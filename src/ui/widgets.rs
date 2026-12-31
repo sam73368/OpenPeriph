@@ -412,6 +412,8 @@ pub fn kind_icon(k: crate::device::DeviceKind) -> &'static str {
         Headset => icons::HEADPHONES,
         Mousepad => icons::RECTANGLE_HORIZONTAL,
         Motherboard => icons::CPU,
+        Speaker => icons::VOLUME_2,
+        Microphone => icons::MIC,
         Lamp | Other => icons::LIGHTBULB,
     }
 }

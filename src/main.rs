@@ -41,6 +41,7 @@ mod tray;
 mod ui;
 mod update;
 mod usb;
+mod webcam;
 
 use std::sync::{Arc, Mutex};
 

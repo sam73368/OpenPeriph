@@ -588,11 +588,29 @@ impl App {
                 ui.add_space(4.0);
                 for k in &mut cam.controls {
                     let before = (k.value, k.auto);
-                    if reset {
+                    if reset && k.default >= k.min {
                         k.value = k.default;
                         k.auto = k.can_auto;
                     }
-                    ui.horizontal(|ui| {
+                    if !k.choices.is_empty() {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(190.0, 34.0), Sense::hover());
+                            ui.painter().text(r.left_center(), Align2::LEFT_CENTER, k.name, FontId::proportional(14.5), TEXT);
+                            for (i, c) in k.choices.iter().enumerate() {
+                                if pill(ui, k.value == i as i32, *c).clicked() {
+                                    k.value = i as i32;
+                                }
+                            }
+                        });
+                        if !k.note.is_empty() {
+                            ui.horizontal(|ui| {
+                                ui.add_space(198.0);
+                                dim(ui, k.note);
+                            });
+                        }
+                        ui.add_space(2.0);
+                    } else {
+                        ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(190.0, 30.0), Sense::hover());
                         ui.painter().text(r.left_center(), Align2::LEFT_CENTER, k.name, FontId::proportional(14.5), TEXT);
                         ui.spacing_mut().interact_size.y = 24.0;
@@ -608,7 +626,8 @@ impl App {
                             toggle(ui, &mut k.auto, &format!("{} automatique", k.name));
                             ui.label(RichText::new("Auto").color(DIM).size(13.0));
                         }
-                    });
+                        });
+                    }
                     if (k.value, k.auto) != before {
                         self.media.send(Cmd::Cam { cam: i, control: k.name, value: k.value, auto: k.auto });
                         media::remember(&mut s.cfg, &cam.name, k.name, k.value, k.auto);
@@ -1092,7 +1111,7 @@ impl App {
             dim(
                 ui,
                 format!(
-                    "OpenPeriph {}. Logiciel libre sous licence GPL-3.0-or-later : gratuit, sans publicité et sans compte. Les protocoles viennent des projets OpenRGB, OpenRazer, libratbag, apex-tux et Linux-Arctis-Manager.",
+                    "OpenPeriph {}. Logiciel libre sous licence GPL-3.0-or-later : gratuit, sans publicité et sans compte. Les protocoles viennent des projets OpenRGB, OpenRazer, libratbag, apex-tux, Linux-Arctis-Manager, cameractrls et EarTrumpet.",
                     env!("CARGO_PKG_VERSION")
                 ),
             );

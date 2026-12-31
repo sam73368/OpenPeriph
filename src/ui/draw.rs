@@ -39,6 +39,9 @@ struct Art {
     ajouree: Sprite,
     arceau: Sprite,
     chat: Sprite,
+    micro: Sprite,
+    enceintes: Sprite,
+    barre: Sprite,
     chassis: Sprite,
     chassis_tkl: Sprite,
     touche: Sprite,
@@ -100,6 +103,9 @@ fn art(ctx: &Context) -> std::sync::Arc<Art> {
         ajouree: sprite("ajouree", img!("ajouree"), &[img!("ajouree_lum0")], 2),
         arceau: sprite("arceau", img!("arceau"), &[img!("arceau_lum0")], 2),
         chat: sprite("chat", img!("chat"), &[img!("chat_lum0"), img!("chat_lum1")], 4),
+        micro: sprite("micro", img!("micro"), &[img!("micro_lum0")], 3),
+        enceintes: sprite("enceintes", img!("enceintes"), &[img!("enceintes_lum0"), img!("enceintes_lum1")], 4),
+        barre: sprite("barre", img!("barre"), &[], 0),
         chassis: sprite("chassis", img!("chassis"), &[], 0),
         chassis_tkl: sprite("chassis_tkl", img!("chassis_tkl"), &[], 0),
         touche: sprite("touche", img!("touche"), &[], 0),
@@ -236,6 +242,8 @@ fn drawn(p: &Painter, rect: Rect, v: &DevView, iso: bool) {
         (_, DeviceKind::Headset) => headset(p, rect, v),
         (_, DeviceKind::Mousepad) => mat(p, rect, v),
         (_, DeviceKind::Motherboard) => board(p, rect, v),
+        (_, DeviceKind::Speaker) => speaker(p, rect, v, None),
+        (_, DeviceKind::Microphone) => micro(p, rect, v),
         (Layout::Grid { rows, cols }, _) => grid(p, rect, v, rows, cols),
         _ => grid(p, rect, v, 1, v.desc.leds.len().max(1)),
     }
@@ -253,6 +261,9 @@ pub fn aspect(v: &DevView) -> f32 {
         (_, DeviceKind::Headset) => HEADSET_ASPECT,
         (_, DeviceKind::Mousepad) => formes::mat(&v.desc.name),
         (_, DeviceKind::Motherboard) => BOARD_ASPECT,
+        (_, DeviceKind::Speaker) if formes::soundbar(&v.desc.name) => BAR_ASPECT,
+        (_, DeviceKind::Speaker) => PAIR_ASPECT,
+        (_, DeviceKind::Microphone) => MIC_ASPECT,
         _ => 2.0,
     }
 }
@@ -447,10 +458,59 @@ fn headset(p: &Painter, rect: Rect, v: &DevView) {
     let (s, colors) = match formes::headset(&v.desc.name) {
         Headset::Ring => (&a.anneau, vec![at(v, 0), at(v, last)]),
         Headset::Arch => (&a.arceau, vec![at(v, 0), at(v, last)]),
+        // Neuf lumières autour des oreillettes, puis les oreilles.
+        Headset::Cat if last > 3 => (&a.chat, vec![at(v, 0), at(v, last - 1), at(v, last), at(v, last)]),
         Headset::Cat => (&a.chat, (0..4).map(|i| at(v, i.min(last))).collect()),
     };
     let w = s.base.resolution_vec2();
     sprite(p, Rect::from_center_size(r.center(), vec2(r.height() * w.x / w.y, r.height()) * 1.04), s, &colors);
+}
+
+/// Couleur d'un point de l'appareil : ses lumières les plus proches, mêlées.
+fn near(v: &DevView, x: f32, y: f32, keep: impl Fn(&crate::device::Led) -> bool) -> Rgb {
+    let mut acc = [0.0f32; 4];
+    for (i, l) in v.desc.leds.iter().enumerate().filter(|(_, l)| keep(l)) {
+        let d = (l.x - x).powi(2) + (l.y - y).powi(2);
+        let (k, c) = (1.0 / (d * d + 1e-3), at(v, i));
+        for (a, b) in acc.iter_mut().zip([c.r as f32, c.g as f32, c.b as f32, 1.0]) {
+            *a += b * k;
+        }
+    }
+    let n = acc[3].max(1e-6);
+    Rgb::new((acc[0] / n) as u8, (acc[1] / n) as u8, (acc[2] / n) as u8)
+}
+
+fn micro(p: &Painter, rect: Rect, v: &DevView) {
+    let colors = [0.12, 0.5, 0.88].map(|y| near(v, 0.5, y, |_| true));
+    sprite(p, fit(rect, MIC_ASPECT), &art(p.ctx()).micro, &colors);
+}
+
+/// Deux enceintes ou une barre. `half` : seulement celle de gauche (faux) ou de droite (vrai).
+fn speaker(p: &Painter, rect: Rect, v: &DevView, half: Option<bool>) {
+    let a = art(p.ctx());
+    if formes::soundbar(&v.desc.name) {
+        let r = fit(rect, BAR_ASPECT);
+        let n = v.desc.leds.len().max(1);
+        // La lumière sort par-dessous et s'étale sur la table.
+        for (i, l) in v.desc.leds.iter().enumerate() {
+            let c = at(v, i);
+            if c != Rgb::BLACK {
+                let q = r.lerp_inside(vec2(0.10 + 0.80 * l.x, 0.74));
+                let w = (r.width() * 1.9 / n as f32).max(r.height() * 0.5);
+                p.image(a.blob.id(), Rect::from_center_size(q, vec2(w, r.height() * 0.85)), FULL, add(c, 0.75));
+            }
+        }
+        return sprite(p, r, &a.barre, &[]);
+    }
+    let zone = |right: bool, foot: bool| near(v, if right { 0.85 } else { 0.15 }, if foot { 0.95 } else { 0.35 }, |l| (l.x > 0.5) == right && (l.y > 0.6) == foot);
+    let colors = [zone(false, true), zone(false, false), zone(true, true), zone(true, false)];
+    match half {
+        None => sprite(p, fit(rect, PAIR_ASPECT), &a.enceintes, &colors),
+        Some(right) => {
+            let x = if right { 0.5 } else { 0.0 };
+            sprite_uv(p, fit(rect, PAIR_ASPECT / 2.0), &a.enceintes, &colors, Rect::from_min_max(pos2(x, 0.0), pos2(x + 0.5, 1.0)));
+        }
+    }
 }
 
 /// Carte mère : chaque zone lumineuse à peu près à sa place, dans l'ordre du pilote.
@@ -461,6 +521,9 @@ fn board(p: &Painter, rect: Rect, v: &DevView) {
 const MOUSE_ASPECT: f32 = 0.72;
 const HEADSET_ASPECT: f32 = 0.98;
 const BOARD_ASPECT: f32 = 400.0 / 474.0;
+const MIC_ASPECT: f32 = 560.0 / 860.0;
+const PAIR_ASPECT: f32 = 1080.0 / 782.0;
+const BAR_ASPECT: f32 = 1200.0 / 280.0;
 
 fn mat(p: &Painter, rect: Rect, v: &DevView) {
     let rad = (rect.height() * 0.07).max(5.0);
@@ -659,7 +722,8 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         }
     }
     // Seulement des appareils sans dessin à eux : on montre le premier.
-    if [kb, ms, hs, mt, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
+    let (sp, mic) = (find(DeviceKind::Speaker), find(DeviceKind::Microphone));
+    if [kb, ms, hs, mt, sp, mic, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
         if let Some(v) = find(DeviceKind::Other) {
             let r = fit(rect.shrink(36.0), aspect(v));
             device(ui, r, v, iso);
@@ -679,12 +743,46 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         device(ui, r, v, iso);
         out.push((index(v), r));
     }
-    if let Some(v) = hs {
+    // Avec des enceintes ou un micro, le fond du bureau se partage entre tous.
+    let back = sp.is_some() || mic.is_some();
+    if back {
+        let split = sp.filter(|v| shot(v).is_none() && !formes::soundbar(&v.desc.name));
+        let mut row: Vec<(&DevView, Option<bool>, f32)> = vec![];
+        row.extend(split.map(|v| (v, Some(false), PAIR_ASPECT / 2.0 * 0.86)));
+        row.extend(sp.filter(|_| split.is_none()).map(|v| (v, None, aspect(v).min(2.4) * 0.8)));
+        row.extend(hs.map(|v| (v, None, aspect(v) * 0.95)));
+        row.extend(find(DeviceKind::Motherboard).map(|v| (v, None, aspect(v) * 0.86)));
+        row.extend(mic.map(|v| (v, None, aspect(v) * 0.92)));
+        row.extend(split.map(|v| (v, Some(true), PAIR_ASPECT / 2.0 * 0.86)));
+        // Les boutons en haut à gauche gardent leur place.
+        let left = if split.is_some() { 0.075 * w } else { 0.0 };
+        let (wide, tall) = (0.68 * w - left, 0.54 * h);
+        let sum: f32 = row.iter().map(|x| x.2).sum();
+        let unit = (wide / sum).min(tall);
+        let gap = (wide - unit * sum) / row.len() as f32;
+        let mut x = area.left() + left + gap / 2.0;
+        for (v, half, k) in row {
+            // Chacun est posé sur la même ligne, juste derrière le clavier.
+            let slot = Rect::from_min_max(pos2(x, area.top() + 0.50 * h - unit), pos2(x + k * unit, area.top() + 0.50 * h));
+            let a = if half.is_some() { PAIR_ASPECT / 2.0 } else { aspect(v) };
+            let r = Rect::from_center_size(slot.center(), vec2(slot.width() * 1.12, slot.height()));
+            let r = fit(r, a);
+            let r = r.translate(vec2(0.0, slot.bottom() - r.bottom()));
+            if half.is_some() {
+                speaker(p, r, v, half);
+            } else {
+                device(ui, r, v, iso);
+            }
+            out.push((index(v), r));
+            x += k * unit + gap;
+        }
+    }
+    if let Some(v) = hs.filter(|_| !back) {
         let r = fit(sub(0.08, -0.06, 0.32, 0.58), aspect(v));
         device(ui, r, v, iso);
         out.push((index(v), r));
     }
-    if let Some(v) = find(DeviceKind::Motherboard) {
+    if let Some(v) = find(DeviceKind::Motherboard).filter(|_| !back) {
         let r = fit(sub(0.43, -0.03, 0.21, 0.52), aspect(v));
         device(ui, r, v, iso);
         out.push((index(v), r));

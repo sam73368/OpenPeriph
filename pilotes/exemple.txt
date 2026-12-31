@@ -11,8 +11,9 @@
 [[appareil]]
 nom = "Mon tapis lumineux"
 marque = "Exemple"
-type = "tapis"                      # souris, clavier, casque, tapis ou autre
+type = "tapis"                      # souris, clavier, casque, tapis, enceinte, micro ou autre
 lumieres = ["Gauche", "Bas", "Droite"]
+# maintien = 1000                   # renvoyer la couleur toutes les 1000 ms, pour un appareil qui oublie
 
 # Numéros affichés dans la page Diagnostic (en hexadécimal).
 modele = [{ vid = 0x1234, pid = 0xABCD, interface = 0 }]

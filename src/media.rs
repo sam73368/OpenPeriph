@@ -100,6 +100,9 @@ impl MediaHandle {
                 let Some(saved) = restore.get(&c.name) else { continue };
                 for k in &mut c.controls {
                     if let Some(s) = saved.get(k.name) {
+                        if !k.choices.is_empty() && !(k.min..=k.max).contains(&s.value) {
+                            continue;
+                        }
                         let val = s.value.clamp(k.min, k.max);
                         if m.set_camera(i, k.name, val, s.auto).is_ok() {
                             (k.value, k.auto) = (val, s.auto);

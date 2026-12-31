@@ -49,6 +49,11 @@ pub fn catalog() -> Vec<Entry> {
         .collect()
 }
 
+/// Les barres de son mettent les mêmes messages dans une enveloppe numérotée.
+pub fn report_id(pid: u16) -> u8 {
+    if matches!(pid, 0x0532 | 0x054A) { 7 } else { 0 }
+}
+
 /// Rapport complet : 1 octet d'identifiant HID (0) + 90 octets.
 fn report(txid: u8, class: u8, id: u8, size: u8, args: &[u8]) -> [u8; 91] {
     let mut r = [0u8; 91];
@@ -102,6 +107,12 @@ fn picture(s: &'static RazerSpec) -> (DeviceKind, Layout, Vec<Led>, Vec<usize>) 
         DeviceKind::Mouse => (kind, Layout::Zones, crate::formes::mouse_leds(&names), same),
         DeviceKind::Headset => (kind, Layout::Zones, crate::formes::headset_leds(n), same),
         DeviceKind::Mousepad => (kind, Layout::Zones, grid(), same),
+        // Matrice de 8 sur 8, envoyée en quatre rangées de seize.
+        DeviceKind::Microphone => {
+            let led = |i: usize| Led { x: at(i % 8, 8), y: at(i / 8, 8), name: format!("Rang {}, {}", i / 8 + 1, i % 8 + 1) };
+            (kind, Layout::Grid { rows: 8, cols: 8 }, (0..n).map(led).collect(), same)
+        }
+        DeviceKind::Speaker => (kind, Layout::Zones, crate::formes::speaker_leds(&names, cols), same),
         _ => (kind, Layout::Grid { rows, cols }, grid(), same),
     }
 }
@@ -164,7 +175,8 @@ impl Razer {
     }
 
     fn send(&mut self, class: u8, id: u8, size: u8, args: &[u8]) -> Res<()> {
-        let r = report(self.s.txid, class, id, size, args);
+        let mut r = report(self.s.txid, class, id, size, args);
+        r[0] = report_id(self.s.pid);
         self.t.feature(&r)
     }
 }

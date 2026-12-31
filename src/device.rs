@@ -13,6 +13,9 @@ pub enum DeviceKind {
     Headset,
     Mousepad,
     Motherboard,
+    /// Enceintes ou barre de son.
+    Speaker,
+    Microphone,
     /// Lumière connectée au réseau (ampoule, ruban…).
     Lamp,
     Other,
@@ -169,6 +172,10 @@ pub trait Device: Send {
     /// Oublie ce qui a déjà été envoyé : la prochaine image repart en entier, même identique.
     /// Sert quand un autre logiciel a pu repeindre l'appareil.
     fn refresh(&mut self) {}
+    /// L'appareil reprend ses propres couleurs s'il n'entend rien pendant ce temps.
+    fn keep(&self) -> Option<std::time::Duration> {
+        None
+    }
     /// Casque : façon d'envoyer les couleurs.
     fn set_tune(&mut self, _t: Tune) {}
     /// Détails techniques, seulement pour le rapport de diagnostic.

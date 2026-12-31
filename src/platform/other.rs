@@ -154,8 +154,11 @@ pub struct Media {
 impl Media {
     pub fn new() -> Self {
         let c = |name, min, max, value, can_auto| CamControl {
-            name, min, max, step: 1, default: (min + max) / 2, value, auto: can_auto, can_auto, can_manual: true,
+            name, min, max, step: 1, default: (min + max) / 2, value, auto: can_auto, can_auto, can_manual: true, choices: &[], note: "",
         };
+        // Les réglages cachés d'une vraie C920, pour voir la page.
+        let pick = |name, note, choices: &'static [&'static str], value| CamControl { choices, note, default: -1, ..c(name, 0, choices.len() as i32 - 1, value, false) };
+        let led = crate::webcam::extras(0x046D, 0x082D, "").next().unwrap();
         let e = |id: &str, name: &str, input, default, volume| Endpoint {
             id: id.into(), name: name.into(), input, default, volume, muted: false, peak: volume * 0.6,
         };
@@ -172,6 +175,9 @@ impl Media {
                     c("Zoom", 100, 500, 100, false),
                     c("Exposition", -11, -2, -5, true),
                     c("Mise au point", 0, 250, 20, true),
+                    pick("Anti-scintillement", "Selon le courant : 60 Hz en Amérique du Nord, 50 Hz en Europe.", &["Non", "50 Hz", "60 Hz", "Automatique"], 2),
+                    pick("Ralentir dans le noir", "Oui : image plus claire, mais moins fluide. Non : garde ses 30 images par seconde.", &["Non", "Oui"], 1),
+                    pick(led.name, led.note, led.choices, 0),
                 ],
             }],
             ends: vec![

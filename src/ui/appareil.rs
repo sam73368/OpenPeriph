@@ -48,6 +48,8 @@ pub(super) fn kind_name(k: DeviceKind) -> &'static str {
         DeviceKind::Headset => "Casque",
         DeviceKind::Mousepad => "Tapis",
         DeviceKind::Motherboard => "Carte mère",
+        DeviceKind::Speaker => "Enceintes",
+        DeviceKind::Microphone => "Micro",
         DeviceKind::Lamp => "Lampe",
         DeviceKind::Other => "Éclairage",
     }
@@ -611,7 +613,7 @@ mod tests {
         let has = |k, s, p| tabs_of(k, s).iter().any(|t| t.0 == p);
         assert!(has(DeviceKind::Keyboard, true, Page::Keys) && has(DeviceKind::Keyboard, true, Page::Oled) && !has(DeviceKind::Keyboard, false, Page::Oled));
         assert!(has(DeviceKind::Headset, false, Page::Headset) && has(DeviceKind::Mouse, false, Page::Mouse));
-        for k in [DeviceKind::Mouse, DeviceKind::Headset, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Other] {
+        for k in [DeviceKind::Mouse, DeviceKind::Headset, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Speaker, DeviceKind::Microphone, DeviceKind::Other] {
             assert!(has(k, false, Page::Colors) && has(k, false, Page::Info));
         }
     }

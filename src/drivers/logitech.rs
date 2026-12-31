@@ -427,6 +427,8 @@ impl Logi {
             0 | 2 => DeviceKind::Keyboard,
             3..=5 => DeviceKind::Mouse,
             8 => DeviceKind::Headset,
+            14 => DeviceKind::Speaker,
+            15 => DeviceKind::Microphone,
             _ => DeviceKind::Other,
         };
 
@@ -449,6 +451,13 @@ impl Logi {
             lights = Lights::Keys { feature, map, last: vec![] };
         } else if let Some((feature, zones)) = h.zones()? {
             for (_, _, place) in &zones {
+                // Enceintes : 1 avant gauche, 2 avant droite, 3 arrière gauche, 4 arrière droite.
+                if kind == DeviceKind::Speaker {
+                    let (l, front) = (place % 2 == 1, *place < 3);
+                    let name = format!("{} {}", if front { "Avant" } else { "Arrière" }, if l { "gauche" } else { "droite" });
+                    leds.push(Led { x: if l { 0.15 } else { 0.85 }, y: if front { 0.95 } else { 0.35 }, name });
+                    continue;
+                }
                 let (name, x, y) = match (place, kind) {
                     (1, DeviceKind::Mouse) => ("Molette et DPI", 0.45, 0.25),
                     (1, _) => ("Principale", 0.3, 0.5),

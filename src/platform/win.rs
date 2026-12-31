@@ -14,6 +14,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::DirectShow::*;
+use windows::Win32::Media::KernelStreaming::{IKsControl, IKsTopologyInfo, KSNODETYPE_DEV_SPECIFIC, KSPROPERTY_TYPE_GET, KSPROPERTY_TYPE_SET, KSPROPERTY_TYPE_TOPOLOGY, PROPSETID_VIDCAP_CAMERACONTROL, PROPSETID_VIDCAP_VIDEOPROCAMP};
 use windows::Win32::System::Com::StructuredStorage::IPropertyBag;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
@@ -1082,9 +1083,91 @@ pub fn camera_preview(name: &str, run: &dyn Fn() -> bool, show: &mut dyn FnMut(P
     }
 }
 
+struct Cam {
+    name: String,
+    /// Numéros USB (0 si la caméra n'est pas en USB).
+    ids: (u16, u16),
+    f: IBaseFilter,
+}
+
+/// Réglages que DirectShow ne montre pas : (nom, note, choix, valeurs, famille, numéro).
+type KsChoice = (&'static str, &'static str, &'static [&'static str], &'static [i32], GUID, u32);
+const KS_CHOICES: &[KsChoice] = &[
+    ("Anti-scintillement", "Selon le courant : 60 Hz en Amérique du Nord, 50 Hz en Europe.", &["Non", "50 Hz", "60 Hz", "Automatique"], &[0, 1, 2, 3], PROPSETID_VIDCAP_VIDEOPROCAMP, 13),
+    ("Ralentir dans le noir", "Oui : image plus claire, mais moins fluide. Non : garde ses 30 images par seconde.", &["Non", "Oui"], &[0, 1], PROPSETID_VIDCAP_CAMERACONTROL, 19),
+];
+
+/// Une valeur simple d'une webcam : lire (`set` vide) ou écrire.
+fn ks_value(f: &IBaseFilter, family: GUID, id: u32, set: Option<i32>) -> Result<i32> {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Value {
+        family: GUID,
+        id: u32,
+        flags: u32,
+        value: i32,
+        mode: u32,
+        caps: u32,
+    }
+    let mut v = Value { family, id, flags: if set.is_some() { KSPROPERTY_TYPE_SET } else { KSPROPERTY_TYPE_GET }, value: set.unwrap_or(0), mode: MANUAL as u32, caps: 0 };
+    let (q, n, mut got) = (v, size_of::<Value>() as u32, 0);
+    unsafe { f.cast::<IKsControl>()?.KsProperty(&raw const q as _, n, &raw mut v as _, n, &mut got)? };
+    Ok(v.value)
+}
+
+/// Une unité cachée d'une webcam. Le bon nœud est le premier qui répond à cette famille.
+struct Hidden<'a> {
+    f: &'a IBaseFilter,
+    e: &'static crate::webcam::Extra,
+}
+
+impl Hidden<'_> {
+    fn call(&self, node: u32, set: Option<&[u8]>) -> Option<Vec<u8>> {
+        #[repr(C)]
+        struct Ask {
+            family: GUID,
+            id: u32,
+            flags: u32,
+            node: u32,
+            reserved: u32,
+        }
+        let ask = Ask {
+            family: GUID::from_u128(self.e.unit),
+            id: self.e.selector,
+            flags: KSPROPERTY_TYPE_TOPOLOGY | if set.is_some() { KSPROPERTY_TYPE_SET } else { KSPROPERTY_TYPE_GET },
+            node,
+            reserved: 0,
+        };
+        let mut b = set.map_or(vec![0; self.e.len], <[u8]>::to_vec);
+        let mut got = 0;
+        let mut say = |c: IKsControl| unsafe { c.KsProperty(&raw const ask as _, size_of::<Ask>() as u32, b.as_mut_ptr() as _, b.len() as u32, &mut got) };
+        // Par le nœud lui-même, sinon par la caméra : les pilotes n'acceptent pas tous les deux.
+        let mut r = self.node(node).map(&mut say).unwrap_or(Err(E_FAIL.into()));
+        if r.is_err() {
+            r = say(self.f.cast().ok()?);
+        }
+        (r.is_ok() && (set.is_some() || got as usize == b.len())).then_some(b)
+    }
+
+    fn node(&self, i: u32) -> Option<IKsControl> {
+        let mut p = std::ptr::null_mut();
+        unsafe {
+            self.f.cast::<IKsTopologyInfo>().ok()?.CreateNodeInstance(i, &IKsControl::IID, &mut p).ok()?;
+            (!p.is_null()).then(|| IKsControl::from_raw(p))
+        }
+    }
+
+    /// Le nœud qui répond, et ce qu'il dit.
+    fn find(&self) -> Option<(u32, Vec<u8>)> {
+        let t = self.f.cast::<IKsTopologyInfo>().ok()?;
+        let n = unsafe { t.NumNodes() }.ok()?.min(64);
+        (0..n).filter(|i| unsafe { t.get_NodeType(*i) }.is_ok_and(|g| g == KSNODETYPE_DEV_SPECIFIC)).find_map(|i| Some((i, self.call(i, None)?)))
+    }
+}
+
 /// Réglages webcam (DirectShow) et volumes (Core Audio). À utiliser depuis un seul fil.
 pub struct Media {
-    filters: Vec<(String, IBaseFilter)>,
+    filters: Vec<Cam>,
     en: Option<IMMDeviceEnumerator>,
 }
 
@@ -1130,17 +1213,16 @@ impl Media {
                     break;
                 }
                 let Some(m) = m[0].take() else { break };
-                let name = m
-                    .BindToStorage::<_, _, IPropertyBag>(None, None)
-                    .and_then(|bag| {
-                        let mut v = VARIANT::default();
-                        bag.Read(w!("FriendlyName"), &mut v, None)?;
-                        BSTR::try_from(&v)
-                    })
-                    .map(|b| b.to_string())
-                    .unwrap_or_else(|_| "Caméra".into());
+                let read = |k: PCWSTR| {
+                    let bag = m.BindToStorage::<_, _, IPropertyBag>(None, None).ok()?;
+                    let mut v = VARIANT::default();
+                    bag.Read(k, &mut v, None).ok()?;
+                    Some(BSTR::try_from(&v).ok()?.to_string())
+                };
+                let name = read(w!("FriendlyName")).unwrap_or_else(|| "Caméra".into());
+                let ids = read(w!("DevicePath")).and_then(|p| crate::webcam::ids(&p)).unwrap_or_default();
                 if let Ok(f) = m.BindToObject::<_, _, IBaseFilter>(None, None) {
-                    self.filters.push((name, f));
+                    self.filters.push(Cam { name, ids, f });
                 }
             }
         }
@@ -1151,7 +1233,7 @@ impl Media {
         let _ = self.load_filters();
         self.filters
             .iter()
-            .map(|(name, f)| {
+            .map(|Cam { name, ids, f }| {
                 let mut controls = vec![];
                 unsafe {
                     if let Ok(p) = f.cast::<IAMVideoProcAmp>() {
@@ -1171,21 +1253,60 @@ impl Media {
                         }
                     }
                 }
+                for &(name, note, choices, values, family, id) in KS_CHOICES {
+                    if let Ok(v) = ks_value(f, family, id, None) {
+                        let value = values.iter().position(|x| *x == v).map_or(-1, |i| i as i32);
+                        controls.push(CamControl { choices, note, ..plain(name, 0, choices.len() as i32 - 1, value) });
+                    }
+                }
+                for e in crate::webcam::extras(ids.0, ids.1, name) {
+                    // Deux générations d'un même réglage : la première qui répond suffit.
+                    if controls.iter().any(|c: &CamControl| c.name == e.name) {
+                        continue;
+                    }
+                    if let Some((_, now)) = (Hidden { f, e }).find() {
+                        let (lo, hi) = e.range();
+                        controls.push(CamControl { choices: e.choices, note: e.note, ..plain(e.name, lo, hi, e.read(&now).unwrap_or(-1)) });
+                    }
+                }
                 Camera { name: name.clone(), controls }
             })
             .collect()
     }
 
     pub fn set_camera(&mut self, cam: usize, control: &str, value: i32, auto: bool) -> std::result::Result<(), String> {
-        let f = &self.filters.get(cam).ok_or("webcam débranchée")?.1;
+        let Cam { name, ids, f } = self.filters.get(cam).ok_or("webcam débranchée")?;
         let flag = if auto { AUTO } else { MANUAL };
         unsafe {
             if let Some((_, id)) = PROC_AMP.iter().find(|c| c.0 == control) {
                 f.cast::<IAMVideoProcAmp>().and_then(|p| p.Set(*id, value, flag)).map_err(err)
             } else if let Some((_, id)) = CAM_CTL.iter().find(|c| c.0 == control) {
                 f.cast::<IAMCameraControl>().and_then(|p| p.Set(*id, value, flag)).map_err(err)
+            } else if let Some(k) = KS_CHOICES.iter().find(|k| k.0 == control) {
+                let v = *k.3.get(value as usize).ok_or("choix inconnu")?;
+                ks_value(f, k.4, k.5, Some(v)).map_err(err)?;
+                match ks_value(f, k.4, k.5, None) {
+                    Ok(now) if now != v => Err("la caméra a gardé son réglage".into()),
+                    _ => Ok(()),
+                }
             } else {
-                Err("réglage inconnu".into())
+                let mut why = "réglage inconnu";
+                for e in crate::webcam::extras(ids.0, ids.1, name).filter(|e| e.name == control) {
+                    let h = Hidden { f, e };
+                    let Some((node, now)) = h.find() else { continue };
+                    let msgs = e.write(&now, value).ok_or("choix inconnu")?;
+                    if !msgs.iter().all(|m| h.call(node, Some(m)).is_some()) {
+                        why = "la caméra a refusé";
+                        continue;
+                    }
+                    // Les caméras qui savent se relire doivent confirmer.
+                    if e.read(&now).is_some() && h.call(node, None).and_then(|d| e.read(&d)).is_some_and(|v| v != value) {
+                        why = "la caméra a gardé son réglage";
+                        continue;
+                    }
+                    return Ok(());
+                }
+                Err(why.into())
             }
         }
     }
@@ -1328,6 +1449,10 @@ impl Media {
     }
 }
 
+fn plain(name: &'static str, min: i32, max: i32, value: i32) -> CamControl {
+    CamControl { name, min, max, step: 1, default: -1, value, auto: false, can_auto: false, can_manual: true, choices: &[], note: "" }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn push(v: &mut Vec<CamControl>, name: &'static str, min: i32, max: i32, step: i32, default: i32, caps: i32, value: i32, flags: i32) {
     if max > min {
@@ -1341,6 +1466,8 @@ fn push(v: &mut Vec<CamControl>, name: &'static str, min: i32, max: i32, step: i
             auto: flags & AUTO != 0,
             can_auto: caps & AUTO != 0,
             can_manual: caps & MANUAL != 0,
+            choices: &[],
+            note: "",
         });
     }
 }

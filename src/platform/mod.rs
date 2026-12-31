@@ -33,6 +33,9 @@ pub struct CamControl {
     pub auto: bool,
     pub can_auto: bool,
     pub can_manual: bool,
+    /// Choix à montrer au lieu d'un curseur. `value` est alors leur numéro, ou -1 si la caméra ne le dit pas.
+    pub choices: &'static [&'static str],
+    pub note: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]

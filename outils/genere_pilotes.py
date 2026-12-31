@@ -84,7 +84,12 @@ for o,r in ok:
     g['models'].append((n,o))
 print(dict(drop)); by=collections.defaultdict(list)
 for k,g in groups.items(): by[k[0]].append((k,g))
-os.system(f'rm -rf {P}pilotes/*.toml'); os.makedirs(P+'pilotes',exist_ok=True); ref=[]; files=[]; tot=0
+# Sous Windows, ces modèles répondent sur une autre interface que sous Linux (blocs « #ifdef _WIN32 » d'OpenRGB).
+WIN={**{k:(3,0xFF90,0) for k in[(0x0951,0x1711),(0x03F0,0x058F),(0x03F0,0x0591),(0x0951,0x1727)]},**{k:(3,0,0) for k in[(0x0951,0x16E5),(0x0951,0x1734),(0x03F0,0x0C8E),(0x03F0,0x038F)]},(0x0951,0x1741):(1,0xFF90,0xFF00)}
+for g in groups.values():
+    for _,o in g['models']:
+        if (o['vid'],o['pid']) in WIN: o['iface'],o['page'],o['usage']=WIN[o['vid'],o['pid']]
+os.system(f'cd {P}pilotes && ls *.toml | grep -v ^enceintes-micros | xargs rm -f'); os.makedirs(P+'pilotes',exist_ok=True); ref=[]; files=[]; tot=0
 for v in sorted(by,key=str.lower):
     fn=re.sub(r'[^a-z0-9]+','-',v.lower()).strip('-'); out=f'# {v} : relevé en faisant tourner OpenRGB (GPL-2.0-or-later) sur un faux USB.\n# Généré par outils/, ne pas modifier à la main.\n'
     for (vv,ty,lamps,t,_),g in by[v]:
@@ -107,6 +112,7 @@ for v in sorted(by,key=str.lower):
                 while h.endswith('00') and len(h)>2:h=h[:-2]
                 ref.append(f'{m[0]} {L_} {h}')
     open(P+f'pilotes/{fn}.toml','w').write(out); files.append(fn)
+files.append('enceintes-micros')   # écrit à la main
 open(P+'tests/reference/marques.txt','w').write('\n'.join(ref)+'\n')
 open(P+'src/drivers/integres.rs','w').write('// Généré : liste des fichiers de pilotes livrés.\nconst BUILTIN: &[(&str, &str)] = &[\n'+''.join(f'    ("{f}", include_str!("../../pilotes/{f}.toml")),\n' for f in files)+'];\n')
 print(tot,'modeles',len(groups),'groupes',len(files),'marques'); print({v:sum(len(g['models']) for k,g in x) for v,x in by.items()})

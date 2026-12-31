@@ -153,14 +153,22 @@ impl App {
         let p = ui.painter();
 
         // Étiquette de chaque appareil : au survol, ou s'il a un souci.
-        for (i, r) in &places {
+        for (n, (i, r)) in places.iter().enumerate() {
+            // Une paire d'enceintes compte deux places, mais un seul nom.
+            if places[..n].iter().any(|x| x.0 == *i) {
+                continue;
+            }
             let v = &s.devices[*i];
             let hot = hit.is_some_and(|h| h.0 == *i);
             let t = ui.ctx().animate_bool_responsive(resp.id.with(i), hot);
             let bad = v.error.is_some();
             let name = v.desc.name.strip_prefix(v.desc.vendor.as_str()).unwrap_or(&v.desc.name).trim();
             let text = if bad { format!("{name} : à vérifier") } else { name.to_string() };
-            let g = p.layout_no_wrap(text, semi(13.5), if bad { WARN } else { TEXT });
+            let mut job = egui::text::LayoutJob::simple_singleline(text, semi(13.5), if bad { WARN } else { TEXT });
+            // Un nom trop long ne passe pas sur celui du voisin.
+            let room = places.iter().filter(|x| x.0 != *i && (x.1.bottom() - r.bottom()).abs() < 24.0).map(|x| (x.1.center().x - r.center().x).abs()).fold(f32::MAX, f32::min);
+            job.wrap = egui::text::TextWrapping::truncate_at_width(if hot { 400.0 } else { (room - 26.0).max(60.0) });
+            let g = p.layout_job(job);
             // Toujours visible, sous l'appareil ; plus vive au survol.
             let y = (r.bottom() + 4.0).min(scene.bottom() - 34.0);
             let b = Rect::from_center_size(pos2(r.center().x, y + 2.0), g.size() + vec2(22.0, 10.0));

@@ -823,6 +823,7 @@ mod tests {
         let x = events("System", "*[System[(EventID=6005 or EventID=6013 or EventID=7036 or EventID=7045 or EventID=12)]]", 5);
         println!("journal : {} évènement(s), {:?}", x.len(), x.first().and_then(|x| crate::sante::Event::parse(x)));
         assert!(!x.is_empty() && x.iter().all(|x| crate::sante::Event::parse(x).is_some_and(|e| e.at > 1_600_000_000)));
+        println!("webcams : {:?}", crate::platform::Media::new().cameras());
         // Les vraies questions de la page Santé.
         let h = crate::sante::look();
         println!("plantages : {:?}\nlogiciels : {:?}\nmatériel : {:?}\nrapports cachés : {}", h.crashes, h.apps, h.hardware, h.more);

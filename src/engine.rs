@@ -119,7 +119,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
         let t0 = Instant::now();
         let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, w_tune, every) = {
             let g = want.0.lock().unwrap();
-            let every = resend(headset, g.hold, g.contested, same);
+            let every = resend(headset, g.hold, g.contested, same).min(dev.keep().unwrap_or(Duration::MAX));
             // Rien de neuf : on dort jusqu'au prochain changement ou au rappel périodique.
             let (mut g, _) = want
                 .1
@@ -340,6 +340,8 @@ pub fn desk(kind: DeviceKind) -> [f32; 4] {
         DeviceKind::Mousepad => [0.7, 0.05, 0.3, 0.95],
         DeviceKind::Headset => [0.12, 0.2, 0.22, 0.25],
         DeviceKind::Motherboard => [0.45, 0.0, 0.17, 0.48],
+        DeviceKind::Speaker => [0.0, 0.0, 0.67, 0.45],
+        DeviceKind::Microphone => [0.48, 0.05, 0.08, 0.4],
         DeviceKind::Lamp | DeviceKind::Other => [0.0, 0.0, 1.0, 1.0],
     }
 }

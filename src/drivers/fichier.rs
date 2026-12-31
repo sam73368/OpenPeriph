@@ -38,6 +38,9 @@ struct Def {
     /// Place de chaque lumière : [gauche-droite, haut-bas], de 0 à 1.
     #[serde(default)]
     places: Vec<[f32; 2]>,
+    /// Renvoyer l'image au moins à cette cadence (ms), sinon l'appareil reprend ses couleurs.
+    #[serde(default)]
+    maintien: u64,
     #[serde(default)]
     ouverture: Vec<Msg>,
     image: Vec<Msg>,
@@ -52,6 +55,8 @@ enum Kind {
     Clavier,
     Casque,
     Tapis,
+    Enceinte,
+    Micro,
     Autre,
 }
 
@@ -251,6 +256,7 @@ struct Program {
     open: Vec<Ready>,
     frame: Vec<Ready>,
     close: Vec<Ready>,
+    keep: Option<Duration>,
     rules: Arc<[Model]>,
 }
 
@@ -280,9 +286,16 @@ impl Program {
             Kind::Clavier => DeviceKind::Keyboard,
             Kind::Casque => DeviceKind::Headset,
             Kind::Tapis => DeviceKind::Mousepad,
+            Kind::Enceinte => DeviceKind::Speaker,
+            Kind::Micro => DeviceKind::Microphone,
             Kind::Autre => DeviceKind::Other,
         };
-        Ok(Self { vendor: d.marque.clone(), kind, lamps: d.lumieres.clone(), places: d.places.clone(), open, frame, close, rules })
+        let keep = match d.maintien {
+            0 => None,
+            30..=10_000 => Some(Duration::from_millis(d.maintien)),
+            n => return Err(format!("maintien de {n} ms : il faut entre 30 et 10 000")),
+        };
+        Ok(Self { vendor: d.marque.clone(), kind, lamps: d.lumieres.clone(), places: d.places.clone(), open, frame, close, keep, rules })
     }
 
     /// Messages envoyés : type, identifiant et plus grande taille.
@@ -334,12 +347,17 @@ impl Program {
         match self.kind {
             DeviceKind::Mouse if self.places.is_empty() => return (crate::formes::mouse_leds(&self.lamps), Layout::Zones, (0..n).collect()),
             DeviceKind::Headset => return (crate::formes::headset_leds(n), Layout::Zones, (0..n).collect()),
+            DeviceKind::Microphone if self.places.is_empty() => {
+                let leds = leds.into_iter().map(|l| Led { x: 0.5, y: l.x, ..l }).collect();
+                return (leds, Layout::Zones, (0..n).collect());
+            }
             _ => {}
         }
         let zoned = if self.kind == DeviceKind::Keyboard && n <= 12 { Some(self.zones(&leds)) } else { None };
         let leds: Vec<Led> = zoned.unwrap_or(leds);
         let layout = match (self.places.is_empty(), self.kind) {
             (_, DeviceKind::Keyboard) if n <= 12 => Layout::Keys(clavier::zones(model, leds.clone())),
+            (_, DeviceKind::Speaker | DeviceKind::Microphone) => Layout::Zones,
             (false, _) => Layout::Points { ratio: if self.kind == DeviceKind::Keyboard { 3.0 } else { 1.5 } },
             (true, DeviceKind::Keyboard | DeviceKind::Other) => Layout::Grid { rows: 1, cols: n },
             _ => Layout::Zones,
@@ -410,6 +428,10 @@ impl Device for Described {
         self.send(&p.frame, colors)
     }
 
+    fn keep(&self) -> Option<Duration> {
+        self.p.keep
+    }
+
     fn release(&mut self) {
         let p = self.p.clone();
         let _ = self.send(&p.close, &[]);
@@ -453,7 +475,8 @@ fn refuse(m: &ModelId, p: &Program) -> Result<(), String> {
         let bad = match m.vid {
             0x1038 | 0x1532 | 0x048D => x.bytes.len() < 16 || !crate::guard::allowed(m.vid, x.way, &x.bytes, false),
             0x0B05 => b(1) == 0x50,                  // ASUS : enregistrer
-            0x0951 | 0x03F0 => b(1) == 0xDE,         // HyperX : enregistrer
+            // HyperX : enregistrer
+            0x0951 | 0x03F0 => b(1) == 0xDE || (b(1), b(2)) == (4, 0x53) || matches!((b(0), b(1)), (0x44, 3 | 4) | (0x40 | 0x42, _)),
             0x1B1C => b(1) == 0x07 && b(2) == 0x0A,  // Corsair : micrologiciel
             _ => false,
         };
@@ -554,6 +577,51 @@ mod tests {
         }
         println!("{n} pilotes comparés, {} modèles", all.len());
         assert!(n > 150);
+    }
+
+    /// Micros et casques écrits à la main : les images sont celles du vrai code d'OpenRGB.
+    #[test]
+    fn micros_et_casques_identiques_a_openrgb() {
+        let all = catalog();
+        let reference = tests::reference(include_str!("../../tests/reference/son.txt"));
+        for (k, steps) in &reference {
+            let e = all.iter().find(|e| format!("{}:{}:{:x}:{:x}", key(e.vid, e.pid.unwrap()), e.iface, e.page, e.usage) == *k).unwrap_or_else(|| panic!("{k} absent"));
+            let p = parse_program(e);
+            let id: Vec<usize> = (0..p.lamps.len()).collect();
+            // Les oreilles de chat passent en dernier dans l'appli, en premier dans l'appareil.
+            let real = |i: usize| if k.starts_with("1532:0554") { (i + 2) % 4 } else { i };
+            for (f, step) in steps.iter().enumerate() {
+                let c: Vec<Rgb> = id.iter().map(|i| tests::col(real(*i) + f * 1000)).collect();
+                let got: Vec<Vec<u8>> = p.frame.iter().map(|m| [&[if m.way == Way::Write { b'w' } else { b'f' }], m.fill(&c, &id).as_slice()].concat()).collect();
+                assert_eq!(got, step.1, "{k} {}", e.name);
+            }
+        }
+        assert_eq!(reference.len(), 20);
+    }
+
+    /// Messages relevés dans les projets ouverts cités en tête du fichier.
+    #[test]
+    fn arena_seiren_et_quadcast_2() {
+        let all = catalog();
+        let sent = |name: &str| {
+            let e = all.iter().find(|e| e.name == name).unwrap();
+            let (s, log) = Sim::silent().logged();
+            let mut d = ouvre(e, s).unwrap();
+            let n = d.desc().leds.len();
+            d.write_leds(&(0..n).map(|i| Rgb::new(i as u8 + 1, 0, 0xA0)).collect::<Vec<_>>()).unwrap();
+            let l = log.lock().unwrap().clone();
+            (l, d.keep())
+        };
+        let (l, _) = sent("SteelSeries Arena 7");
+        assert_eq!((l.len(), l[0].len()), (1, 64));
+        assert_eq!(&l[0][..28], &[6, 0xA1, 1, 0, 0xA0, 1, 0x1E, 10, 2, 0, 0xA0, 1, 0x1E, 10, 3, 0, 0xA0, 1, 0x1E, 10, 4, 0, 0xA0, 1, 0x1E, 10, 0x0F, 0]);
+        let (l, _) = sent("Razer Seiren V3 Chroma");
+        assert_eq!(&l[0][..17], &[7, 0, 0x1F, 0, 0, 0, 0x35, 0x0F, 3, 0, 0, 0, 0, 15, 1, 0, 0xA0]);
+        assert_eq!((l[0].len(), l[0][62]), (64, l[0][3..62].iter().fold(0, |a, b| a ^ b)));
+        let (l, keep) = sent("HyperX QuadCast 2 S");
+        assert_eq!((l.len(), &l[0][..4], keep), (7, &[0x44, 1, 6, 0][..], Some(Duration::from_millis(900))));
+        assert_eq!((&l[6][..7], l[6][4 + 7 * 3], l[6][4 + 8 * 3]), (&[0x44, 2, 5, 0, 101, 0, 0xA0][..], 108, 0));
+        assert_eq!(sent("HyperX QuadCast S").1, Some(Duration::from_millis(45)));
     }
 
     fn parse_program(e: &Entry) -> Program {

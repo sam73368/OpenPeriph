@@ -27,7 +27,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 
 - **Ton bureau, en vrai :** l'accueil montre tes appareils avec leurs couleurs du moment. Un clic ouvre la page d'un appareil, où tout ce
   qui le concerne est réuni : couleurs, touches, petit écran, son, sensibilité, fiche. Un clic sur la table envoie une vague de lumière sur le vrai matériel.
-- **Ton modèle, dessiné :** 468 modèles, dont 212 claviers : 167 avec la disposition documentée de leurs touches, les autres selon leur format. Les souris et casques suivent la
+- **Ton modèle, dessiné :** 487 modèles, dont 212 claviers : 167 avec la disposition documentée de leurs touches, les autres selon leur format. Les souris et casques suivent la
   forme de leur famille. Ce sont des dessins originaux, sans logo de marque.
 - **Ta photo à la place du dessin :** prends ton appareil en photo, place les lumières dessus, et elles brillent en direct. Le fond uni
   s'efface tout seul. La photo reste sur ton PC.
@@ -40,7 +40,9 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Souris :** DPI, fréquence, et boutons enregistrés dans la mémoire de la souris (avec copie de sécurité).
 - **Carte mère Gigabyte :** couleurs des zones RGB Fusion 2 reliées par USB.
 - **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
-- **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
+- **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, anti-scintillement, remis au démarrage. Réglages cachés de certains modèles :
+  témoin lumineux (Logitech), champ de vision (Brio, Kiyo Pro, WB7022, C310, OBSBOT Meet), HDR (Kiyo Pro, Facecam, Insta360 Link). Le témoin ne peut pas être éteint : il dit que la caméra filme.
+- **Micros et enceintes :** couleurs des HyperX QuadCast et DuoCast, Razer Seiren, Leviathan et Nommo, SteelSeries Arena 7 et Logitech G560.
 - **Bilan complet du PC :** plantages, disques, USB, écrans, pilotes et logiciels d'un seul coup, avec un rapport à garder ou à envoyer.
 - **Plantages :** lit les journaux et les rapports d'écran bleu de Windows, nomme le pilote en cause et propose de remettre l'ancien.
 - **Disques :** usure, température, secteurs abîmés, et un message avant la panne.
@@ -81,15 +83,19 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 | SteelSeries QcK Prism | 2 zones | |
 | Logitech G : 11 souris vérifiées, plus tout modèle qui suit le protocole HID++ 2.0, par câble ou récepteur | par zone ou par touche | DPI, fréquence, boutons |
 | Cartes mères Gigabyte (puces 048D:8297 et 048D:5702) | 6 zones | |
-| Razer Chroma (175 modèles, dont Goliathus et Firefly) | par lumière | DPI de 52 souris, fréquence de la plupart |
-| 276 modèles de 27 marques : Corsair, ASUS, HyperX, Cooler Master, Roccat, SteelSeries… (`pilotes/`) | par lumière ou par touche | |
+| Razer Chroma (177 modèles, dont Goliathus et Firefly) | par lumière | DPI de 52 souris, fréquence de la plupart |
+| 299 autres modèles : Corsair, ASUS, HyperX, Cooler Master, Roccat, SteelSeries… (`pilotes/`) | par lumière ou par touche | |
+| Micros : HyperX QuadCast S, QuadCast 2 S et DuoCast, Razer Seiren Emote et Seiren V3 Chroma | par lumière | volume et coupure par Windows |
+| Enceintes : SteelSeries Arena 7, Razer Leviathan V2 et V2 X, Nommo Chroma et Pro, Logitech G560 | par lumière | |
+| Toute webcam reconnue par Windows, dont Logitech C920 | témoin lumineux (Logitech) | image, zoom, mise au point ; voir plus haut |
 | Tout appareil à la norme LampArray (éclairage dynamique de Windows) | par lumière | |
 | WLED, Philips Hue, Govee (contrôle LAN) | par lumière, par ampoule, par lampe | |
 
 Les protocoles sont portés d'OpenRGB, d'OpenRazer et de libratbag. Les tests comparent, octet par octet,
 l'éclairage d'OpenPeriph à ce qu'envoie le vrai code d'OpenRGB branché sur un faux USB (`tests/reference`).
 Le DPI des souris Razer suit le code d'OpenRazer, relu mais pas exécuté. L'égaliseur de l'Arctis 5 vient de deux
-projets qui le décrivent sans l'avoir confirmé sur un casque. **Les autres
+projets qui le décrivent sans l'avoir confirmé sur un casque. Arena 7, Seiren V3 Chroma et réglages cachés des webcams :
+messages relus dans des projets ouverts (`pilotes/enceintes-micros.toml`, `src/webcam.rs`), sans comparaison possible. **Les autres
 modèles du tableau n'ont pas été essayés en vrai.**
 
 ### Écarts voulus avec OpenRGB
@@ -147,7 +153,7 @@ lumières des écrans et des portables d'autres marques.
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.14.0 && git push origin v1.14.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.15.0 && git push origin v1.15.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -182,6 +188,7 @@ src/
   copie.rs           sauvegarde complète
   sante.rs           plantages (journaux, rapports d'écran bleu) et état des disques
   ecran.rs           luminosité, contraste, entrée et fréquence des écrans
+  webcam.rs          réglages cachés de certaines webcams
   usb.rs             arbre USB, vitesses et coupures
   menage.rs          fichiers inutiles, restes de logiciels, place prise
   bilan.rs           bilan complet et rapport
@@ -235,5 +242,6 @@ qui s'appuie sur [OpenRazer](https://openrazer.github.io), et de
 [libratbag](https://github.com/libratbag/libratbag) (MIT). Arctis 5 : protocole décrit par
 [Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) (GPL-3.0) et openSteel (MIT).
 Images des appareils : rendus 3D originaux (`assets/rendu`).
+Webcams : [cameractrls](https://github.com/soyersoyer/cameractrls) (GPL-3.0), lente, open-360-link et meet4k. Son par application : [EarTrumpet](https://github.com/File-New-Project/EarTrumpet) (MIT).
 Carte mère : pilote OpenRGB de jackun et megadjc. Écran OLED : protocole documenté par apex-tux.
 Polices : Bricolage Grotesque, Inter et JetBrains Mono (OFL 1.1). Icônes : Lucide (ISC).

@@ -156,7 +156,7 @@ fn needs(e: &Entry) -> Vec<(Way, u8, usize)> {
         (0x1038, Some(_)) => vec![(Way::Write, 6, 36)],
         (0x1038, None) if e.iface == 1 => vec![(Way::Feature, 0, 642), (Way::Write, 0, 64)],
         (0x1038, None) => vec![(Way::Feature, 0, 524), (Way::Write, 0, 64)],
-        (0x1532, _) => vec![(Way::Feature, 0, 90)],
+        (0x1532, _) => vec![(Way::Feature, razer::report_id(e.pid.unwrap_or(0)), 90)],
         (0x048D, _) => vec![(Way::Feature, 0xCC, 63)],
         (0x046D, _) => vec![(Way::Write, 0x11, 19)],
         _ => vec![],
@@ -301,15 +301,18 @@ pub fn demo() -> Vec<Box<dyn Device>> {
     ]
 }
 
+/// Le modèle, branché sur un faux canal muet.
+fn simulate(e: &Entry) -> Vec<Box<dyn Device>> {
+    let Some(pid) = e.pid else { return vec![] };
+    let open = |r: Rules| -> Res<Box<dyn Transport>> { Ok(Box::new(Guard::new(Box::new(Sim::silent()), r))) };
+    (e.open)(&Ctx { vid: e.vid, pid, product: &e.name, descriptor: None, transport: &open, second: &|_, _| None }).unwrap_or_default()
+}
+
 /// Fiche de chaque modèle pris en charge, ouverte sur un faux canal : rien ne touche au matériel.
 pub fn showcase() -> Vec<crate::device::DeviceDesc> {
     let mut v = vec![];
     for e in catalog() {
-        let Some(pid) = e.pid else { continue };
-        let vid = e.vid;
-        let open = |_: Rules| -> Res<Box<dyn Transport>> { Ok(Box::new(Sim::silent())) };
-        let c = Ctx { vid, pid, product: &e.name, descriptor: None, transport: &open, second: &|_, _| None };
-        v.extend((e.open)(&c).into_iter().flatten().map(|d| d.desc().clone()));
+        v.extend(simulate(&e).iter().map(|d| d.desc().clone()));
     }
     for m in logitech::MICE {
         if let Ok(d) = logitech::Logi::open(Box::new(logitech::simulated()), 0xFF, key(logitech::VID, m.pid), Some(m.name)) {
@@ -327,6 +330,12 @@ pub fn detect_demo(permit: &dyn Fn(u16, u16) -> Permit) -> Found {
     // Montre aussi un appareil d'une norme (OPENPERIPH_NORMES=1).
     if std::env::var_os("OPENPERIPH_NORMES").is_some() {
         f.devices.extend(lamparray::demo());
+    }
+    // Pour voir d'autres modèles sur le bureau : OPENPERIPH_AVEC="1038:1a00,03f0:02b5"
+    for k in std::env::var("OPENPERIPH_AVEC").unwrap_or_default().split(',').filter(|k| !k.is_empty()) {
+        if let Some(e) = catalog().iter().find(|e| e.pid.is_some_and(|p| key(e.vid, p) == k)) {
+            f.devices.extend(simulate(e));
+        }
     }
     if std::env::var_os("OPENPERIPH_ESSAI").is_some() {
         f.devices.retain(|d| {

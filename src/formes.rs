@@ -61,6 +61,11 @@ pub fn headset(model: &str) -> Headset {
     }
 }
 
+/// Une barre sous l'écran, plutôt que deux enceintes.
+pub fn soundbar(model: &str) -> bool {
+    any(&model.to_lowercase(), &["leviathan", "katana", "pixelbar", "soundbar", "barre"])
+}
+
 /// Largeur / hauteur d'un tapis.
 pub fn mat(model: &str) -> f32 {
     let n = model.to_lowercase();
@@ -133,8 +138,28 @@ pub fn mouse_leds(names: &[String]) -> Vec<Led> {
         .collect()
 }
 
+/// Enceintes : « Left Speaker 3 » va à gauche ; une barre s'étale sur sa largeur.
+pub fn speaker_leds(names: &[String], cols: usize) -> Vec<Led> {
+    let t = |i: usize, n: usize| if n < 2 { 0.5 } else { i as f32 / (n - 1) as f32 };
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let k = i % cols.max(1);
+            match (n.starts_with("Left"), n.starts_with("Right")) {
+                (true, _) => Led { x: 0.04 + 0.24 * t(k, cols), y: 0.95, name: format!("Gauche {}", k + 1) },
+                (_, true) => Led { x: 0.72 + 0.24 * t(k, cols), y: 0.95, name: format!("Droite {}", k + 1) },
+                _ => Led { x: t(i, names.len()), y: 0.9, name: format!("Lumière {}", i + 1) },
+            }
+        })
+        .collect()
+}
+
 /// Casques : une ou deux lumières par oreille, puis le reste.
 pub fn headset_leds(n: usize) -> Vec<Led> {
+    if n > 4 {
+        return (0..n).map(|i| Led { x: i as f32 / (n - 1) as f32, y: 0.7, name: format!("Lumière {}", i + 1) }).collect();
+    }
     (0..n)
         .map(|i| {
             let left = i % 2 == 0;
