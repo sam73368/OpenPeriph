@@ -2,7 +2,6 @@
 
 use super::barre::{DEVICE, SECTIONS};
 use super::*;
-use crate::alerts::{Alert, Timer, When};
 use crate::ambiances;
 use crate::config::{Config, HotAction};
 
@@ -184,6 +183,11 @@ impl App {
         if Snap(before.clone()).same(now) || std::mem::take(&mut self.jumped) {
             return;
         }
+        // « Annuler » dans le message ne vaut que pour la suppression annoncée.
+        match &mut self.undo_toast {
+            Some((_, ready)) if !*ready => *ready = true,
+            t => *t = None,
+        }
         // Un curseur qu'on glisse ne compte que pour un seul geste.
         if self.changed.elapsed() > Duration::from_millis(900) {
             self.undo.push(Snap(before.clone()));
@@ -204,6 +208,7 @@ impl App {
         self.changed = Instant::now() - Duration::from_secs(5);
         self.open_macro = None;
         self.open_alert = None;
+        self.old_name = None;
         self.say(if back { "Annulé" } else { "Rétabli" });
     }
 
@@ -217,7 +222,8 @@ impl App {
     }
 
     pub(super) fn shortcuts(&mut self, ctx: &egui::Context, s: &mut State) {
-        let busy = self.cap.is_some() || s.keys_test;
+        // Une touche attendue par un réglage, même Échap, ne doit rien faire d'autre.
+        let busy = self.cap.is_some() || s.keys_test || self.draft.as_ref().is_some_and(|d| d.capture.is_some());
         if !busy && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
             self.search = if self.search.is_some() { None } else { Some(Default::default()) };
         }
@@ -355,10 +361,7 @@ impl App {
             // Le moteur prend lui-même le verrou : on attend la fin de l'image.
             Do::Act(a) => self.todo.push(a),
             Do::Timer(m) => {
-                s.timer = Some(Timer::start(m));
-                if !s.cfg.alerts.iter().any(|a| a.on && a.when == When::Minuteur) {
-                    s.cfg.alerts.push(Alert::new(When::Minuteur));
-                }
+                s.start_timer(m);
                 self.say(format!("Minuteur de {m} min démarré"));
             }
             Do::Light(v) => s.cfg.profiles[cur].brightness = v,
@@ -439,8 +442,9 @@ impl App {
                         p.rect_filled(r, 10, RAISED);
                     }
                     p.text(r.left_center() + vec2(22.0, 0.0), Align2::CENTER_CENTER, i.icon, icon_font(16.0), if n == q.row { accent() } else { DIM });
-                    p.text(r.left_center() + vec2(44.0, 0.0), Align2::LEFT_CENTER, &i.name, FontId::proportional(15.0), TEXT);
-                    p.text(r.right_center() - vec2(14.0, 0.0), Align2::RIGHT_CENTER, i.group, FontId::proportional(13.0), DIM);
+                    let g = p.text(r.right_center() - vec2(14.0, 0.0), Align2::RIGHT_CENTER, i.group, FontId::proportional(13.0), DIM);
+                    let name = fitted(p, &i.name, FontId::proportional(15.0), TEXT, g.left() - r.left() - 60.0);
+                    p.galley(pos2(r.left() + 44.0, r.center().y - name.size().y / 2.0), name, TEXT);
                     if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                         chosen = Some(i.run.clone());
                     }

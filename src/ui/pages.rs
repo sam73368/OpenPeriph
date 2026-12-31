@@ -315,7 +315,7 @@ impl App {
         if painted > 0 {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                dim(ui, format!("{painted} touche(s) peinte(s) restent par-dessus l'effet."));
+                dim(ui, many(painted, "touche peinte reste par-dessus l'ambiance.", "touches peintes restent par-dessus l'ambiance."));
                 if ui.button("Voir le clavier").clicked() {
                     self.page = Page::Keyboard;
                 }
@@ -408,7 +408,7 @@ impl App {
                     if ui.add_enabled_ui(!painted.is_empty(), |ui| icon_button(ui, icons::TRASH_2, "Tout effacer")).inner.clicked() {
                         painted.clear();
                     }
-                    dim(ui, format!("{} touche(s) peinte(s)", painted.len()));
+                    dim(ui, if painted.is_empty() { "Aucune touche peinte".into() } else { many(painted.len(), "touche peinte", "touches peintes") });
                 });
             });
         });
@@ -437,7 +437,8 @@ impl App {
             let (r, _) = ui.allocate_exact_size(vec2(270.0, 400.0), Sense::hover());
             draw::table(ui.painter(), r);
             draw::device(ui, r.shrink(12.0).translate(vec2(0.0, -10.0)), v, false);
-            ui.painter().text(pos2(r.center().x, r.bottom() - 24.0), Align2::CENTER_CENTER, &desc.name, FontId::proportional(13.0), DIM);
+            let g = fitted(ui.painter(), &desc.name, FontId::proportional(13.0), DIM, r.width() - 24.0);
+            ui.painter().galley(pos2(r.center().x - g.size().x / 2.0, r.bottom() - 24.0 - g.size().y / 2.0), g, DIM);
             ui.allocate_ui_with_layout(vec2(w - 280.0, 0.0), egui::Layout::top_down(Align::Min), |ui| {
                 card(ui, |ui| {
                     title(ui, "Sensibilité (DPI)");
@@ -492,6 +493,9 @@ impl App {
                                 }
                             }
                         });
+                        if cfg.rate.is_some() && ui.button("Laisser la souris décider").clicked() {
+                            cfg.rate = None;
+                        }
                     });
                 }
                 if desc.host_mode.is_some() {
@@ -531,57 +535,55 @@ impl App {
         }
         use std::sync::atomic::Ordering::Relaxed;
         let on = self.media.preview.load(Relaxed);
-        if let Some(name) = m.cameras.first().map(|c| c.name.clone()) {
-            if on {
-                if let Some(p) = m.picture.as_ref().filter(|_| self.picture.as_ref().is_none_or(|x| x.0 != m.picture_rev)) {
-                    let img = ColorImage::from_rgb([p.width, p.height], &p.rgb);
-                    match &mut self.picture {
-                        Some((rev, t)) => {
-                            t.set(img, TextureOptions::LINEAR);
-                            *rev = m.picture_rev;
-                        }
-                        None => self.picture = Some((m.picture_rev, ui.ctx().load_texture("webcam", img, TextureOptions::LINEAR))),
-                    }
-                }
-                let h = 300.0;
-                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
-                ui.painter().rect_filled(r, 14, Color32::BLACK);
-                match &self.picture {
-                    Some((_, t)) => {
-                        let q = draw::fit(r, t.aspect_ratio());
-                        Image::new(t).paint_at(ui, q);
-                    }
-                    None => {
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, "Ouverture de la webcam…", FontId::proportional(15.0), DIM);
-                    }
-                }
-            }
-            let (i, t) = if on { (icons::SQUARE, "Arrêter l'aperçu") } else { (icons::PLAY, "Voir l'image") };
-            ui.horizontal(|ui| {
-                if icon_button(ui, i, t).clicked() {
-                    if on {
-                        self.media.preview.store(false, Relaxed);
-                        self.picture = None;
-                    } else {
-                        m.error = None;
-                        self.media.start_preview(name);
-                    }
-                }
-                dim(ui, "Une autre application ne peut pas utiliser la webcam en même temps.");
-            });
-        }
         if m.cameras.is_empty() {
             let t = if m.scanned { "Aucune webcam détectée" } else { "Recherche des webcams…" };
             empty(ui, icons::CAMERA, t, "Branche-la, puis clique sur Actualiser.");
             return;
         }
+        let m = &mut *m;
+        if on {
+            if let Some(p) = m.picture.as_ref().filter(|_| self.picture.as_ref().is_none_or(|x| x.0 != m.picture_rev)) {
+                let img = ColorImage::from_rgb([p.width, p.height], &p.rgb);
+                match &mut self.picture {
+                    Some((rev, t)) => {
+                        t.set(img, TextureOptions::LINEAR);
+                        *rev = m.picture_rev;
+                    }
+                    None => self.picture = Some((m.picture_rev, ui.ctx().load_texture("webcam", img, TextureOptions::LINEAR))),
+                }
+            }
+        }
         for (i, cam) in m.cameras.iter_mut().enumerate() {
             card(ui, |ui| {
-                let mut reset = false;
+                let (mut reset, seen) = (false, on && m.filming == cam.name);
                 ui.horizontal(|ui| {
                     title(ui, &cam.name);
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| reset = ui.button("Valeurs par défaut").clicked());
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        reset = !cam.controls.is_empty() && ui.button("Valeurs par défaut").clicked();
+                        let (i, t) = if seen { (icons::SQUARE, "Arrêter l'aperçu") } else { (icons::PLAY, "Voir l'image") };
+                        if icon_button(ui, i, t).on_hover_text("Une autre application ne peut pas utiliser la webcam en même temps").clicked() {
+                            self.picture = None;
+                            m.picture = None;
+                            if seen {
+                                self.media.preview.store(false, Relaxed);
+                            } else {
+                                m.error = None;
+                                m.filming.clone_from(&cam.name);
+                                self.media.start_preview(cam.name.clone());
+                            }
+                        }
+                    });
                 });
+                if seen {
+                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 300.0), Sense::hover());
+                    ui.painter().rect_filled(r, 14, Color32::BLACK);
+                    match &self.picture {
+                        Some((_, t)) => Image::new(t).paint_at(ui, draw::fit(r, t.aspect_ratio())),
+                        None => {
+                            ui.painter().text(r.center(), Align2::CENTER_CENTER, "Ouverture de la webcam…", FontId::proportional(15.0), DIM);
+                        }
+                    }
+                }
                 if cam.controls.is_empty() {
                     dim(ui, "Cette caméra n'offre aucun réglage.");
                 }
@@ -786,7 +788,7 @@ impl App {
                 ui.horizontal(|ui| color_edit(ui, &mut c.mic_color, "voyant micro"));
             }
         });
-        if icon_button(ui, icons::HEADPHONES, "Égaliseur et son 3D du casque").clicked() {
+        if s.devices.iter().any(|d| d.desc.kind == DeviceKind::Headset) && icon_button(ui, icons::HEADPHONES, "Égaliseur et son 3D du casque").clicked() {
             self.go(Page::Headset);
         }
         #[cfg(windows)]
@@ -917,10 +919,14 @@ impl App {
                 }
             }
             if icon_button(ui, icons::PLUS, "Nouveau").clicked() {
-                let n = s.cfg.profiles.len() + 1;
-                s.cfg.profiles.push(Profile { name: format!("Profil {n}"), ..Default::default() });
-                s.cfg.active = n - 1;
+                let name = s.cfg.free_name("Profil", None);
+                s.cfg.profiles.push(Profile { name, ..Default::default() });
+                s.cfg.active = s.cfg.profiles.len() - 1;
                 s.auto_profile = None;
+                self.confirm_delete = false;
+            }
+            if icon_button(ui, icons::FOLDER_OPEN, "Importer").on_hover_text("Un profil reçu, en fichier .toml. Tu peux aussi le glisser dans la fenêtre.").clicked() {
+                self.aside(|| super::outils::Answer::File(platform::pick_profile(), Page::Profiles));
             }
         });
         ui.add_space(8.0);
@@ -934,25 +940,27 @@ impl App {
             title(ui, "Nom");
             let before = p.name.clone();
             let r = ui.add(TextEdit::singleline(&mut p.name).char_limit(28).desired_width(300.0).margin(Margin::symmetric(12, 9)));
-            if r.gained_focus() {
-                self.old_name = before;
+            // Cliquer sur un autre profil termine aussi la saisie : on retient lequel est renommé.
+            if r.changed() && self.old_name.as_ref().is_none_or(|o| o.0 != cur) {
+                self.old_name = Some((cur, before));
             }
-            if r.lost_focus() && !p.name.trim().is_empty() && !self.old_name.is_empty() {
-                // Les macros limitées à ce profil suivent son nouveau nom.
-                s.cfg.macros.iter_mut().filter(|m| m.profile == self.old_name).for_each(|m| m.profile = p.name.clone());
-                self.old_name.clear();
+            if self.old_name.as_ref().is_some_and(|o| o.0 != cur || !r.has_focus()) {
+                self.commit_name(s);
             }
+            let p = &mut s.cfg.profiles[cur];
             ui.add_space(10.0);
             title(ui, "Activer avec un jeu ou une application");
             dim(ui, "Quand un de ces programmes est au premier plan, OpenPeriph passe à ce profil, puis revient au tien.");
             let mut remove = None;
-            ui.horizontal_wrapped(|ui| {
-                for (i, a) in p.apps.iter().enumerate() {
-                    if icon_button(ui, icons::X, a).on_hover_text("Retirer").clicked() {
-                        remove = Some(i);
+            if !p.apps.is_empty() {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, a) in p.apps.iter().enumerate() {
+                        if icon_button(ui, icons::X, a).on_hover_text("Retirer").clicked() {
+                            remove = Some(i);
+                        }
                     }
-                }
-            });
+                });
+            }
             if let Some(i) = remove {
                 p.apps.remove(i);
             }
@@ -1010,7 +1018,7 @@ impl App {
         match action {
             Some(true) => {
                 let mut p = s.cfg.profiles[cur].clone();
-                p.name = format!("{} (copie)", p.name);
+                p.name = s.cfg.free_name(&format!("{} (copie)", p.name.chars().take(20).collect::<String>().trim_end()), None);
                 p.apps.clear();
                 s.cfg.profiles.insert(cur + 1, p);
                 s.cfg.active = cur + 1;
@@ -1020,14 +1028,20 @@ impl App {
                 let p = s.cfg.profiles.remove(cur);
                 s.cfg.active = cur.min(s.cfg.profiles.len() - 1);
                 s.auto_profile = None;
-                self.say(format!("Profil « {} » supprimé", p.name));
+                self.say_undo(format!("Profil « {} » supprimé", p.name));
             }
             None => {}
         }
         card(ui, |ui| {
             switch(ui, &mut s.cfg.settings.auto_profiles, "Changement automatique", "Suivre le programme au premier plan.");
         });
-        dim(ui, "Pour ajouter un profil reçu, glisse son fichier .toml dans la fenêtre.");
+    }
+
+    /// Fin de la saisie d'un nom de profil.
+    pub(super) fn commit_name(&mut self, s: &mut State) {
+        if let Some((i, old)) = self.old_name.take() {
+            s.cfg.rename_profile(i, &old);
+        }
     }
 
     // ------------------------------------------------------------ Réglages
@@ -1055,6 +1069,31 @@ impl App {
             switch(ui, &mut s.cfg.settings.live_accent, "Fenêtre assortie", "Les boutons d'OpenPeriph prennent la couleur de ton éclairage.");
             ui.add_space(4.0);
             let c = &mut s.cfg.settings;
+            setting(ui, "Fluidité des effets", "Plus d'images par seconde utilisent un peu plus le processeur.", |ui| {
+                ComboBox::from_id_salt("fps").selected_text(format!("{} images/s", c.fps)).width(150.0).show_ui(ui, |ui| {
+                    for f in [15, 20, 30, 45, 60] {
+                        ui.selectable_value(&mut c.fps, f, format!("{f} images/s"));
+                    }
+                });
+            });
+            let was = c.motherboard;
+            switch(ui, &mut c.motherboard, "Contrôler la carte mère Gigabyte", "Remplace RGB Fusion. OpenPeriph change seulement les couleurs du moment, jamais la mémoire permanente de la carte.");
+            rescan = c.motherboard != was;
+            switch(ui, &mut c.show_caps, "Voyant Verr. Maj", "La touche change de couleur sur le clavier Apex quand les majuscules sont verrouillées.");
+            if c.show_caps {
+                ui.horizontal(|ui| color_edit(ui, &mut c.caps_color, "voyant maj"));
+            }
+        });
+        card(ui, |ui| {
+            title(ui, "Logiciels en conflit");
+            let c = &mut s.cfg.settings;
+            switch(ui, &mut c.warn_conflicts, "Avertir des logiciels en conflit", "SteelSeries GG, Razer Synapse, G HUB, RGB Fusion, OpenRGB, SignalRGB et d'autres.");
+            switch(ui, &mut c.close_conflicts, "Les fermer tout seul au démarrage", "Seulement dans les trois minutes après l'ouverture d'OpenPeriph, et sans droits d'administrateur. À éviter si tu fais des mises à jour d'appareils avec ces logiciels.");
+        });
+        card(ui, |ui| {
+            title(ui, "Quand le PC ne sert pas");
+            ui.add_space(4.0);
+            let c = &mut s.cfg.settings;
             setting(ui, "Éteindre après une absence", "Les lumières reviennent dès que tu touches la souris ou le clavier.", |ui| {
                 let t = |m: u32| if m == 0 { "Jamais".to_string() } else { format!("{m} minutes") };
                 ComboBox::from_id_salt("veille").selected_text(t(c.idle_minutes)).width(150.0).show_ui(ui, |ui| {
@@ -1063,23 +1102,6 @@ impl App {
                     }
                 });
             });
-            setting(ui, "Fluidité des effets", "Plus d'images par seconde utilisent un peu plus le processeur.", |ui| {
-                ComboBox::from_id_salt("fps").selected_text(format!("{} images/s", c.fps)).width(150.0).show_ui(ui, |ui| {
-                    for f in [15, 20, 30, 45, 60] {
-                        ui.selectable_value(&mut c.fps, f, format!("{f} images/s"));
-                    }
-                });
-            });
-            switch(ui, &mut c.warn_conflicts, "Avertir des logiciels en conflit", "SteelSeries GG, Razer Synapse, G HUB, RGB Fusion, OpenRGB, SignalRGB et d'autres.");
-            switch(ui, &mut c.close_conflicts, "Les fermer tout seul au démarrage", "Seulement dans les trois minutes après l'ouverture d'OpenPeriph, et sans droits d'administrateur. À éviter si tu fais des mises à jour d'appareils avec ces logiciels.");
-            let was = c.motherboard;
-            switch(ui, &mut c.motherboard, "Contrôler la carte mère Gigabyte", "Remplace RGB Fusion. OpenPeriph change seulement les couleurs du moment, jamais la mémoire permanente de la carte.");
-            rescan = c.motherboard != was;
-        });
-        card(ui, |ui| {
-            title(ui, "Quand le PC ne sert pas");
-            ui.add_space(4.0);
-            let c = &mut s.cfg.settings;
             switch(ui, &mut c.dark_end, "Éteindre quand le PC s'arrête", "Tes appareils ne restent plus allumés toute la nuit. Vaut aussi pour un redémarrage.");
             switch(ui, &mut c.dark_sleep, "Éteindre en veille", "Les couleurs reviennent au réveil.");
             switch(ui, &mut c.dark_lock, "Éteindre quand Windows est verrouillé", "Avec Windows + L, par exemple. Tout se rallume quand tu ouvres ta session.");
@@ -1101,13 +1123,6 @@ impl App {
                 }
                 ui.label("Luminosité la nuit");
                 percent(ui, &mut c.night_level, "Luminosité la nuit");
-            }
-        });
-        card(ui, |ui| {
-            let c = &mut s.cfg.settings;
-            switch(ui, &mut c.show_caps, "Voyant Verr. Maj", "La touche change de couleur sur le clavier Apex quand les majuscules sont verrouillées.");
-            if c.show_caps {
-                ui.horizontal(|ui| color_edit(ui, &mut c.caps_color, "voyant maj"));
             }
         });
         self.updates(ui, s);
@@ -1171,7 +1186,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(icon(kind_icon(d.desc.kind), 17.0));
                     ui.label(&d.desc.name);
-                    dim(ui, format!("{}   {} lumière(s)", d.desc.key.to_uppercase(), d.desc.leds.len()));
+                    dim(ui, format!("{}   {}", d.desc.key.to_uppercase(), many(d.desc.leds.len(), "lumière", "lumières")));
                     if s.cfg.approved.iter().any(|k| k == crate::drivers::base(&d.desc.key)) && ui.button("Refaire l'essai").on_hover_text("Si ses couleurs ne sont pas les bonnes").clicked() {
                         again = Some(crate::drivers::base(&d.desc.key).to_string());
                     }

@@ -55,9 +55,11 @@ pub(super) fn kind_name(k: DeviceKind) -> &'static str {
     }
 }
 
-/// Nom sans la marque.
+/// Nom sans la marque, qu'elle soit devant ou derrière.
 pub(super) fn short(v: &DevView) -> &str {
-    v.desc.name.strip_prefix(v.desc.vendor.as_str()).unwrap_or(&v.desc.name).trim()
+    let (n, m) = (v.desc.name.as_str(), v.desc.vendor.as_str());
+    let t = n.strip_prefix(m).or(n.strip_suffix(m)).unwrap_or(n).trim();
+    if t.is_empty() { n } else { t }
 }
 
 impl App {
@@ -126,7 +128,9 @@ impl App {
         let (kind, screen) = v.map_or((kind_of(self.page).unwrap_or(DeviceKind::Other), false), |v| (v.desc.kind, v.desc.screen));
         ui.horizontal(|ui| {
             self.back_button(ui);
-            ui.label(RichText::new(v.map_or(kind_name(kind), short)).font(display(30.0)));
+            // La marque et l'état gardent leur place à côté d'un nom très long.
+            let g = fitted(ui.painter(), v.map_or(kind_name(kind), short), display(30.0), TEXT, (ui.available_width() - 230.0).max(200.0));
+            ui.add(Label::new(g).extend());
             if let Some(v) = v {
                 ui.add_space(4.0);
                 let (t, c) = if v.error.is_some() { ("À vérifier", WARN) } else if s.demo { ("Fictif", WARN) } else { ("Connecté", GOOD) };
@@ -143,13 +147,19 @@ impl App {
     /// Menu réduit : tous les appareils en rangée.
     fn device_strip(&mut self, ui: &mut Ui, s: &State) {
         let mut open = None;
+        // Beaucoup d'appareils : les vignettes maigrissent avant de défiler.
+        let wide = |v: &DevView| (46.0 * draw::aspect(v)).clamp(72.0, 118.0) + 26.0;
+        let all = || s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp);
+        let need = all().map(wide).sum::<f32>() + 98.0 * barre::APART.len() as f32;
+        let gaps = 10.0 * (all().count() + barre::APART.len()) as f32;
+        let k = ((ui.available_width() - gaps) / need).clamp(0.62, 1.0);
         ScrollArea::horizontal().id_salt("appareils").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 let lone = self.is_apart();
-                for v in s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp) {
+                for v in all() {
                     let on = !lone && v.desc.key == self.selected;
-                    let w = (46.0 * draw::aspect(v)).clamp(72.0, 118.0) + 26.0;
+                    let w = wide(v) * k;
                     let r = chip(ui, w, on, short(v));
                     let area = Rect::from_min_max(r.rect.min + vec2(11.0, 8.0), r.rect.max - vec2(11.0, 25.0));
                     let clip = ui.clip_rect();
@@ -161,7 +171,7 @@ impl App {
                     }
                 }
                 for (p, name, i) in barre::APART {
-                    let r = chip(ui, 98.0, self.page == p, name);
+                    let r = chip(ui, 98.0 * k, self.page == p, name);
                     ui.painter().text(r.rect.center() - vec2(0.0, 9.0), Align2::CENTER_CENTER, i, icon_font(22.0), if self.page == p { TEXT } else { DIM });
                     if r.on_hover_text(name).clicked() {
                         self.page = p;
@@ -354,7 +364,8 @@ impl App {
             title(ui, "Fiche");
             let line = |ui: &mut Ui, a: &str, b: String| {
                 ui.horizontal(|ui| {
-                    ui.add_sized([190.0, 20.0], Label::new(RichText::new(a).color(DIM)).halign(Align::Min));
+                    let (r, _) = ui.allocate_exact_size(vec2(200.0, 20.0), Sense::hover());
+                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, a, FontId::proportional(14.5), DIM);
                     ui.label(b);
                 });
             };
@@ -365,7 +376,9 @@ impl App {
                 line(ui, "Éclairage", if b.each { "Touche par touche".into() } else { "Par zones".into() });
             }
             line(ui, "Identifiant USB", v.desc.key.to_uppercase());
-            line(ui, "Temps d'envoi d'une image", format!("{:.1} ms", v.write_ms).replace('.', ","));
+            if v.write_ms > 0.0 {
+                line(ui, "Temps d'envoi d'une image", format!("{:.1} ms", v.write_ms).replace('.', ","));
+            }
             if let Some(h) = &v.health {
                 line(ui, "Liaison", h.replace('.', ","));
             }
@@ -536,8 +549,8 @@ impl App {
 
 /// Vignette de la rangée d'appareils.
 fn chip(ui: &mut Ui, w: f32, on: bool, name: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(name.into(), semi(12.0), TEXT);
-    let (r, resp) = ui.allocate_exact_size(vec2(w.max(g.size().x + 20.0), 80.0), Sense::click());
+    let g = fitted(ui.painter(), name, semi(12.0), TEXT, w - 12.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 80.0), Sense::click());
     resp.widget_info(|| WidgetInfo::selected(Role::Tab, true, on, name));
     let hot = resp.hovered() || resp.has_focus();
     let p = ui.painter();

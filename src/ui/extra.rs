@@ -13,7 +13,7 @@ pub struct Draft {
     base: Onboard,
     new: Onboard,
     /// Bouton qui attend une combinaison de touches.
-    capture: Option<usize>,
+    pub(super) capture: Option<usize>,
     confirm: bool,
 }
 
@@ -381,30 +381,50 @@ impl App {
         }
         card(ui, |ui| {
             title(ui, "Image");
-            dim(ui, "Glisse une image (PNG, JPG, GIF, BMP ou WebP) dans la fenêtre. OpenPeriph la recadre en 128 × 40 et la convertit en noir et blanc.");
+            dim(ui, "OpenPeriph la recadre en 128 × 40 et la convertit en noir et blanc.");
+            ui.horizontal_wrapped(|ui| {
+                if icon_button(ui, icons::IMAGE, "Choisir une image…").clicked() {
+                    self.aside(|| super::outils::Answer::File(crate::platform::pick_image(), Page::Oled));
+                }
+                dim(ui, "ou glisse-la dans la fenêtre");
+            });
         });
     }
 
     /// Fichiers glissés dans la fenêtre : un profil partagé ou une image pour l'écran.
     pub(super) fn dropped(&mut self, ctx: &egui::Context, s: &mut State) {
         let files = ctx.input(|i| i.raw.dropped_files.clone());
-        for f in files.iter().map(|f| f.path()) {
+        let page = self.page;
+        for f in &files {
+            self.receive(s, f.path(), page);
+        }
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("glisser")));
+            let r = ctx.content_rect();
+            p.rect_filled(r, 0, Color32::from_black_alpha(190));
+            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else if self.page == Page::Lights { "Dépose une image : ses couleurs deviennent une ambiance" } else { "Dépose un profil, une ambiance (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
+        }
+    }
+
+    /// Un fichier déposé ou choisi : la page dit à quoi sert une image.
+    pub(super) fn receive(&mut self, s: &mut State, f: &std::path::Path, page: Page) {
+        {
             // Sur la fiche d'un appareil, une image devient sa photo.
-            if self.page == Page::Info && !self.selected.is_empty() && f.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) {
+            if page == Page::Info && !self.selected.is_empty() && f.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) {
                 let k = self.selected.clone();
                 self.use_photo(s, &k, f.to_path_buf());
-                continue;
+                return;
             }
             if f.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::copie::EXT)) {
                 self.page = Page::Settings;
                 self.open_backup(Some(f.to_path_buf()));
-                continue;
+                return;
             }
             let toml = f.extension().is_some_and(|e| e.eq_ignore_ascii_case("toml"));
             // Sur la page Lumières, une image devient une ambiance.
-            if self.page == Page::Lights && !toml {
+            if page == Page::Lights && !toml {
                 self.mood_from(Some(f.to_path_buf()));
-                continue;
+                return;
             }
             let r = if toml {
                 std::fs::read_to_string(f).map_err(|e| e.to_string()).and_then(|t| {
@@ -413,9 +433,10 @@ impl App {
                         s.cfg.effects.retain(|x| x.effect_name != name);
                         s.cfg.effects.push(e);
                         self.page = Page::Lights;
-                        return Ok(format!("Effet « {name} » ajouté à Mes effets"));
+                        return Ok(format!("« {name} » ajoutée à tes ambiances"));
                     }
-                    let p = Profile::import(&t)?;
+                    let mut p = Profile::import(&t)?;
+                    p.name = s.cfg.free_name(&p.name, None);
                     let name = p.name.clone();
                     s.cfg.profiles.push(p);
                     s.cfg.active = s.cfg.profiles.len() - 1;
@@ -423,6 +444,8 @@ impl App {
                     self.page = Page::Profiles;
                     Ok(format!("Profil « {name} » ajouté"))
                 })
+            } else if !s.devices.iter().any(|d| d.desc.screen) {
+                Err("une image va sur la fiche d'un appareil, dans Lumières ou sur un clavier à écran".into())
             } else {
                 crate::oled::from_image(f).and_then(|b| {
                     let dir = crate::config::Config::dir();
@@ -435,13 +458,7 @@ impl App {
                     Ok("Image ajoutée à l'écran".to_string())
                 })
             };
-            self.say(r.unwrap_or_else(|e| format!("Fichier non reconnu : {e}")));
-        }
-        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
-            let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("glisser")));
-            let r = ctx.content_rect();
-            p.rect_filled(r, 0, Color32::from_black_alpha(190));
-            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else if self.page == Page::Lights { "Dépose une image : ses couleurs deviennent une ambiance" } else { "Dépose un profil, un effet (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
+            self.say(r.unwrap_or_else(|e| format!("Fichier non utilisé : {e}")));
         }
     }
 }

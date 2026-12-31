@@ -171,7 +171,7 @@ pub fn search(shared: Shared) {
                 if l.is_empty() && !matches!(code, 0 | 0x8A15_002B | 0x8A15_0014) {
                     s.soft.error = Some(format!("Microsoft n'a pas répondu (code {code:08X}). Vérifie ta connexion, puis réessaie."));
                 } else {
-                    s.note(format!("Logiciels : {} mise(s) à jour", l.len()));
+                    s.note(format!("Logiciels : {}", crate::sante::many(l.len(), "mise à jour", "mises à jour")));
                     s.soft.list = Some(l);
                 }
             }

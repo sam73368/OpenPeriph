@@ -91,7 +91,7 @@ impl App {
                         s.cfg.connected.push(c);
                         s.cfg_rev += 1;
                         s.want_rescan = true;
-                        Some((true, format!("Associé : {n} ampoule(s) de couleur")))
+                        Some((true, format!("Associé : {}", many(n, "ampoule de couleur", "ampoules de couleur"))))
                     }
                     Ok(None) => Some((false, "Le pont attend : appuie sur son bouton rond, puis sur Associer dans les 30 secondes.".into())),
                     Err(e) => Some((false, e.to_string())),
@@ -133,7 +133,7 @@ impl App {
                 if changed {
                     s.want_rescan = true;
                 }
-                dim(ui, "Elles apparaissent aussi dans Éclairage. Quand OpenPeriph se ferme, chaque lumière reprend son état d'avant.");
+                dim(ui, "Elles suivent la page Lumières. Quand OpenPeriph se ferme, chaque lumière reprend son état d'avant.");
             });
         }
         card(ui, |ui| {

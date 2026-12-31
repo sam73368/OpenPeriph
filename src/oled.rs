@@ -115,12 +115,14 @@ impl DrawTarget for Canvas {
 
 /// La petite police couvre le français ; les autres caractères deviennent « ? ».
 fn latin1(s: &str) -> String {
-    s.chars()
+    s.replace('œ', "oe")
+        .replace('Œ', "OE")
+        .replace('…', "...")
+        .chars()
         .map(|c| match c {
             '’' | '‘' => '\'',
             '“' | '”' => '"',
             '–' | '—' => '-',
-            'œ' => 'o',
             c if (c as u32) < 0x100 => c,
             _ => '?',
         })
@@ -128,7 +130,7 @@ fn latin1(s: &str) -> String {
 }
 
 const DAYS: [&str; 7] = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
-const MONTHS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+use crate::sante::MONTHS;
 
 pub fn render(page: OledPage, d: &Data) -> ScreenBits {
     let mut c = Canvas::new();
@@ -138,7 +140,7 @@ pub fn render(page: OledPage, d: &Data) -> ScreenBits {
             c.big(&format!("{:02}:{:02}", n.hour, n.minute), 25, 34.0);
             let day = DAYS[n.weekday as usize % 7];
             let month = MONTHS[(n.month as usize).clamp(1, 12) - 1];
-            c.line(&format!("{day} {} {month}", n.day), 30, &f::FONT_5X8, 0.0);
+            c.line(&format!("{day} {}{} {month}", n.day, if n.day == 1 { "er" } else { "" }), 30, &f::FONT_5X8, 0.0);
         }
         OledPage::Systeme => {
             let mut rows = vec![("CPU", d.cpu / 100.0, format!("{:.0}%", d.cpu)), ("RAM", d.ram, format!("{:.0}%", d.ram * 100.0))];

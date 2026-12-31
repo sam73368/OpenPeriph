@@ -2650,7 +2650,11 @@ mod tests {
 
 /// Fenêtre « Ouvrir » de Windows, limitée aux images. Bloque le fil qui l'appelle.
 pub fn pick_image() -> Option<std::path::PathBuf> {
-    pick(w!("Images"), w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp"), w!("Choisis la photo de ton appareil"), None)
+    pick(w!("Images"), w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp"), w!("Choisis une image"), None)
+}
+
+pub fn pick_profile() -> Option<std::path::PathBuf> {
+    pick(w!("Profils et ambiances OpenPeriph"), w!("*.toml"), w!("Choisis le fichier à ajouter"), None)
 }
 
 pub fn pick_backup() -> Option<std::path::PathBuf> {

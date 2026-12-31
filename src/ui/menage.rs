@@ -5,7 +5,7 @@ use super::*;
 use crate::bilan::{self, Fix};
 use crate::menage::{self, Kind, Node};
 use crate::platform;
-use crate::sante::Level;
+use crate::sante::{many, Level};
 use std::sync::atomic::Ordering::Relaxed;
 
 impl App {
@@ -129,7 +129,7 @@ impl App {
                         }
                     });
                 } else {
-                    setting(ui, &format!("Restes de {}", b.name), &format!("{} dans {} dossier(s), alors qu'il n'est plus installé", bytes(size), t.left.len()), |ui| {
+                    setting(ui, &format!("Restes de {}", b.name), &format!("{} dans {}, alors qu'il n'est plus installé", bytes(size), many(t.left.len(), "dossier", "dossiers")), |ui| {
                         if ui.button("Retirer").clicked() {
                             self.brand_ask = Some(t.brand);
                         }

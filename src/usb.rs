@@ -269,12 +269,12 @@ fn sample() -> Vec<Hub> {
             key: "h1".into(), name: "Prises du PC".into(), ports: 10, bus_powered: false,
             devices: vec![
                 d(1, 0x1038, 0x161c, "SteelSeries Apex 5", "Clavier", Pleine, Pleine, 500, ""),
-                d(2, 0x1532, 0x0c04, "Razer Firefly", "Tapis", Pleine, Pleine, 500, ""),
+                d(2, 0x1532, 0x0c04, "Razer Firefly V2", "Tapis", Pleine, Pleine, 500, ""),
                 d(4, 0x05e3, 0x0610, "Concentrateur USB", "Concentrateur", Haute, Haute, 100, "h2"),
                 d(7, 0x0781, 0x5581, "SanDisk Ultra USB 3.0", "Disque", Haute, Super, 224, ""),
             ],
         },
-        Hub { key: "h2".into(), name: "Concentrateur USB".into(), ports: 4, bus_powered: true, devices: vec![d(1, 0x046d, 0xc332, "Logitech G502", "Souris", Pleine, Pleine, 300, ""), d(2, 0x1038, 0x12aa, "SteelSeries Arctis 5", "Audio", Pleine, Pleine, 200, "")] },
+        Hub { key: "h2".into(), name: "Concentrateur USB".into(), ports: 4, bus_powered: true, devices: vec![d(1, 0x046d, 0xc08b, "Logitech G502 HERO", "Souris", Pleine, Pleine, 300, ""), d(2, 0x1038, 0x12aa, "SteelSeries Arctis 5", "Audio", Pleine, Pleine, 200, "")] },
     ]
 }
 

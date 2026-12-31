@@ -258,6 +258,7 @@ fn glyph(t: &str) -> Option<&'static str> {
         "Ajouter une alerte" => icons::PLUS,
         "Démarrage et fenêtre" => icons::POWER,
         "Lumières" | "Ses lumières" => icons::SUN,
+        "Logiciels en conflit" => icons::TRIANGLE_ALERT,
         "Ta photo" => icons::CAMERA,
         "Fiche" => icons::LINK,
         "Tester une touche" => icons::KEYBOARD,
@@ -268,7 +269,15 @@ fn glyph(t: &str) -> Option<&'static str> {
 }
 
 pub fn dim(ui: &mut Ui, text: impl Into<String>) -> Response {
-    ui.add(Label::new(RichText::new(text.into()).color(DIM).size(13.5)).wrap())
+    let text = text.into();
+    // Au milieu d'une rangée, un texte de plusieurs lignes passerait sous les boutons : il va à la ligne.
+    if ui.layout().is_horizontal() && ui.layout().main_wrap() {
+        let wide = ui.painter().layout_no_wrap(text.clone(), FontId::proportional(13.5), DIM).size().x;
+        if wide > ui.available_size_before_wrap().x {
+            ui.end_row();
+        }
+    }
+    ui.add(Label::new(RichText::new(text).color(DIM).size(13.5)).wrap())
 }
 
 /// Une phrase sous l'onglet : le titre, lui, est déjà dans l'onglet.
@@ -375,11 +384,18 @@ pub fn banner(ui: &mut Ui, color: Color32, i: &str, add: impl FnOnce(&mut Ui)) {
         .inner_margin(Margin::symmetric(14, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(icon(i, 18.0).color(color));
                 add(ui);
             });
         });
+}
+
+/// Texte sur une ligne, coupé par « … » s'il dépasse.
+pub fn fitted(p: &Painter, text: &str, font: FontId, color: Color32, max: f32) -> std::sync::Arc<Galley> {
+    let mut j = text::LayoutJob::simple_singleline(text.into(), font, color);
+    j.wrap = text::TextWrapping::truncate_at_width(max);
+    p.layout_job(j)
 }
 
 pub fn empty(ui: &mut Ui, i: &str, title: &str, help: &str) {
@@ -427,8 +443,11 @@ pub fn graph(ui: &mut Ui, h: &std::collections::VecDeque<f32>, max: f32, color: 
 
 pub fn bytes(n: u64) -> String {
     let g = n as f64 / 1024f64.powi(3);
-    if g >= 1.0 {
-        format!("{g:.1} Go").replace('.', ",")
+    let one = |v: f64, unit: &str| format!("{} {unit}", format!("{v:.1}").trim_end_matches(".0").replace('.', ","));
+    if g >= 1000.0 {
+        one(g / 1024.0, "To")
+    } else if g >= 1.0 {
+        one(g, "Go")
     } else {
         format!("{:.0} Mo", n as f64 / 1024f64.powi(2))
     }

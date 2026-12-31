@@ -112,7 +112,7 @@ fn summary(a: &Action) -> String {
         Action::Texte { text } => format!("écrit « {} »", short(text)),
         Action::Lancer { path } if path.is_empty() => "ouvre un programme".into(),
         Action::Lancer { path } => format!("ouvre {}", short(path)),
-        Action::Suite { steps } => format!("joue {} étape(s)", steps.len()),
+        Action::Suite { steps } => format!("joue {}", many(steps.len(), "étape", "étapes")),
         Action::Commande { action } => HotAction::ALL.iter().find(|x| x.0 == *action).map_or("", |x| x.1).to_lowercase(),
         Action::Rien => "ne fait plus rien".into(),
     }
@@ -227,7 +227,9 @@ impl App {
     /// Le clavier dessiné : touches enfoncées, rôles changés, et choix à la souris.
     fn board(&mut self, ui: &mut Ui, s: &mut State) {
         // Le dessin de ton modèle, avec ses lumières du moment ; sinon, un clavier neutre.
-        let mine = s.devices.iter().find_map(|d| match d.desc.layout {
+        // Avec deux claviers, celui dont on regarde la fiche.
+        let first = |d: &&crate::state::DevView| self.hub && d.desc.key == self.selected;
+        let mine = s.devices.iter().filter(first).chain(s.devices.iter()).find_map(|d| match d.desc.layout {
             DevLayout::Keys(b) if b.keys(false).iter().filter(|k| k.hid != 0).count() > 20 => Some((d, b)),
             _ => None,
         });
@@ -469,6 +471,7 @@ impl App {
                 s.cfg.macros.remove(i);
                 self.open_macro = None;
                 self.stop_capture(s);
+                self.say_undo("La touche a repris sa fonction d'origine");
             } else if let Some(i) = open {
                 self.stop_capture(s);
                 self.open_macro = Some(i);
@@ -772,7 +775,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             if recording {
                 let n = s.captured.iter().filter(|c| c.1).count();
-                ui.label(RichText::new(format!("Enregistrement : {n} touche(s). Tape ta suite.")).color(WARN));
+                ui.label(RichText::new(format!("Enregistrement : {}. Tape ta suite.", many(n, "touche", "touches"))).color(WARN));
                 done = primary(ui, "Terminer").clicked();
                 ui.ctx().request_repaint_after(Duration::from_millis(80));
             } else {

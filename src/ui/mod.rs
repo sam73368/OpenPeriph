@@ -8,6 +8,8 @@ mod icons;
 mod alertes;
 mod appareil;
 mod atelier;
+#[cfg(all(test, not(windows)))]
+mod banc;
 mod barre;
 mod bureau;
 mod catalogue;
@@ -26,6 +28,7 @@ mod widgets;
 use crate::color::Rgb;
 use crate::device::DeviceKind;
 use crate::media::{Cmd, MediaHandle};
+use crate::sante::many;
 use crate::state::{Shared, State};
 use eframe::egui::{self, *};
 use std::time::{Duration, Instant};
@@ -147,7 +150,7 @@ pub struct App {
     new_ip: String,
     new_effect: String,
     /// Nom du profil avant sa modification.
-    old_name: String,
+    old_name: Option<(usize, String)>,
     /// Calque choisi dans la page Éclairage (0 = fond).
     layer: usize,
     open_alert: Option<usize>,
@@ -156,6 +159,10 @@ pub struct App {
     record_timing: bool,
     confirm_delete: bool,
     toast: Option<(String, Instant)>,
+    /// Message qui propose d'annuler, et si son geste est déjà dans l'historique.
+    undo_toast: Option<(Instant, bool)>,
+    /// Nom d'une ambiance gardée, pendant qu'on la renomme.
+    mood_edit: String,
     /// Appareils à essayer dépliés au-dessus du bureau.
     show_pending: bool,
     logo: TextureHandle,
@@ -249,7 +256,7 @@ impl App {
             new_app: String::new(),
             new_ip: String::new(),
             new_effect: String::new(),
-            old_name: String::new(),
+            old_name: None,
             layer: 0,
             open_alert: None,
             open_macro: None,
@@ -257,6 +264,8 @@ impl App {
             record_timing: false,
             confirm_delete: false,
             toast: None,
+            undo_toast: None,
+            mood_edit: String::new(),
             show_pending: false,
             logo: cc.egui_ctx.load_texture("logo", img, TextureOptions::LINEAR),
             volume_hold: None,
@@ -288,12 +297,55 @@ impl App {
         self.toast = Some((t.into(), Instant::now()));
     }
 
+    /// Quelque chose vient d'être supprimé : le message permet de le reprendre.
+    fn say_undo(&mut self, t: impl Into<String>) {
+        let at = Instant::now();
+        self.toast = Some((t.into(), at));
+        self.undo_toast = Some((at, false));
+        // Ce geste compte à part, même juste après un autre.
+        self.changed = at - Duration::from_secs(5);
+    }
+
+    /// Message du haut, quelques secondes.
+    fn show_toast(&mut self, ctx: &egui::Context, s: &mut State) {
+        let Some((t, at)) = &self.toast else { return };
+        let undo = self.undo_toast.is_some_and(|u| u.0 == *at && u.1);
+        let long = if undo { 7.0 } else { 3.0 + t.chars().count() as f32 / 30.0 };
+        if at.elapsed().as_secs_f32() > long {
+            self.toast = None;
+            return;
+        }
+        let max = (ctx.content_rect().width() - 160.0).min(640.0);
+        let mut back = false;
+        Area::new(Id::unique("toast")).anchor(Align2::CENTER_TOP, [0.0, 74.0]).order(Order::Tooltip).show(ctx, |ui| {
+            Frame::new().fill(RAISED).stroke(Stroke::new(1.0, LINE)).corner_radius(12).inner_margin(Margin::symmetric(18, 11)).show(ui, |ui| {
+                let g = ui.painter().layout(t.clone(), FontId::proportional(14.5), TEXT, max);
+                ui.horizontal(|ui| {
+                    ui.add(Label::new(g).extend());
+                    back = undo && ui.add(Button::new(RichText::new("Annuler").font(semi(14.5))).fill(Color32::from_white_alpha(30))).on_hover_cursor(CursorIcon::PointingHand).clicked();
+                });
+            });
+        });
+        if back {
+            self.step_back(s, true);
+        }
+    }
+
     /// Un changement de page arrête les relevés et les confirmations en attente.
     fn page_changed(&mut self, s: &mut State) {
         if self.page == self.last_page {
             return;
         }
+        // Un filtre laissé là cacherait des appareils à la prochaine visite.
+        if self.last_page == Page::Drivers {
+            self.drv_find.clear();
+        }
         self.last_page = self.page;
+        self.commit_name(s);
+        self.new_app.clear();
+        if let Some(d) = &mut self.draft {
+            d.capture = None;
+        }
         if self.page != Page::Lights {
             self.alone = None;
         }
@@ -480,19 +532,12 @@ impl eframe::App for App {
         if self.page != Page::Headset || !shown {
             self.media.tour.store(false, Relaxed);
         }
+        self.show_toast(&ctx, s);
         if s.cfg != before {
             s.touch();
             self.remember(&before, &s.cfg);
         }
-        if let Some((t, at)) = &self.toast {
-            if at.elapsed() < Duration::from_secs(3) {
-                Area::new(Id::unique("toast")).anchor(Align2::CENTER_TOP, [0.0, 74.0]).order(Order::Tooltip).show(&ctx, |ui| {
-                    Frame::new().fill(RAISED).stroke(Stroke::new(1.0, LINE)).corner_radius(12).inner_margin(Margin::symmetric(18, 11)).show(ui, |ui| ui.add(Label::new(t).extend()));
-                });
-            } else {
-                self.toast = None;
-            }
-        }
+        self.jumped = false;
         if shown {
             let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Colors | Page::Info | Page::Keys | Page::Tests) || self.media.preview.load(Relaxed);
             let ms = if live {

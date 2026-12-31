@@ -33,7 +33,7 @@ pub fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-const MONTHS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+pub const MONTHS: [&str; 12] = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 /// « aujourd'hui à 14 h 05 », « hier à 9 h 30 », « le 3 décembre à 22 h 10 ».
 pub fn when_text(at: u64) -> String {
@@ -390,18 +390,24 @@ pub fn app_crashes(events: &[Event]) -> Vec<AppCrash> {
     v
 }
 
+/// « 1 touche », « 3 touches ».
+pub fn many(n: usize, one: &str, more: &str) -> String {
+    format!("{n} {}", if n > 1 { more } else { one })
+}
+
 /// Erreurs que le matériel a signalées à Windows : nombre et explication.
-pub fn hardware(events: &[Event]) -> Vec<(u32, &'static str)> {
-    let count = |ids: &[u32]| events.iter().filter(|e| e.provider == "Microsoft-Windows-WHEA-Logger" && ids.contains(&e.id)).count() as u32;
+pub fn hardware(events: &[Event]) -> Vec<String> {
+    let count = |ids: &[u32]| events.iter().filter(|e| e.provider == "Microsoft-Windows-WHEA-Logger" && ids.contains(&e.id)).count();
     [
-        (count(&[18, 20, 1]), "erreur(s) grave(s) du processeur ou de la carte mère. Retire tout surcadençage et surveille la température."),
-        (count(&[46]), "erreur(s) grave(s) de mémoire vive. Teste les barrettes une par une."),
-        (count(&[17]), "erreur(s) corrigée(s) sur le bus PCI Express. Vérifie que la carte graphique et le SSD sont bien enfoncés."),
-        (count(&[19]), "erreur(s) corrigée(s) par le processeur. Souvent un surcadençage ou une tension trop juste."),
-        (count(&[47]), "erreur(s) corrigée(s) de mémoire vive. Une barrette commence peut-être à faiblir."),
+        (count(&[18, 20, 1]), "erreur grave du processeur ou de la carte mère", "erreurs graves du processeur ou de la carte mère", "Retire tout surcadençage et surveille la température."),
+        (count(&[46]), "erreur grave de mémoire vive", "erreurs graves de mémoire vive", "Teste les barrettes une par une."),
+        (count(&[17]), "erreur corrigée sur le bus PCI Express", "erreurs corrigées sur le bus PCI Express", "Vérifie que la carte graphique et le SSD sont bien enfoncés."),
+        (count(&[19]), "erreur corrigée par le processeur", "erreurs corrigées par le processeur", "Souvent un surcadençage ou une tension trop juste."),
+        (count(&[47]), "erreur corrigée de mémoire vive", "erreurs corrigées de mémoire vive", "Une barrette commence peut-être à faiblir."),
     ]
     .into_iter()
     .filter(|x| x.0 > 0)
+    .map(|(n, one, more, tip)| format!("{}. {tip}", many(n, one, more)))
     .collect()
 }
 
@@ -629,7 +635,7 @@ pub struct Health {
     pub busy: bool,
     pub crashes: Vec<Crash>,
     pub apps: Vec<AppCrash>,
-    pub hardware: Vec<(u32, &'static str)>,
+    pub hardware: Vec<String>,
     pub drivers: Vec<DriverInfo>,
     pub drives: Vec<Drive>,
     pub error: Option<String>,
@@ -949,7 +955,7 @@ mod tests {
         ];
         let a = app_crashes(&e);
         assert_eq!((a.len(), a[0].count, a[0].last), (2, 2, 20));
-        assert_eq!(hardware(&e).len(), 1);
+        assert_eq!(hardware(&e), ["1 erreur corrigée sur le bus PCI Express. Vérifie que la carte graphique et le SSD sont bien enfoncés."]);
         assert_eq!(sys_in("AV_nvlddmkm!unknown_function"), None);
         assert_eq!(sys_in("0x9F_3_IMAGE_rtwlane.sys"), Some("rtwlane.sys".into()));
         assert_eq!(sys_in("ntoskrnl.exe, ntfs.sys"), None);

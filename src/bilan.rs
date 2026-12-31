@@ -56,8 +56,8 @@ pub fn make(s: &State, broken: &[(String, u32)], updates: Option<usize>, conflic
         r.good.push("Aucun plantage en 30 jours".into());
     }
     let mut p = |level, title: String, text: String, fix| r.points.push(Point { level, title, text, fix });
-    for (n, t) in &s.health.hardware {
-        p(Level::Attention, "Le matériel a signalé des erreurs".into(), format!("{n} {t}"), Some(Fix::Sante));
+    for t in &s.health.hardware {
+        p(Level::Attention, "Le matériel a signalé des erreurs".into(), t.clone(), Some(Fix::Sante));
     }
     let bad: Vec<_> = s.health.drives.iter().filter(|d| d.verdict().0 > Level::Bon).collect();
     for d in &bad {

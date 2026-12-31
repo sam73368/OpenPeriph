@@ -335,6 +335,35 @@ impl SavedEffect {
     }
 }
 
+impl Config {
+    /// Nom de profil libre : les macros et les routines s'y réfèrent, deux profils ne le partagent donc pas.
+    pub fn free_name(&self, want: &str, skip: Option<usize>) -> String {
+        let taken = |n: &str| self.profiles.iter().enumerate().any(|(i, p)| Some(i) != skip && p.name == n);
+        let cut = |n: usize| want.trim().chars().take(n).collect::<String>().trim_end().to_string();
+        let base = if want.trim().is_empty() { "Profil".into() } else { cut(28) };
+        if !taken(&base) {
+            return base;
+        }
+        (2..).map(|i| format!("{} {i}", if base == "Profil" { base.clone() } else { cut(24) })).find(|n| !taken(n)).unwrap_or(base)
+    }
+
+    /// Renomme un profil, et tout ce qui le désigne.
+    pub fn rename_profile(&mut self, i: usize, old: &str) {
+        let Some(p) = self.profiles.get(i) else { return };
+        let want = if p.name.trim().is_empty() { old.to_string() } else { p.name.clone() };
+        let new = self.free_name(&want, Some(i));
+        self.profiles[i].name.clone_from(&new);
+        self.macros.iter_mut().filter(|m| !old.is_empty() && m.profile == old).for_each(|m| m.profile.clone_from(&new));
+        for t in self.routines.iter_mut().flat_map(|r| r.then.iter_mut()) {
+            if let crate::routines::Then::Profil { nom } = t {
+                if nom == old {
+                    nom.clone_from(&new);
+                }
+            }
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
@@ -550,6 +579,27 @@ mod tests {
     use super::*;
 
     /// « Chaque appareil à part » des versions 1.0 à 1.9 devient un choix par appareil.
+    #[test]
+    fn un_profil_renomme_reste_unique_et_suivi() {
+        use crate::routines::{Routine, Then, When};
+        let mut c = Config::default();
+        let (old, other) = (c.profiles[0].name.clone(), c.profiles[1].name.clone());
+        c.macros.push(crate::macros::Macro { profile: old.clone(), ..Default::default() });
+        c.routines.push(Routine { on: true, when: When::Verrouille, then: vec![Then::Profil { nom: old.clone() }] });
+        c.profiles[0].name.clone_from(&other);
+        c.rename_profile(0, &old);
+        let new = c.profiles[0].name.clone();
+        assert_eq!(new, format!("{other} 2"));
+        assert_eq!((&c.macros[0].profile, &c.routines[0].then[0]), (&new, &Then::Profil { nom: new.clone() }));
+        // Un nom vide reprend l'ancien.
+        c.profiles[0].name = "  ".into();
+        c.rename_profile(0, &new);
+        assert_eq!(c.profiles[0].name, new);
+        let n = c.free_name("Un nom qui a exactement 28 c", None);
+        c.profiles[1].name.clone_from(&n);
+        assert!(c.free_name(&n, None).chars().count() <= 28 && c.free_name(&n, None) != n);
+    }
+
     #[test]
     fn reprend_les_eclairages_separes() {
         let c = Config::parse("[[profiles]]\nname = \"A\"\nsync = false\n[profiles.devices.\"046d:c08b\"]\ndpi = 800\n[[profiles]]\nname = \"B\"\nsync = true\n[profiles.devices.\"046d:c08b\"]\ndpi = 900\n").unwrap();

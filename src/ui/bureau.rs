@@ -58,7 +58,7 @@ pub(super) fn tile(ui: &mut Ui, size: Vec2, name: &str, l: &Lighting, inp: &effe
     mood(ui, r, 15.0, l, inp, on || hot);
     let p = ui.painter();
     // Pastille sombre sous le nom.
-    let g = p.layout_no_wrap(name.into(), semi(if size.y < 80.0 { 13.0 } else { 14.0 }), Color32::WHITE);
+    let g = fitted(p, name, semi(if size.y < 80.0 { 13.0 } else { 14.0 }), Color32::WHITE, r.width() - 26.0);
     let b = Rect::from_min_size(r.left_bottom() + vec2(8.0, -8.0 - g.size().y - 8.0), g.size() + vec2(18.0, 8.0));
     p.rect_filled(b.intersect(r.shrink(4.0)), 9, Color32::from_black_alpha(150));
     p.with_clip_rect(r.shrink(6.0).intersect(p.clip_rect())).galley(b.min + vec2(9.0, 4.0), g, Color32::WHITE);
@@ -162,7 +162,7 @@ impl App {
             let hot = hit.is_some_and(|h| h.0 == *i);
             let t = ui.ctx().animate_bool_responsive(resp.id.with(i), hot);
             let bad = v.error.is_some();
-            let name = v.desc.name.strip_prefix(v.desc.vendor.as_str()).unwrap_or(&v.desc.name).trim();
+            let name = super::appareil::short(v);
             let text = if bad { format!("{name} : à vérifier") } else { name.to_string() };
             let mut job = egui::text::LayoutJob::simple_singleline(text, semi(13.5), if bad { WARN } else { TEXT });
             // Un nom trop long ne passe pas sur celui du voisin.
@@ -171,7 +171,11 @@ impl App {
             let g = p.layout_job(job);
             // Toujours visible, sous l'appareil ; plus vive au survol.
             let y = (r.bottom() + 4.0).min(scene.bottom() - 34.0);
-            let b = Rect::from_center_size(pos2(r.center().x, y + 2.0), g.size() + vec2(22.0, 10.0));
+            let size = g.size() + vec2(22.0, 10.0);
+            // Au bord du bureau, l'étiquette reste entière.
+            let half = size.x / 2.0 + 6.0;
+            let x = r.center().x.min(scene.right() - half).max(scene.left() + half);
+            let b = Rect::from_center_size(pos2(x, y + 2.0), size);
             p.rect_filled(b, 11, Color32::from_black_alpha(120 + (90.0 * t) as u8));
             if t > 0.02 {
                 p.rect_stroke(b, 11, Stroke::new(1.5, accent().gamma_multiply(t)), StrokeKind::Inside);
@@ -315,8 +319,13 @@ impl App {
                 if icon_button(ui, icons::SLIDERS_HORIZONTAL, "Composer").on_hover_text("Effets, calques et zones").clicked() {
                     self.compose = true;
                 }
-                let kept = s.cfg.effects.iter().any(|e| e.lighting == s.cfg.profiles[cur].lighting);
-                if !kept && icon_button(ui, icons::HEART, "Garder").on_hover_text("L'ajouter à tes ambiances").clicked() {
+                let kept = s.cfg.effects.iter().position(|e| e.lighting == s.cfg.profiles[cur].lighting);
+                if let Some(i) = kept {
+                    self.kept_menu(ui, s, i);
+                }
+                // Une ambiance d'origine est déjà dans la liste.
+                let stock = ambiances::ALL.iter().any(|a| a.lighting() == s.cfg.profiles[cur].lighting);
+                if kept.is_none() && !stock && icon_button(ui, icons::HEART, "Garder").on_hover_text("L'ajouter à tes ambiances").clicked() {
                     let base = name.clone().or(self.surprise.as_ref().map(|x| x.0.clone())).unwrap_or_else(|| "Mon ambiance".into());
                     let mut n = base.clone();
                     let mut i = 2;
@@ -367,6 +376,46 @@ impl App {
         if let Some(l) = pick {
             self.wear(s, l);
         }
+    }
+
+    /// Renommer, partager ou retirer l'ambiance gardée qui est affichée.
+    fn kept_menu(&mut self, ui: &mut Ui, s: &mut State, i: usize) {
+        let b = icon_button(ui, icons::PENCIL, "Modifier").on_hover_text("Renommer, partager ou retirer cette ambiance");
+        if b.clicked() {
+            self.mood_edit.clone_from(&s.cfg.effects[i].effect_name);
+        }
+        egui::Popup::menu(&b).close_behavior(PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            ui.set_min_width(240.0);
+            let r = ui.add(TextEdit::singleline(&mut self.mood_edit).hint_text("Nom de l'ambiance").char_limit(28).desired_width(220.0).margin(Margin::symmetric(12, 9)));
+            let name = self.mood_edit.trim().to_string();
+            let taken = s.cfg.effects.iter().enumerate().any(|(j, e)| j != i && e.effect_name == name);
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            let can = !name.is_empty() && !taken && name != s.cfg.effects[i].effect_name;
+            if taken {
+                ui.label(RichText::new("Une autre ambiance a déjà ce nom.").color(WARN).size(13.0));
+            }
+            let rename = ui.add_enabled_ui(can, |ui| icon_button(ui, icons::CHECK, "Renommer")).inner.clicked();
+            if can && (rename || enter) {
+                let old = std::mem::replace(&mut s.cfg.effects[i].effect_name, name.clone());
+                for t in s.cfg.routines.iter_mut().flat_map(|r| r.then.iter_mut()) {
+                    if let crate::routines::Then::Ambiance { nom, .. } = t {
+                        if *nom == old {
+                            nom.clone_from(&name);
+                        }
+                    }
+                }
+                ui.close();
+            }
+            if icon_button(ui, icons::UPLOAD, "Partager").on_hover_text("Crée un fichier à envoyer à un ami").clicked() {
+                self.share_mood(&s.cfg.effects[i].clone());
+                ui.close();
+            }
+            if icon_button(ui, icons::TRASH_2, "Retirer de tes ambiances").clicked() {
+                let e = s.cfg.effects.remove(i);
+                self.say_undo(format!("« {} » retirée", e.effect_name));
+                ui.close();
+            }
+        });
     }
 
     /// Rappelle quels appareils ne suivent pas l'ambiance du bureau.

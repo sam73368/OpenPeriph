@@ -148,12 +148,25 @@ impl App {
         }
     }
 
-    /// Effets gardés. Un clic remplace l'effet en cours, calques compris.
+    /// Écrit une ambiance dans un fichier et montre où il est.
+    pub(super) fn share_mood(&mut self, e: &SavedEffect) {
+        match e.export() {
+            Ok(f) => {
+                self.say("Fichier créé");
+                if let Some(d) = f.parent() {
+                    platform::open_path(d);
+                }
+            }
+            Err(m) => self.say(m),
+        }
+    }
+
+    /// Ambiances gardées. Un clic remplace celle en cours, calques compris.
     pub(super) fn saved_effects(&mut self, ui: &mut Ui, saved: &mut Vec<SavedEffect>, l: &mut Lighting) {
         card(ui, |ui| {
-            title(ui, "Mes effets");
+            title(ui, "Tes ambiances");
             if saved.is_empty() {
-                dim(ui, "Garde un effet et ses calques pour le reprendre dans un autre profil ou l'envoyer à un ami. Pour en ajouter un, dépose son fichier dans la fenêtre.");
+                dim(ui, "Garde ce que tu composes, calques compris, pour le reprendre dans un autre profil ou l'envoyer à un ami. Pour en ajouter une, dépose son fichier dans la fenêtre.");
             }
             let (mut remove, mut share) = (None, None);
             for (i, e) in saved.iter().enumerate() {
@@ -171,26 +184,19 @@ impl App {
                 });
             }
             if let Some(e) = share.and_then(|i| saved.get(i)) {
-                match e.export() {
-                    Ok(f) => {
-                        self.say("Fichier créé");
-                        if let Some(d) = f.parent() {
-                            platform::open_path(d);
-                        }
-                    }
-                    Err(m) => self.say(m),
-                }
+                self.share_mood(e);
             }
             if let Some(i) = remove {
-                saved.remove(i);
+                let e = saved.remove(i);
+                self.say_undo(format!("« {} » retirée", e.effect_name));
             }
             ui.horizontal(|ui| {
-                ui.add(TextEdit::singleline(&mut self.new_effect).hint_text("Nom de l'effet").char_limit(28).desired_width(220.0).margin(Margin::symmetric(12, 9)));
-                if ui.add_enabled_ui(!self.new_effect.trim().is_empty(), |ui| icon_button(ui, icons::SAVE, "Garder l'effet affiché")).inner.clicked() {
+                ui.add(TextEdit::singleline(&mut self.new_effect).hint_text("Nom de l'ambiance").char_limit(28).desired_width(220.0).margin(Margin::symmetric(12, 9)));
+                if ui.add_enabled_ui(!self.new_effect.trim().is_empty(), |ui| icon_button(ui, icons::SAVE, "Garder")).inner.clicked() {
                     let name = std::mem::take(&mut self.new_effect).trim().to_string();
                     saved.retain(|e| e.effect_name != name);
                     saved.push(SavedEffect { effect_name: name.clone(), lighting: l.clone() });
-                    self.say(format!("« {name} » gardé"));
+                    self.say(format!("« {name} » gardée"));
                 }
             });
         });

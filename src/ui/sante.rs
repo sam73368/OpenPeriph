@@ -3,7 +3,7 @@
 use super::*;
 use crate::ecran::{self, Screen};
 use crate::platform;
-use crate::sante::{self, Crash, Drive, DriveKind, Kind, Level};
+use crate::sante::{self, many, Crash, Drive, DriveKind, Kind, Level};
 use crate::usb;
 
 pub(super) fn color(l: Level) -> Color32 {
@@ -72,9 +72,9 @@ impl App {
         if !s.health.hardware.is_empty() {
             card(ui, |ui| {
                 title(ui, "Ce que le matériel a signalé");
-                for (n, t) in &s.health.hardware {
+                for t in &s.health.hardware {
                     ui.separator();
-                    ui.add(Label::new(format!("{n} {t}")).wrap());
+                    ui.add(Label::new(t).wrap());
                 }
             });
         }
@@ -213,8 +213,8 @@ impl App {
                             ecran::post(ecran::Cmd::Level(p));
                         }
                     }
-                    dim(ui, "Une routine peut le faire à l'heure de ton choix, et une touche peut monter ou baisser l'écran.");
                 });
+                dim(ui, "Une routine peut le faire à l'heure de ton choix, et une touche peut monter ou baisser l'écran.");
             });
         }
         for i in 0..s.screens.list.len() {
@@ -391,7 +391,7 @@ impl App {
                     dim(ui, match up {
                         Some((_, d)) if h.bus_powered => format!("sur le port {}, alimenté par le PC", d.port),
                         Some((_, d)) => format!("sur le port {}, avec sa propre alimentation", d.port),
-                        None => format!("{free} libre(s) sur {}", h.ports),
+                        None => format!("{} sur {}", many(free as usize, "libre", "libres"), h.ports),
                     });
                 });
                 for d in &h.devices {
@@ -463,7 +463,7 @@ fn drive(ui: &mut Ui, d: &Drive) {
     t.extend(d.hours.map(|h| format!("{} en marche", hours(h))));
     t.extend(d.written.map(|w| format!("{} écrits", bytes(w))));
     if d.kind == DriveKind::Hdd && d.read {
-        t.push(format!("{} secteur(s) remplacé(s)", d.replaced));
+        t.push(many(d.replaced as usize, "secteur remplacé", "secteurs remplacés"));
     }
     dim(ui, t.join("   "));
 }

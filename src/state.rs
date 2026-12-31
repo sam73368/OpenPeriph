@@ -317,6 +317,15 @@ impl State {
     pub fn current(&self) -> usize {
         self.auto_profile.unwrap_or(self.cfg.active).min(self.cfg.profiles.len().saturating_sub(1))
     }
+    /// Démarre un minuteur, et garde de quoi annoncer sa fin.
+    pub fn start_timer(&mut self, minutes: u32) {
+        use crate::alerts::{Alert, Timer, When};
+        self.timer = Some(Timer::start(minutes));
+        if !self.cfg.alerts.iter().any(|a| a.on && a.when == When::Minuteur) {
+            self.cfg.alerts.push(Alert::new(When::Minuteur));
+            self.touch();
+        }
+    }
     pub fn touch(&mut self) {
         self.cfg_rev += 1;
     }

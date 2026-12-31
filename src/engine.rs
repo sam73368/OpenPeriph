@@ -769,7 +769,7 @@ fn render_loop(shared: Shared) {
                 if let Some(t) = &mut s.trial {
                     t.until = None;
                     t.error = t.error.take().or(err);
-                    done = format!("Essai terminé : {} image(s) acceptée(s), {} refusée(s)", t.sent, t.refused);
+                    done = format!("Essai terminé : {}, {}", crate::sante::many(t.sent as usize, "image acceptée", "images acceptées"), crate::sante::many(t.refused as usize, "refusée", "refusées"));
                 }
                 s.note(done);
                 s.want_rescan = true;
@@ -951,7 +951,10 @@ pub fn act(shared: &Shared, a: HotAction) {
         HotAction::MicroCoupe => media::post(media::Cmd::ToggleMic),
         HotAction::SortieSuivante => media::post(media::Cmd::NextOutput),
         HotAction::Minuteur => {
-            s.timer = if s.timer.is_some() { None } else { Some(alerts::Timer::start(s.cfg.timer)) };
+            if s.timer.take().is_none() {
+                let m = s.cfg.timer;
+                s.start_timer(m);
+            }
             return;
         }
         HotAction::EcranPlus => return crate::ecran::post(crate::ecran::Cmd::Step(10)),

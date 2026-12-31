@@ -439,7 +439,7 @@ pub fn ole_date(d: f64) -> Option<Date> {
 }
 
 pub fn date_text(d: Date) -> String {
-    format!("{:04}-{:02}-{:02}", d.0, d.1, d.2)
+    format!("{}{} {} {}", d.2, if d.2 == 1 { "er" } else { "" }, crate::sante::MONTHS[(d.1 as usize).clamp(1, 12) - 1], d.0)
 }
 
 /// Explication des erreurs les plus courantes du Gestionnaire de périphériques.
@@ -650,7 +650,7 @@ pub fn demo() -> (Vec<Found>, Vec<Offer>) {
         ..Default::default()
     };
     let devices = vec![
-        f("NVIDIA GeForce RTX 3070", "Display", "NVIDIA", "32.0.15.6094", (2026, 8, 14), "PCI\\VEN_10DE&DEV_2484&SUBSYS_404C1458&REV_A1", 0),
+        f("NVIDIA GeForce RTX 4070", "Display", "NVIDIA", "32.0.15.6094", (2026, 8, 14), "PCI\\VEN_10DE&DEV_2484&SUBSYS_404C1458&REV_A1", 0),
         f("Realtek PCIe 2.5GbE Family Controller", "Net", "Realtek", "10.68.815.2023", (2023, 8, 15), "PCI\\VEN_10EC&DEV_8125&SUBSYS_E0001458&REV_05", 0),
         f("MediaTek Wi-Fi 6E MT7922", "Net", "MediaTek, Inc.", "3.4.0.1329", (2025, 8, 4), "PCI\\VEN_14C3&DEV_0616&SUBSYS_E0C614C3&REV_00", 0),
         f("Realtek High Definition Audio", "MEDIA", "Realtek", "6.0.9927.1", (2025, 11, 4), "HDAUDIO\\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_1458A0C3", 0),
@@ -659,7 +659,7 @@ pub fn demo() -> (Vec<Found>, Vec<Offer>) {
         f("SteelSeries Apex 5", "Keyboard", "Microsoft", "10.0.26100.1", (2006, 6, 21), "USB\\VID_1038&PID_161C&REV_0129&MI_00", 0),
         f("SteelSeries Arctis 5", "MEDIA", "Microsoft", "10.0.26100.1", (2006, 6, 21), "USB\\VID_1038&PID_12AA&REV_0119&MI_00", 0),
         f("G502 HERO Gaming Mouse", "Mouse", "Logitech", "2026.4.0.1", (2026, 4, 2), "USB\\VID_046D&PID_C08B&REV_2703&MI_00", 0),
-        f("Razer Goliathus Extended Chroma", "Mouse", "Razer Inc", "6.2.9200.16545", (2024, 3, 12), "USB\\VID_1532&PID_0C02&REV_0200&MI_00", 0),
+        f("Razer Firefly V2", "Mouse", "Razer Inc", "6.2.9200.16545", (2024, 3, 12), "USB\\VID_1532&PID_0C04&REV_0200&MI_00", 0),
     ];
     let o = |n: u8, title: &str, maker: &str, class: &str, hw: &str, date: Date, size: u64| Offer {
         id: format!("{n:08x}-0000-4000-8000-000000000000"),

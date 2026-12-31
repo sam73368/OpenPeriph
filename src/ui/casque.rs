@@ -156,7 +156,7 @@ impl App {
             title(ui, &if t.dark { format!("{} : fonctionne-t-il toujours normalement ?", t.name) } else { format!("{} : qu'as-tu vu ?", t.name) });
             match &t.error {
                 Some(e) => {
-                    ui.add(Label::new(RichText::new(format!("L'appareil a refusé {} message(s) : {e}", t.refused.max(1))).color(WARN)).wrap());
+                    ui.add(Label::new(RichText::new(format!("L'appareil a refusé {} : {e}", many(t.refused.max(1) as usize, "message", "messages"))).color(WARN)).wrap());
                 }
                 None if !t.dark => {
                     dim(ui, format!("{} messages envoyés, aucun refus.", t.sent));
@@ -333,7 +333,8 @@ impl App {
             let p = &mut s.cfg.profiles[cur].sound;
             ui.add_enabled_ui(p.on, |ui| {
                 let mut on = p.sidetone.is_some();
-                switch(ui, &mut on, "Entendre sa propre voix", "Retour du micro dans le casque, pour ne pas parler trop fort.");
+                let help = if p.on { "Retour du micro dans le casque, pour ne pas parler trop fort." } else { "Active d'abord l'égaliseur : la puce du casque s'occupe des deux." };
+                switch(ui, &mut on, "Entendre sa propre voix", help);
                 if on != p.sidetone.is_some() {
                     p.sidetone = on.then_some(0.3);
                 }

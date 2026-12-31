@@ -1,6 +1,5 @@
 //! Routines : « quand ceci arrive, fais cela ».
 
-use crate::alerts::Timer;
 use crate::effects::Lighting;
 use crate::media::{self, Cmd};
 use crate::platform::{self, Now};
@@ -215,7 +214,7 @@ fn apply(s: &mut State, t: &Then) -> Option<Later> {
         }
         Then::Lumieres { allumees } => s.lights_on = *allumees,
         Then::Luminosite { niveau } => s.cfg.profiles[cur].brightness = *niveau as f32 / 100.0,
-        Then::Minuteur { minutes } => s.timer = Some(Timer::start(*minutes)),
+        Then::Minuteur { minutes } => s.start_timer(*minutes),
         Then::Sortie { nom } => return Some(Later::Sound(Cmd::Output(nom.clone()))),
         Then::Volume { niveau } => return Some(Later::Sound(Cmd::Master(*niveau as f32 / 100.0))),
         Then::Micro { coupe } => return Some(Later::Sound(Cmd::Mic(*coupe))),

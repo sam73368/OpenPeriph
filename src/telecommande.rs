@@ -164,7 +164,10 @@ fn order(s: &mut State, v: &Value) -> Result<After, ()> {
         "micro" => return Ok(After::Act(HotAction::MicroCoupe)),
         "sortie" => return Ok(After::Act(HotAction::SortieSuivante)),
         "minuteur" => {
-            s.timer = n.filter(|n| *n >= 1.0).map(|n| crate::alerts::Timer::start(n as u32));
+            match n.filter(|n| *n >= 1.0) {
+                Some(n) => s.start_timer(n as u32),
+                None => s.timer = None,
+            }
             return Ok(After::Nothing);
         }
         "verrouiller" => return Ok(After::Lock),

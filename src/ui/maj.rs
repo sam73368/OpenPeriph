@@ -72,7 +72,7 @@ impl App {
                 Status::Checking => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        dim(ui, "Question posée à GitHub…");
+                        dim(ui, "Recherche sur GitHub…");
                     });
                 }
                 Status::UpToDate => {
@@ -116,7 +116,10 @@ impl App {
                     dim(ui, "Cette copie d'OpenPeriph ne sait pas où chercher : le projet n'est pas encore publié sur GitHub. Quand il le sera, écris son nom ici.");
                 }
             }
-            ui.add(TextEdit::singleline(&mut s.cfg.settings.repo).hint_text("ton-nom/openperiph").desired_width(260.0).margin(Margin::symmetric(12, 9)));
+            // Utile seulement à une copie compilée à la main, ou qui suit un autre dépôt.
+            if !s.cfg.settings.repo.is_empty() || update::repo("").is_none() {
+                ui.add(TextEdit::singleline(&mut s.cfg.settings.repo).hint_text("ton-nom/openperiph").desired_width(260.0).margin(Margin::symmetric(12, 9)));
+            }
         });
     }
 }

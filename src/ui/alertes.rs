@@ -2,7 +2,7 @@
 
 use super::atelier::{zone_editor, zone_text};
 use super::*;
-use crate::alerts::{self, Alert, Style, Timer, When};
+use crate::alerts::{self, Alert, Style, When};
 
 const STYLES: [(Style, &str); 3] = [(Style::Pulser, "Pulser"), (Style::Clignoter, "Clignoter"), (Style::Fixe, "Rester allumée")];
 
@@ -35,10 +35,8 @@ impl App {
                     ui.label(RichText::new("ou").color(DIM));
                     ui.add(DragValue::new(&mut s.cfg.timer).range(1..=600).suffix(" min"));
                     if primary(ui, "Démarrer").clicked() {
-                        s.timer = Some(Timer::start(s.cfg.timer));
-                        if !s.cfg.alerts.iter().any(|a| a.on && a.when == When::Minuteur) {
-                            s.cfg.alerts.push(Alert::new(When::Minuteur));
-                        }
+                        let m = s.cfg.timer;
+                        s.start_timer(m);
                     }
                 });
             }
@@ -137,6 +135,7 @@ impl App {
         if let Some(i) = remove {
             s.cfg.alerts.remove(i);
             self.open_alert = None;
+            self.say_undo("Alerte supprimée");
         }
         card(ui, |ui| {
             title(ui, "Ajouter une alerte");

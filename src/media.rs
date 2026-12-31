@@ -5,7 +5,7 @@ use crate::platform::{self, Camera, Endpoint, Media, Picture, Session};
 use crate::state::Shared;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -70,6 +70,8 @@ pub struct View {
     pub sessions: Vec<Session>,
     pub picture: Option<Picture>,
     pub picture_rev: u64,
+    /// Webcam dont on montre l'image.
+    pub filming: String,
     pub mic_level: f32,
     /// Son spatial actif sur la sortie par défaut.
     pub spatial: Option<bool>,
@@ -82,6 +84,9 @@ pub struct MediaHandle {
     tx: Sender<Cmd>,
     pub view: Arc<Mutex<View>>,
     pub preview: Arc<AtomicBool>,
+    /// Numéro du dernier aperçu demandé, et verrou de celui qui tourne : jamais deux à la fois.
+    turn: Arc<AtomicU32>,
+    filming: Arc<Mutex<()>>,
     pub mic_test: Arc<AtomicBool>,
     pub tour: Arc<AtomicBool>,
 }
@@ -216,22 +221,25 @@ impl MediaHandle {
                 }
             }
         });
-        Self { tx, view, preview: Default::default(), mic_test: Default::default(), tour: Default::default() }
+        Self { tx, view, preview: Default::default(), turn: Default::default(), filming: Default::default(), mic_test: Default::default(), tour: Default::default() }
     }
 
     /// Allume l'aperçu de la webcam dans son propre fil.
     pub fn start_preview(&self, name: String) {
-        if self.preview.swap(true, Relaxed) {
-            return;
-        }
-        let (on, view) = (self.preview.clone(), self.view.clone());
+        let mine = self.turn.fetch_add(1, Relaxed) + 1;
+        self.preview.store(true, Relaxed);
+        let (on, view, turn, one) = (self.preview.clone(), self.view.clone(), self.turn.clone(), self.filming.clone());
         std::thread::spawn(move || {
-            let run = on.clone();
-            let r = platform::camera_preview(&name, &move || run.load(Relaxed), &mut |p| {
+            // L'aperçu d'avant finit de libérer sa webcam.
+            let _one = one.lock().unwrap_or_else(|e| e.into_inner());
+            let r = platform::camera_preview(&name, &|| on.load(Relaxed) && turn.load(Relaxed) == mine, &mut |p| {
                 let mut g = view.lock().unwrap();
                 g.picture = Some(p);
                 g.picture_rev += 1;
             });
+            if turn.load(Relaxed) != mine {
+                return;
+            }
             on.store(false, Relaxed);
             let mut g = view.lock().unwrap();
             g.picture = None;

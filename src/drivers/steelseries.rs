@@ -463,7 +463,7 @@ impl Device for Arctis5 {
         } else if t.missed >= t.images.min(5) && t.ms == 0.0 {
             format!("ne répond pas ({} images)", t.images)
         } else {
-            format!("répond en {:.1} ms, {} silence(s) sur {} images", t.ms, t.missed, t.images)
+            format!("répond en {:.1} ms, {} sur {} images", t.ms, crate::sante::many(t.missed as usize, "silence", "silences"), t.images)
         })
     }
 

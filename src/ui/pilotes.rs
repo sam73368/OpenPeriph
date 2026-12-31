@@ -70,7 +70,7 @@ impl App {
             };
             let offers = crate::sources::merge(wu, r.offers, &devs);
             let mut s = shared.lock();
-            s.note(format!("Pilotes : {} proposition(s), {} appareil(s) comparé(s){}", offers.len(), r.checked.len(), if r.failed.is_empty() { String::new() } else { format!(" ; sans réponse : {}", r.failed.join(" ; ")) }));
+            s.note(format!("Pilotes : {}, {}{}", many(offers.len(), "proposition", "propositions"), many(r.checked.len(), "appareil comparé", "appareils comparés"), if r.failed.is_empty() { String::new() } else { format!(" ; sans réponse : {}", r.failed.join(" ; ")) }));
             (s.hub.devices, s.hub.offers, s.hub.checked, s.hub.failed, s.hub.busy) = (devs, Some(offers), r.checked, r.failed, None);
             ctx.request_repaint();
         });
@@ -334,6 +334,14 @@ impl App {
         });
         let q = self.drv_find.to_lowercase();
         let fits = |d: &Device| q.is_empty() || q.split_whitespace().all(|w| format!("{} {} {} {}", d.name, d.maker, d.vendor.map_or("", |v| v.name), d.group.name()).to_lowercase().contains(w));
+        if !q.is_empty() && !s.hub.devices.iter().any(&fits) {
+            card(ui, |ui| {
+                ui.label(format!("Aucun appareil ne correspond à « {} ».", self.drv_find.trim()));
+                if ui.button("Tout montrer").clicked() {
+                    self.drv_find.clear();
+                }
+            });
+        }
         for g in [None, Some(Group::Graphics), Some(Group::Network), Some(Group::Sound), Some(Group::Peripheral), Some(Group::Storage), Some(Group::Board), Some(Group::Other)] {
             // Les appareils en erreur d'abord, dans leur propre carte.
             let list: Vec<(usize, &Device)> = s.hub.devices.iter().enumerate().filter(|(_, d)| fits(d) && if let Some(g) = g { d.problem == 0 && d.group == g } else { d.problem != 0 }).collect();

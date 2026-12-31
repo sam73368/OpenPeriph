@@ -16,6 +16,8 @@ use std::sync::{Arc, Mutex};
 pub(super) enum Answer {
     Mood(Result<Option<(String, crate::effects::Lighting)>, String>),
     Saved(Result<Option<PathBuf>, String>),
+    /// Fichier choisi, et la page qui l'attend.
+    File(Option<PathBuf>, Page),
     Opened(Result<Option<Backup>, String>),
 }
 
@@ -101,6 +103,7 @@ impl App {
             }
             Answer::Saved(Ok(Some(f))) => self.say(format!("Enregistré : {}", f.display())),
             Answer::Opened(Ok(Some(b))) => self.restore = Some(b),
+            Answer::File(Some(f), page) => self.receive(s, &f, page),
             Answer::Mood(Err(e)) | Answer::Saved(Err(e)) | Answer::Opened(Err(e)) => self.say(format!("Impossible : {e}")),
             _ => {}
         }
@@ -350,6 +353,7 @@ impl App {
         if let Some(i) = remove {
             s.cfg.routines.remove(i);
             self.open_routine = None;
+            self.say_undo("Routine supprimée");
         }
         card(ui, |ui| {
             title(ui, "Ajouter une routine");
@@ -715,7 +719,8 @@ impl App {
     pub(super) fn games(&mut self, ui: &mut Ui, s: &mut State) {
         page_header(ui, "Ta vie et tes munitions sur les touches, quand le jeu sait les donner. OpenPeriph ne lit jamais la mémoire d'un jeu.");
         card(ui, |ui| {
-            switch(ui, &mut s.cfg.games.on, "Jeux en direct", "Le jeu parle à OpenPeriph sur ce PC seulement. Rien ne passe par Internet.");
+            let help = if s.cfg.games.on { "Le jeu parle à OpenPeriph sur ce PC seulement. Rien ne passe par Internet." } else { "Pour Counter-Strike 2, Dota 2, League of Legends et les jeux compatibles SteelSeries GameSense. Le jeu parle à OpenPeriph sur ce PC seulement." };
+            switch(ui, &mut s.cfg.games.on, "Jeux en direct", help);
             if !s.cfg.games.on {
                 return;
             }

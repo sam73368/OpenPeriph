@@ -2,7 +2,7 @@
 //! ou à la demande, il se réduit aux icônes et les onglets passent en haut de la page.
 
 use super::*;
-use crate::sante::{self, Level};
+use crate::sante::{self, many, Level};
 
 type Entry = (Page, &'static str);
 
@@ -48,11 +48,15 @@ impl Spot {
     pub fn at(page: Page) -> Self {
         Self { page, device: String::new(), hub: false, compose: false }
     }
+
+    /// Même endroit, ou la même page notée avant que son appareil soit trouvé.
+    fn leads_to(&self, here: &Self) -> bool {
+        self.page == here.page && self.compose == here.compose && (self.device.is_empty() || self.device == here.device)
+    }
 }
 
 /// Ce qu'une page de Mon PC a trouvé : gravité, phrase, et nombre de choses à faire.
 pub(super) fn status(p: Page, s: &State) -> Option<(Level, String, usize)> {
-    let many = |n: usize, one: &str, more: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {more}") };
     let later = |busy: bool| (Level::Inconnu, if busy { "Recherche en cours…" } else { "Pas encore vérifié" }.to_string(), 0);
     Some(match p {
         Page::Health if !s.health.ready => (Level::Inconnu, "Lecture des journaux…".into(), 0),
@@ -136,7 +140,7 @@ impl App {
         ui.add_space(6.0);
         self.search_button(ui, w, rail);
         ui.add_space(8.0);
-        let foot = if rail { 140.0 } else { 100.0 };
+        let foot = if rail { 140.0 } else if s.demo { 126.0 } else { 100.0 };
         ScrollArea::vertical().id_salt("menu").max_height(ui.available_height() - foot).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_width(w);
             for (i, t) in SECTIONS.iter().enumerate() {
@@ -299,7 +303,9 @@ impl App {
             let pic = Rect::from_center_size(pos2(r.left() + 33.0, r.center().y), vec2(40.0, 28.0));
             let clip = ui.clip_rect();
             ui.set_clip_rect(pic.expand(5.0).intersect(clip));
-            draw::device(ui, draw::fit(pic, draw::aspect(v)), v, s.cfg.settings.iso_keyboard);
+            // Le halo du tapis déborde de son dessin : il lui faut plus de marge.
+            let room = if v.desc.kind == DeviceKind::Mousepad { pic.shrink2(vec2(6.0, 4.0)) } else { pic };
+            draw::device(ui, draw::fit(room, draw::aspect(v)), v, s.cfg.settings.iso_keyboard);
             ui.set_clip_rect(clip);
             let hot = resp.hovered() || resp.has_focus();
             let bad = v.error.is_some();
@@ -433,7 +439,7 @@ impl App {
     }
 
     // ------------------------------------------------------------- Historique
-    fn spot(&self) -> Spot {
+    pub(super) fn spot(&self) -> Spot {
         let lone = !self.in_device() || APART.iter().any(|a| a.0 == self.page);
         Spot { page: self.page, device: if lone { String::new() } else { self.selected.clone() }, hub: self.hub && !lone, compose: self.compose && self.page == Page::Lights }
     }
@@ -442,6 +448,10 @@ impl App {
     pub(super) fn track(&mut self) {
         let now = self.spot();
         if now == self.here {
+            return;
+        }
+        if self.here.page == now.page && self.here.compose == now.compose && !self.here.device.is_empty() && now.device.is_empty() {
+            // Les appareils sont relus : le même revient dans un instant.
             return;
         }
         if self.travelled {
@@ -459,6 +469,13 @@ impl App {
         self.recent.insert(0, now.page);
         self.recent.truncate(6);
         self.here = now;
+        // Un retour qui ramène au même endroit ne servirait à rien.
+        while self.past.last().is_some_and(|x| x.leads_to(&self.here)) {
+            self.past.pop();
+        }
+        while self.next.last().is_some_and(|x| x.leads_to(&self.here)) {
+            self.next.pop();
+        }
     }
 
     /// Page précédente ou suivante.

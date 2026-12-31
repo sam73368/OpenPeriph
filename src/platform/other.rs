@@ -338,6 +338,9 @@ pub fn driver_copies() -> Vec<crate::pilotes::Copy> {
 pub fn driver_back(_b: &crate::pilotes::Back) -> u32 {
     crate::pilotes::NOT_FOUND
 }
+pub fn pick_profile() -> Option<std::path::PathBuf> {
+    std::env::var_os("OPENPERIPH_PROFIL").map(Into::into)
+}
 pub fn pick_backup() -> Option<std::path::PathBuf> {
     std::env::var_os("OPENPERIPH_SAUVEGARDE").map(Into::into)
 }
