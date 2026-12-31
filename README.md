@@ -8,7 +8,7 @@ SteelSeries GG, Razer Synapse et Logitech G HUB pour les fonctions ci-dessous.
 ajoutes, sur ton réseau local, et la recherche de nouvelles versions sur GitHub, une fois par jour (désactivable). La recherche
 de pilotes, seulement quand tu la demandes, interroge NVIDIA, AMD, Intel et Microsoft : elle leur envoie le modèle des puces, rien d'autre. La recherche de logiciels passe par winget, de Microsoft. La télécommande, éteinte par défaut, ne répond qu'au réseau de la maison.
 
-![OpenPeriph : le bureau, la page du clavier, le casque et les modèles pris en charge](docs/apercu.png)
+![OpenPeriph : le bureau, la vue d'ensemble du PC, la page du clavier et la recherche](docs/apercu.png)
 
 ## Télécharger
 
@@ -32,7 +32,8 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Ta photo à la place du dessin :** prends ton appareil en photo, place les lumières dessus, et elles brillent en direct. Le fond uni
   s'efface tout seul. La photo reste sur ton PC.
 - **20 ambiances en un clic**, plus « Surprends-moi », qui en invente une nouvelle à chaque fois. La fenêtre s'accorde aux lumières.
-- **Recherche (Ctrl + K) et annulation (Ctrl + Z) :** tape « aurore », « dpi 1600 » ou « minuteur 10 ».
+- **Six sections, un seul menu :** Bureau, Lumières, Son, Automatismes, Mon PC et Réglages (Ctrl + 1 à 6). Une seule se déplie à la fois, et le menu se réduit aux icônes. Les boutons de côté de la souris, ou Alt + flèches, reviennent à la page précédente.
+- **Recherche (Ctrl + K) et annulation (Ctrl + Z) :** tape « aurore », « dpi 1600 », « minuteur 10 » ou le nom d'un réglage : la page s'ouvre dessus.
 - **Éclairage :** 24 effets, synchronisés sur tout le bureau. Chaque appareil peut garder ses propres couleurs, ou rester éteint. Jusqu'à 6 calques, chacun sur une
   partie du bureau ou quelques touches. Effets partageables par fichier. Mode nuit.
 - **Clavier :** couleur de chaque touche, voyants Verr. Maj et micro coupé.
@@ -153,7 +154,7 @@ lumières des écrans et des portables d'autres marques.
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.15.0 && git push origin v1.15.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.16.0 && git push origin v1.16.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher

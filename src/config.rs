@@ -113,6 +113,8 @@ pub struct Settings {
     pub warn_conflicts: bool,
     /// La fenêtre prend la couleur des lumières.
     pub live_accent: bool,
+    /// Menu réduit aux icônes.
+    pub rail: bool,
     /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
     pub close_conflicts: bool,
     pub host_mode: bool,
@@ -156,6 +158,7 @@ impl Default for Settings {
             restore_cameras: true,
             warn_conflicts: true,
             live_accent: true,
+            rail: false,
             close_conflicts: false,
             host_mode: false,
             headset: Default::default(),

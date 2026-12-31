@@ -86,6 +86,15 @@ pub struct App {
     /// Page Lumières : atelier complet plutôt que la galerie.
     compose: bool,
     search: Option<recherche::Search>,
+    /// Section ouverte du menu, et celles qui sont dépliées.
+    fold: (usize, [bool; 6]),
+    /// Pages visitées, avant et après celle-ci.
+    past: Vec<barre::Spot>,
+    next: Vec<barre::Spot>,
+    here: barre::Spot,
+    travelled: bool,
+    /// Dernières pages ouvertes, pour la recherche.
+    recent: Vec<Page>,
     undo: Vec<recherche::Snap>,
     redo: Vec<recherche::Snap>,
     changed: Instant,
@@ -198,6 +207,12 @@ impl App {
             last_page: page,
             compose: std::env::var_os("OPENPERIPH_COMPOSER").is_some(),
             search: None,
+            fold: (usize::MAX, [false; 6]),
+            past: vec![],
+            next: vec![],
+            here: barre::Spot::at(page),
+            travelled: false,
+            recent: vec![],
             undo: vec![],
             redo: vec![],
             changed: Instant::now() - Duration::from_secs(5),
@@ -389,9 +404,13 @@ impl eframe::App for App {
         }
         draw::backdrop(&ctx.layer_painter(LayerId::background()), ctx.content_rect(), &self.air);
 
-        Panel::top("barre").exact_size(64.0).frame(Frame::new().inner_margin(Margin::symmetric(20, 0))).show_separator_line(false).show(ui, |ui| self.top_bar(ui, s));
+        let rail = self.is_rail(&ctx, s);
+        let (w, side) = if rail { (barre::RAIL, 10) } else { (barre::WIDE, 12) };
+        let glass = Frame::new().fill(Color32::from_black_alpha(96)).inner_margin(Margin::symmetric(side, 0));
+        let menu = Panel::left(if rail { "rail" } else { "menu" }).exact_size(w).resizable(false).frame(glass).show_separator_line(false).show(ui, |ui| self.side(ui, s, rail));
+        ui.painter().vline(menu.response.rect.right(), menu.response.rect.y_range(), Stroke::new(1.0, Color32::from_white_alpha(14)));
         if self.page == Page::Home {
-            CentralPanel::default().frame(Frame::new()).show(ui, |ui| self.home(ui, s));
+            CentralPanel::default().frame(Frame::new()).show(ui, |ui| self.home(ui, s, rail));
         } else {
             CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 26, right: 12, top: 6, bottom: 0 })).show(ui, |ui| {
                 ScrollArea::vertical().id_salt((self.page as u8, self.compose)).auto_shrink([false, false]).show(ui, |ui| {
@@ -404,7 +423,7 @@ impl eframe::App for App {
                             ui.spacing_mut().item_spacing.x = 10.0;
                             ui.set_width(w);
                             self.banners(ui, s);
-                            if self.in_device() { self.device_head(ui, s) } else { self.sub_tabs(ui) }
+                            if self.in_device() { self.device_head(ui, s, rail) } else { self.head(ui, rail) }
                             match self.page {
                                 Page::Home => {}
                                 Page::Lights if self.compose => self.lights(ui, s),
@@ -443,6 +462,8 @@ impl eframe::App for App {
             });
         }
         self.search_window(&ctx, s);
+        self.choose_device(s);
+        self.track();
         self.page_changed(s);
 
         self.dropped(&ui.ctx().clone(), s);

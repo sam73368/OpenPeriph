@@ -755,7 +755,7 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         row.extend(mic.map(|v| (v, None, aspect(v) * 0.92)));
         row.extend(split.map(|v| (v, Some(true), PAIR_ASPECT / 2.0 * 0.86)));
         // Les boutons en haut à gauche gardent leur place.
-        let left = if split.is_some() { 0.075 * w } else { 0.0 };
+        let left = if split.is_some() { 0.05 * w } else { 0.0 };
         let (wide, tall) = (0.68 * w - left, 0.54 * h);
         let sum: f32 = row.iter().map(|x| x.2).sum();
         let unit = (wide / sum).min(tall);

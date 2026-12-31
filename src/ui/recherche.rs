@@ -1,6 +1,6 @@
 //! Recherche (Ctrl + K) et retour en arrière (Ctrl + Z).
 
-use super::barre::{DEVICE, GEAR, TABS};
+use super::barre::{DEVICE, SECTIONS};
 use super::*;
 use crate::alerts::{Alert, Timer, When};
 use crate::ambiances;
@@ -16,6 +16,8 @@ pub struct Search {
 #[derive(Clone)]
 enum Do {
     Go(Page),
+    /// Un réglage précis dans une page.
+    Find(Page, &'static str),
     Device(String),
     Mood(usize),
     Mine(usize),
@@ -36,6 +38,69 @@ struct Item {
     words: String,
     run: Do,
 }
+
+/// Réglages qu'on peut chercher par leur nom : page, titre tel qu'il est écrit, autres mots.
+const FINDS: &[(Page, &str, &str)] = &[
+    (Page::Settings, "Démarrer avec Windows", "autostart ouverture session"),
+    (Page::Settings, "Démarrer discrètement", "caché réduit horloge"),
+    (Page::Settings, "Garder OpenPeriph actif quand je ferme la fenêtre", "quitter fermer barre des tâches"),
+    (Page::Settings, "Fenêtre assortie", "couleur boutons thème accent"),
+    (Page::Settings, "Éteindre après une absence", "veille inactivité minutes lumières"),
+    (Page::Settings, "Fluidité des effets", "images par seconde fps"),
+    (Page::Settings, "Avertir des logiciels en conflit", "gg synapse ghub"),
+    (Page::Settings, "Les fermer tout seul au démarrage", "conflit fermer gg synapse ghub"),
+    (Page::Settings, "Contrôler la carte mère Gigabyte", "rgb fusion aorus"),
+    (Page::Settings, "Éteindre quand le PC s'arrête", "lumières fermer nuit allumé"),
+    (Page::Settings, "Éteindre en veille", "lumières sommeil"),
+    (Page::Settings, "Éteindre quand Windows est verrouillé", "lumières session"),
+    (Page::Settings, "Baisser les lumières la nuit", "soir heure luminosité"),
+    (Page::Settings, "Voyant Verr. Maj", "majuscules caps lock"),
+    (Page::Settings, "Mises à jour", "nouvelle version openperiph"),
+    (Page::Settings, "Vérifier une fois par jour", "mise à jour automatique"),
+    (Page::Settings, "Sauvegarde complète", "exporter importer copie restaurer"),
+    (Page::Audio, "Sorties", "haut-parleur volume casque"),
+    (Page::Audio, "Micros", "volume tester niveau"),
+    (Page::Audio, "Applications", "volume mélangeur discord spotify sortie par application"),
+    (Page::Audio, "Voyant de micro coupé", "muet mute clavier"),
+    (Page::Headset, "Égaliseur du casque", "basses aigus voix eq"),
+    (Page::Headset, "Entendre sa propre voix", "retour micro sidetone"),
+    (Page::Headset, "Son 3D (surround 7.1)", "spatial atmos dts"),
+    (Page::Mouse, "Sensibilité (DPI)", "vitesse souris"),
+    (Page::Mouse, "Fréquence d'interrogation", "hz polling"),
+    (Page::Mouse, "Boutons et DPI enregistrés dans la souris", "mémoire g502"),
+    (Page::Keyboard, "Pinceau", "peindre couleur touche"),
+    (Page::Keyboard, "Peindre un groupe", "wasd flèches"),
+    (Page::Keyboard, "Clavier avec une touche à gauche du Z", "iso azerty canadien"),
+    (Page::Oled, "Pages, dans l'ordre", "petit écran horloge musique"),
+    (Page::Camera, "Remettre mes réglages au démarrage", "webcam garder"),
+    (Page::Keys, "Touches changées", "remapper reprogrammer"),
+    (Page::Keys, "Tester une touche", "clavier muette"),
+    (Page::Keys, "Raccourcis d'OpenPeriph", "hotkey commande"),
+    (Page::Keys, "Copier du texte à l'écran", "ocr capture lire image"),
+    (Page::Profiles, "Changement automatique", "application jeu premier plan"),
+    (Page::Alerts, "Minuteur", "pomodoro compte à rebours"),
+    (Page::Alerts, "Ajouter une alerte", "notification"),
+    (Page::Routines, "Ajouter une routine", "automatiser quand"),
+    (Page::Games, "Tes jeux", "steam brancher"),
+    (Page::Remote, "Télécommande", "téléphone qr"),
+    (Page::Drivers, "Revenir à un ancien pilote", "restaurer annuler désinstaller"),
+    (Page::Software, "Au démarrage de Windows", "programmes lents désactiver autostart"),
+    (Page::Health, "État des disques", "smart ssd usure température"),
+    (Page::Health, "M'avertir d'un plantage ou d'un disque qui faiblit", "alerte"),
+    (Page::Clean, "Logiciels qu'OpenPeriph remplace", "désinstaller synapse ghub gg"),
+    (Page::Clean, "Où part la place", "gros dossiers espace disque"),
+    (Page::Usb, "Économie d'énergie USB", "suspension coupure"),
+    (Page::Usb, "Derniers branchements", "historique débranché"),
+    (Page::Tests, "Écran", "pixels morts"),
+    (Page::Tests, "Souris", "double clic fréquence"),
+    (Page::Pc, "Processeur", "cpu charge"),
+    (Page::Pc, "Carte graphique", "gpu température"),
+    (Page::Pc, "Mémoire vive", "ram"),
+    (Page::Pc, "Réseau", "débit internet"),
+    (Page::Net, "Ajouter une lumière", "wled hue govee"),
+    (Page::Help, "Journal", "erreurs"),
+    (Page::Help, "Appareils reconnus", "liste usb"),
+];
 
 /// Minuscules sans accents : « éclairage » se trouve en tapant « ecl ».
 fn fold(t: &str) -> String {
@@ -108,6 +173,11 @@ impl Snap {
     }
 }
 
+/// Nom de la page où se trouve un réglage.
+fn place(p: Page) -> &'static str {
+    SECTIONS.iter().flat_map(|t| t.pages.iter().map(move |x| (x.0, if x.1.is_empty() { t.name } else { x.1 }))).chain(DEVICE.iter().copied()).find(|x| x.0 == p).map_or("", |x| x.1)
+}
+
 impl App {
     /// À appeler après chaque image : retient l'état d'avant un geste.
     pub(super) fn remember(&mut self, before: &Config, now: &Config) {
@@ -165,7 +235,23 @@ impl App {
             if self.page == Page::Lights && self.compose {
                 self.compose = false;
             } else {
-                self.page = Page::Home;
+                self.go(Page::Home);
+            }
+        }
+        // Alt + flèches et boutons de côté de la souris : comme dans un navigateur.
+        if self.mouse_test.is_none() {
+            let (back, next) = ctx.input_mut(|i| {
+                let side = |b| i.pointer.button_clicked(b);
+                let (a, b) = (side(PointerButton::Extra1), side(PointerButton::Extra2));
+                (a | i.consume_key(Modifiers::ALT, Key::ArrowLeft) | i.consume_key(Modifiers::NONE, Key::BrowserBack), b | i.consume_key(Modifiers::ALT, Key::ArrowRight))
+            });
+            if back || next {
+                self.travel(back);
+            }
+        }
+        for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6].into_iter().enumerate() {
+            if ctx.input_mut(|x| x.consume_key(Modifiers::COMMAND, k)) {
+                self.go(SECTIONS[i].pages[0].0);
             }
         }
     }
@@ -204,18 +290,21 @@ impl App {
             Page::Catalog => "modèles pris en charge liste marque razer logitech steelseries corsair",
             Page::Help => "rapport journal essai usb problème",
         };
-        for (tab, pages) in TABS {
-            for (p, name) in pages {
-                add(icons::ARROW_RIGHT, if name.is_empty() { tab.to_string() } else { name.to_string() }, "Aller à", words(*p), Do::Go(*p));
+        for t in &SECTIONS {
+            for (p, name) in t.pages {
+                add(t.icon, if name.is_empty() { t.name } else { *name }.to_string(), if name.is_empty() { "Page" } else { t.name }, words(*p), Do::Go(*p));
             }
         }
         for d in s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp) {
             add(kind_icon(d.desc.kind), d.desc.name.clone(), "Appareil", appareil::kind_name(d.desc.kind), Do::Device(d.desc.key.clone()));
         }
-        for (p, name) in DEVICE.iter().chain(GEAR) {
-            add(icons::ARROW_RIGHT, name.to_string(), "Aller à", words(*p), Do::Go(*p));
+        for (p, name) in DEVICE {
+            add(icons::ARROW_RIGHT, name.to_string(), "Bureau", words(*p), Do::Go(*p));
         }
-        add(icons::SLIDERS_HORIZONTAL, "Composer un éclairage".into(), "Aller à", "calque effet zone", Do::Compose);
+        for (p, name, more) in FINDS {
+            add(icons::SLIDERS_HORIZONTAL, name.to_string(), place(*p), more, Do::Find(*p, name));
+        }
+        add(icons::SLIDERS_HORIZONTAL, "Composer un éclairage".into(), "Lumières", "calque effet zone", Do::Compose);
         for (i, e) in s.cfg.effects.iter().enumerate() {
             add(icons::HEART, e.effect_name.clone(), "Tes ambiances", "", Do::Mine(i));
         }
@@ -242,13 +331,20 @@ impl App {
     fn run(&mut self, s: &mut State, d: Do) {
         let cur = s.current();
         match d {
-            Do::Go(p) => (self.page, self.hub) = (p, false),
+            Do::Go(p) => self.go(p),
+            Do::Find(p, name) => {
+                self.go(p);
+                seek(&self.ctx, name);
+            }
             Do::Device(k) => {
                 if let Some(d) = s.devices.iter().find(|d| d.desc.key == k) {
                     self.open_device(&d.desc, None);
                 }
             }
-            Do::Compose => (self.page, self.compose) = (Page::Lights, true),
+            Do::Compose => {
+                self.go(Page::Lights);
+                self.compose = true;
+            }
             Do::Mood(i) => self.wear(s, ambiances::ALL[i].lighting()),
             Do::Mine(i) => self.wear(s, s.cfg.effects[i].lighting.clone()),
             Do::Surprise => self.surprise(s),
@@ -286,6 +382,19 @@ impl App {
         let Some(mut q) = self.search.take() else { return };
         let mut items: Vec<(usize, Item)> = self.items(s).into_iter().filter_map(|i| Some((score(&q.text, &i.name, &i.words)?, i))).collect();
         items.sort_by_key(|x| x.0);
+        // Rien de tapé : les dernières pages ouvertes d'abord, sans celle où l'on est.
+        if q.text.trim().is_empty() {
+            let when = |i: &Item| match i.run {
+                Do::Go(p) if p != self.page => self.recent.iter().position(|r| *r == p),
+                _ => None,
+            };
+            items.sort_by_key(|x| when(&x.1).unwrap_or(usize::MAX));
+            for x in &mut items {
+                if when(&x.1).is_some() {
+                    x.1.icon = icons::CLOCK;
+                }
+            }
+        }
         if let Some((name, run)) = numbered(&q.text) {
             items.insert(0, (0, Item { icon: icons::ZAP, name, group: "Commande", words: String::new(), run }));
         }
@@ -305,7 +414,7 @@ impl App {
         Area::new(Id::unique("recherche")).order(Order::Tooltip).anchor(Align2::CENTER_TOP, [0.0, 90.0]).show(ctx, |ui| {
             Frame::new().fill(CARD).stroke(Stroke::new(1.0, LINE)).corner_radius(16).inner_margin(Margin::same(10)).show(ui, |ui| {
                 ui.set_width(560.0f32.min(screen.width() - 60.0));
-                let r = ui.add(TextEdit::singleline(&mut q.text).hint_text("Une page, une ambiance, « minuteur 10 », « dpi 1600 »…").font(FontId::proportional(18.0)).frame(Frame::NONE).margin(Margin::symmetric(12, 10)).desired_width(f32::INFINITY));
+                let r = ui.add(TextEdit::singleline(&mut q.text).hint_text("Une page, un réglage, une ambiance, « minuteur 10 »…").font(FontId::proportional(18.0)).frame(Frame::NONE).margin(Margin::symmetric(12, 10)).desired_width(f32::INFINITY));
                 if !q.opened {
                     r.request_focus();
                     q.opened = true;
@@ -357,6 +466,26 @@ mod tests {
         assert_eq!(score("vert", "Aurore boréale", "vert nord"), Some(3));
         assert_eq!(score("aurore jaune", "Aurore boréale", "vert"), None);
         assert_eq!(score("", "Souris", ""), Some(0));
+    }
+
+    /// Un réglage renommé dans une page doit l'être aussi dans la recherche.
+    #[test]
+    fn chaque_reglage_cherche_existe() {
+        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs")].concat();
+        for (p, name, _) in FINDS {
+            let ok = src.lines().any(|l| l.contains(&format!("\"{name}\"")) && (l.contains("title(") || l.contains("switch(") || l.contains("setting(") || l.contains("for (")));
+            assert!(ok, "« {name} » n'est plus dans la page {p:?}");
+            assert!(!place(*p).is_empty());
+        }
+    }
+
+    #[test]
+    fn trouve_un_reglage_par_un_autre_mot() {
+        let best = |q: &str| FINDS.iter().filter_map(|f| Some((score(q, f.1, f.2)?, f.1))).min().map(|x| x.1);
+        assert_eq!(best("fps"), Some("Fluidité des effets"));
+        assert_eq!(best("egaliseur"), Some("Égaliseur du casque"));
+        assert_eq!(best("ocr"), Some("Copier du texte à l'écran"));
+        assert_eq!(best("pixels morts"), Some("Écran"));
     }
 
     #[test]

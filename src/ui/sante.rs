@@ -42,7 +42,6 @@ impl App {
         if s.health.ready {
             s.health.warn = None;
         }
-        self.review_card(ui, s);
         self.crash_card(ui, s);
         card(ui, |ui| {
             title(ui, "État des disques");
@@ -83,6 +82,16 @@ impl App {
             switch(ui, &mut s.cfg.health.warn, "M'avertir d'un plantage ou d'un disque qui faiblit", "OpenPeriph regarde au démarrage, puis toutes les six heures. Le message s'affiche sur le bureau.");
         });
         dim(ui, "Tout vient des journaux de Windows et des relevés que les disques tiennent eux-mêmes, sur 30 jours. Un disque peut aussi tomber en panne sans prévenir : garde toujours une copie de tes fichiers.");
+    }
+
+    /// Mon PC s'ouvre : lire ce qui se lit sur place, sans réseau ni administrateur.
+    pub(super) fn look_around(&mut self, s: &State) {
+        if !s.health.ready && !s.health.busy {
+            self.reread_health();
+        }
+        if !s.usb.read && !s.usb.busy {
+            self.later.push(Box::new(|sh| usb::read(&sh)));
+        }
     }
 
     fn reread_health(&mut self) {

@@ -274,11 +274,11 @@ impl App {
                         Some(Fix::Pilotes) => Page::Drivers,
                         Some(Fix::Logiciels) => Page::Software,
                         Some(Fix::Menage) => Page::Clean,
-                        // Le détail est juste en dessous.
-                        Some(Fix::Sante) | None => return,
+                        Some(Fix::Sante) => Page::Health,
+                        None => return,
                     };
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Régler").clicked() {
+                        if ui.button(if p.fix == Some(Fix::Sante) { "Voir" } else { "Régler" }).clicked() {
                             self.page = page;
                         }
                     });

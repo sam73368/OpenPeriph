@@ -786,6 +786,9 @@ impl App {
                 ui.horizontal(|ui| color_edit(ui, &mut c.mic_color, "voyant micro"));
             }
         });
+        if icon_button(ui, icons::HEADPHONES, "Égaliseur et son 3D du casque").clicked() {
+            self.go(Page::Headset);
+        }
         #[cfg(windows)]
         if icon_button(ui, icons::SETTINGS, "Paramètres de son de Windows").clicked() {
             platform::open_path(std::path::Path::new("ms-settings:sound"));
@@ -794,6 +797,9 @@ impl App {
 
     // -------------------------------------------------------------- Mon PC
     pub(super) fn pc(&mut self, ui: &mut Ui, s: &mut State) {
+        self.look_around(s);
+        self.review_card(ui, s);
+        self.pc_tiles(ui, s);
         let st = &s.stats;
         let big = |ui: &mut Ui, v: String, unit: &str| {
             ui.horizontal(|ui| {

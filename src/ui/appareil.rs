@@ -63,7 +63,22 @@ pub(super) fn short(v: &DevView) -> &str {
 impl App {
     /// Pages qui appartiennent toujours à un appareil, et celles qu'on a ouvertes depuis lui.
     pub(super) fn in_device(&self) -> bool {
-        matches!(self.page, Page::Keyboard | Page::Oled | Page::Mouse | Page::Colors | Page::Info | Page::Camera | Page::Net) || self.hub && matches!(self.page, Page::Keys | Page::Headset)
+        matches!(self.page, Page::Keyboard | Page::Oled | Page::Mouse | Page::Colors | Page::Info | Page::Headset | Page::Camera | Page::Screens | Page::Net) || self.hub && self.page == Page::Keys
+    }
+
+    /// Webcam, écrans et maison : sur le bureau, mais sans fiche d'appareil.
+    fn is_apart(&self) -> bool {
+        barre::APART.iter().any(|a| a.0 == self.page)
+    }
+
+    /// Passe à un autre appareil en gardant le même onglet quand il l'a aussi.
+    pub(super) fn swap_device(&mut self, d: &crate::device::DeviceDesc) {
+        let keep = match self.page {
+            Page::Info => Some(Page::Info),
+            Page::Colors | Page::Keyboard if d.key != self.selected => Some(Page::Colors),
+            _ => None,
+        };
+        self.open_device(d, keep);
     }
 
     /// Ouvre un appareil sur son premier onglet, ou sur l'onglet demandé s'il l'a.
@@ -76,65 +91,41 @@ impl App {
 
     /// L'appareil montré : celui qu'on a choisi, ou le premier du bon type.
     pub(super) fn choose_device(&mut self, s: &State) {
-        if !self.in_device() || matches!(self.page, Page::Camera | Page::Net) {
+        if !self.in_device() || self.is_apart() {
             return;
         }
         let ok = |d: &&DevView| if let Some(k) = kind_of(self.page) { d.desc.kind == k } else { d.desc.kind != DeviceKind::Lamp };
         if !s.devices.iter().filter(ok).any(|d| d.desc.key == self.selected) {
             self.selected = s.devices.iter().find(ok).map(|d| d.desc.key.clone()).unwrap_or_default();
         }
+        // Les couleurs d'un clavier se peignent touche par touche, dans leur propre page.
+        if self.page == Page::Colors && s.devices.iter().any(|d| d.desc.key == self.selected && d.desc.kind == DeviceKind::Keyboard) {
+            self.page = Page::Keyboard;
+        }
     }
 
     /// La rangée d'appareils, puis le nom et les onglets de celui qui est ouvert.
-    pub(super) fn device_head(&mut self, ui: &mut Ui, s: &mut State) {
+    pub(super) fn device_head(&mut self, ui: &mut Ui, s: &mut State, rail: bool) {
         // Ses onglets restent ici, même quand la page existe aussi ailleurs.
         self.hub = true;
-        let extra = [(Page::Camera, "Webcam", icons::CAMERA), (Page::Net, "Maison", icons::HOUSE_WIFI)];
-        let mut open = None;
-        ScrollArea::horizontal().id_salt("appareils").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                if self.back(ui).clicked() {
-                    self.page = Page::Home;
-                }
-                let lone = matches!(self.page, Page::Camera | Page::Net);
-                for v in s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp) {
-                    let on = !lone && v.desc.key == self.selected;
-                    let w = (46.0 * draw::aspect(v)).clamp(72.0, 118.0) + 26.0;
-                    let r = chip(ui, w, on, short(v));
-                    let area = Rect::from_min_max(r.rect.min + vec2(11.0, 8.0), r.rect.max - vec2(11.0, 25.0));
-                    let clip = ui.clip_rect();
-                    ui.set_clip_rect(r.rect.shrink(2.0).intersect(clip));
-                    draw::device(ui, draw::fit(area, draw::aspect(v)), v, s.cfg.settings.iso_keyboard);
-                    ui.set_clip_rect(clip);
-                    if r.on_hover_text(&v.desc.name).clicked() {
-                        open = Some(v.desc.clone());
-                    }
-                }
-                for (p, name, i) in extra {
-                    let r = chip(ui, 98.0, self.page == p, name);
-                    ui.painter().text(r.rect.center() - vec2(0.0, 9.0), Align2::CENTER_CENTER, i, icon_font(22.0), if self.page == p { TEXT } else { DIM });
-                    if r.on_hover_text(name).clicked() {
-                        self.page = p;
-                    }
-                }
-            });
-            ui.add_space(4.0);
-        });
-        if let Some(d) = open {
-            // On garde le même onglet d'un appareil à l'autre quand il existe.
-            let keep = matches!(self.page, Page::Colors | Page::Info | Page::Keyboard).then_some(if self.page == Page::Info { Page::Info } else { Page::Colors });
-            self.open_device(&d, keep);
+        if rail {
+            ui.add_space(8.0);
+            self.device_strip(ui, s);
+        } else {
+            ui.add_space(10.0);
         }
-        ui.add_space(8.0);
-        if let Some((_, name, _)) = extra.iter().find(|x| x.0 == self.page) {
-            ui.label(RichText::new(*name).font(display(30.0)));
+        if let Some((_, name, _)) = barre::APART.iter().find(|x| x.0 == self.page) {
+            ui.horizontal(|ui| {
+                self.back_button(ui);
+                ui.label(RichText::new(*name).font(display(30.0)));
+            });
             ui.add_space(8.0);
             return;
         }
         let v = s.devices.iter().find(|d| d.desc.key == self.selected);
         let (kind, screen) = v.map_or((kind_of(self.page).unwrap_or(DeviceKind::Other), false), |v| (v.desc.kind, v.desc.screen));
         ui.horizontal(|ui| {
+            self.back_button(ui);
             ui.label(RichText::new(v.map_or(kind_name(kind), short)).font(display(30.0)));
             if let Some(v) = v {
                 ui.add_space(4.0);
@@ -149,12 +140,40 @@ impl App {
         self.tabs_row(ui, tabs_of(kind, screen || self.page == Page::Oled));
     }
 
-    fn back(&self, ui: &mut Ui) -> Response {
-        let (r, resp) = ui.allocate_exact_size(vec2(34.0, 80.0), Sense::click());
-        resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Retour au bureau"));
-        let hot = resp.hovered() || resp.has_focus();
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, icons::CHEVRON_LEFT, icon_font(22.0), if hot { TEXT } else { DIM });
-        resp.on_hover_text("Retour au bureau (Échap)").on_hover_cursor(CursorIcon::PointingHand)
+    /// Menu réduit : tous les appareils en rangée.
+    fn device_strip(&mut self, ui: &mut Ui, s: &State) {
+        let mut open = None;
+        ScrollArea::horizontal().id_salt("appareils").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                let lone = self.is_apart();
+                for v in s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp) {
+                    let on = !lone && v.desc.key == self.selected;
+                    let w = (46.0 * draw::aspect(v)).clamp(72.0, 118.0) + 26.0;
+                    let r = chip(ui, w, on, short(v));
+                    let area = Rect::from_min_max(r.rect.min + vec2(11.0, 8.0), r.rect.max - vec2(11.0, 25.0));
+                    let clip = ui.clip_rect();
+                    ui.set_clip_rect(r.rect.shrink(2.0).intersect(clip));
+                    draw::device(ui, draw::fit(area, draw::aspect(v)), v, s.cfg.settings.iso_keyboard);
+                    ui.set_clip_rect(clip);
+                    if r.on_hover_text(&v.desc.name).clicked() {
+                        open = Some(v.desc.clone());
+                    }
+                }
+                for (p, name, i) in barre::APART {
+                    let r = chip(ui, 98.0, self.page == p, name);
+                    ui.painter().text(r.rect.center() - vec2(0.0, 9.0), Align2::CENTER_CENTER, i, icon_font(22.0), if self.page == p { TEXT } else { DIM });
+                    if r.on_hover_text(name).clicked() {
+                        self.page = p;
+                    }
+                }
+            });
+            ui.add_space(4.0);
+        });
+        if let Some(d) = open {
+            self.swap_device(&d);
+        }
+        ui.add_space(8.0);
     }
 
     /// Onglets d'une page : mots simples, trait de couleur sous celui qui est ouvert.

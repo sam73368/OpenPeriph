@@ -95,7 +95,7 @@ impl App {
             .or_else(|| self.surprise.as_ref().filter(|x| x.1 == *l).map(|x| x.0.clone()))
     }
 
-    pub(super) fn home(&mut self, ui: &mut Ui, s: &mut State) {
+    pub(super) fn home(&mut self, ui: &mut Ui, s: &mut State, rail: bool) {
         let full = ui.available_rect_before_wrap();
         // Messages et essais au-dessus de la scène, dans une marge normale.
         let inner = full.shrink2(vec2(26.0, 0.0));
@@ -139,12 +139,12 @@ impl App {
         }
         let strip = 166.0;
         let scene = Rect::from_min_max(pos2(full.left(), notices.bottom()), pos2(full.right(), full.bottom() - strip));
-        self.scene(ui, s, scene);
+        self.scene(ui, s, scene, rail);
         let mut low = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_max(scene.left_bottom(), full.max).shrink2(vec2(26.0, 0.0))));
         self.strip(&mut low, s);
     }
 
-    fn scene(&mut self, ui: &mut Ui, s: &mut State, scene: Rect) {
+    fn scene(&mut self, ui: &mut Ui, s: &mut State, scene: Rect, rail: bool) {
         let resp = ui.interact(scene, ui.scope_id().with("bureau"), Sense::click_and_drag());
         resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Ton bureau"));
         let places = draw::scene(ui, scene, &s.devices, s.cfg.settings.iso_keyboard, &self.air);
@@ -206,16 +206,14 @@ impl App {
             }
         }
 
-        // Ce qui n'est pas dessiné reste à portée de clic.
-        let mut corner = ui.new_child(UiBuilder::new().max_rect(scene.shrink2(vec2(26.0, 12.0))).layout(egui::Layout::top_down(Align::Min)));
-        if icon_button(&mut corner, icons::CAMERA, "Webcam").clicked() {
-            self.page = Page::Camera;
-        }
-        if icon_button(&mut corner, icons::MONITOR, "Écrans").on_hover_text("Luminosité, entrée et fréquence").clicked() {
-            self.page = Page::Screens;
-        }
-        if icon_button(&mut corner, icons::HOUSE_WIFI, "Maison").on_hover_text("Lumières WLED, Philips Hue et Govee").clicked() {
-            self.page = Page::Net;
+        // Ce qui n'est pas dessiné est dans le menu ; réduit, il reste à portée de clic ici.
+        if rail {
+            let mut corner = ui.new_child(UiBuilder::new().max_rect(scene.shrink2(vec2(20.0, 14.0))).layout(egui::Layout::top_down(Align::Min)));
+            for (p, name, i) in barre::APART {
+                if icon_button(&mut corner, i, name).clicked() {
+                    self.go(p);
+                }
+            }
         }
         if !self.waved {
             ui.painter().text(scene.center_bottom() - vec2(0.0, 8.0), Align2::CENTER_BOTTOM, "Clique sur un appareil pour le régler, ou sur la table pour envoyer une vague", FontId::proportional(13.0), DIM);

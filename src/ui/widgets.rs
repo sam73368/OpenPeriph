@@ -179,18 +179,47 @@ pub fn edge(p: &Painter, r: Rect, round: f32) {
     p.add(m);
 }
 
+thread_local!(static SOUGHT: std::cell::RefCell<Option<(String, f64, u8)>> = const { std::cell::RefCell::new(None) });
+
+/// La recherche mène à un réglage précis : la page défile jusqu'à lui et il s'éclaire un instant.
+pub fn seek(ctx: &egui::Context, name: &str) {
+    SOUGHT.set(Some((name.into(), ctx.input(|i| i.time), 0)));
+}
+
+fn sought(ui: &Ui, name: &str, r: Rect) {
+    SOUGHT.with_borrow_mut(|s| {
+        let Some((n, at, seen)) = s else { return };
+        let age = (ui.input(|i| i.time) - *at) as f32;
+        if age > 3.0 {
+            *s = None;
+        } else if n == name {
+            // Les cartes du dessus prennent leur hauteur pendant les premières images.
+            if *seen < 4 {
+                *seen += 1;
+                ui.scroll_to_rect(r, Some(Align::Center));
+            }
+            let k = (1.0 - (age - 1.4) / 1.6).clamp(0.0, 1.0);
+            let r = Rect::from_x_y_ranges(ui.max_rect().x_range(), r.y_range()).expand2(vec2(9.0, 5.0));
+            ui.painter().rect(r, 11, accent().gamma_multiply(0.14 * k), Stroke::new(1.5, accent().gamma_multiply(k)), StrokeKind::Inside);
+            ui.ctx().request_repaint();
+        }
+    });
+}
+
 pub fn title(ui: &mut Ui, text: &str) {
     let Some(i) = glyph(text) else {
-        ui.label(RichText::new(text).font(semi(16.0)));
+        let r = ui.label(RichText::new(text).font(semi(16.0)));
+        sought(ui, text, r.rect);
         return;
     };
-    ui.horizontal(|ui| {
+    let line = ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let (r, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
         ui.painter().rect_filled(r, 9, accent().gamma_multiply(0.20));
         ui.painter().text(r.center(), Align2::CENTER_CENTER, i, icon_font(16.0), blend(accent(), TEXT, 0.35));
         ui.label(RichText::new(text).font(semi(16.0)));
     });
+    sought(ui, text, line.response.rect);
     ui.add_space(2.0);
 }
 
@@ -277,6 +306,7 @@ pub fn setting(ui: &mut Ui, name: &str, help: &str, add: impl FnOnce(&mut Ui)) {
     let gap = if help.is_empty() { 0.0 } else { 3.0 + b.size().y };
     let h = (a.size().y + gap).max(32.0);
     let (rect, _) = ui.allocate_exact_size(vec2(full, h + 10.0), Sense::hover());
+    sought(ui, name, rect);
     let top = rect.center().y - (a.size().y + gap) / 2.0;
     let next = pos2(rect.left(), top + a.size().y + 3.0);
     ui.painter().galley(pos2(rect.left(), top), a, TEXT);
