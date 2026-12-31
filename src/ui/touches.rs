@@ -81,6 +81,9 @@ fn brief(a: &Action) -> String {
             HotAction::SortieSuivante => "Sortie",
             HotAction::Minuteur => "Minuteur",
             HotAction::Ouvrir => "Appli",
+            HotAction::EcranPlus => "Écran +",
+            HotAction::EcranMoins => "Écran −",
+            HotAction::EntreeEcran => "Entrée",
         }
         .into(),
         Action::Rien => "Coupée".into(),

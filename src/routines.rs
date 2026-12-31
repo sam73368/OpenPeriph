@@ -39,6 +39,9 @@ pub enum Then {
     Micro { coupe: bool },
     Ouvrir { chemin: String },
     Minuteur { minutes: u32 },
+    /// Luminosité de tous les écrans, en %.
+    Ecran { niveau: u32 },
+    Entree { ecran: String, entree: u8 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,12 +104,16 @@ impl Then {
             Then::Micro { .. } => "réactiver le micro".into(),
             Then::Ouvrir { chemin } => format!("ouvrir {}", or(chemin.rsplit(['\\', '/']).next().unwrap_or(""), "un programme à choisir")),
             Then::Minuteur { minutes } => format!("minuteur de {minutes} min"),
+            Then::Ecran { niveau } => format!("écran à {niveau} %"),
+            Then::Entree { ecran, .. } if ecran.is_empty() => "écran sur une entrée à choisir".into(),
+            Then::Entree { ecran, entree } => format!("{ecran} sur {}", crate::ecran::input_name(*entree)),
         }
     }
     fn ready(&self) -> bool {
         match self {
             Then::Profil { nom } | Then::Ambiance { nom, .. } | Then::Sortie { nom } => !nom.is_empty(),
             Then::Ouvrir { chemin } => !chemin.trim().is_empty(),
+            Then::Entree { ecran, .. } => !ecran.is_empty(),
             _ => true,
         }
     }
@@ -127,7 +134,7 @@ impl Routine {
         self.then.truncate(12);
         for t in &mut self.then {
             match t {
-                Then::Luminosite { niveau } | Then::Volume { niveau } => *niveau = (*niveau).min(100),
+                Then::Luminosite { niveau } | Then::Volume { niveau } | Then::Ecran { niveau } => *niveau = (*niveau).min(100),
                 Then::Minuteur { minutes } => *minutes = (*minutes).clamp(1, 600),
                 Then::Ambiance { lumiere, .. } => lumiere.fix(),
                 _ => {}
@@ -213,6 +220,8 @@ fn apply(s: &mut State, t: &Then) -> Option<Later> {
         Then::Volume { niveau } => return Some(Later::Sound(Cmd::Master(*niveau as f32 / 100.0))),
         Then::Micro { coupe } => return Some(Later::Sound(Cmd::Mic(*coupe))),
         Then::Ouvrir { chemin } => return Some(Later::Open(chemin.clone())),
+        Then::Ecran { niveau } => crate::ecran::post(crate::ecran::Cmd::Level(*niveau)),
+        Then::Entree { ecran, entree } => crate::ecran::post(crate::ecran::Cmd::Input(ecran.clone(), *entree)),
     }
     None
 }

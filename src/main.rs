@@ -10,6 +10,7 @@ mod conflits;
 mod copie;
 mod device;
 mod drivers;
+mod ecran;
 mod effects;
 mod engine;
 mod formes;
@@ -26,6 +27,7 @@ mod palette;
 mod photos;
 mod platform;
 mod routines;
+mod sante;
 mod sonde;
 mod sources;
 mod state;
@@ -35,6 +37,7 @@ mod transport;
 mod tray;
 mod ui;
 mod update;
+mod usb;
 
 use std::sync::{Arc, Mutex};
 
@@ -56,6 +59,10 @@ fn main() {
         let what = std::env::args().skip_while(|a| a != "--au-demarrage").nth(1).unwrap_or_default();
         let ok = logiciels::Startup::parse(&what).is_some_and(|(p, on, n)| platform::set_startup(p, &n, on).is_ok());
         std::process::exit(!ok as i32);
+    }
+    // Relancé en administrateur pour lire les rapports de plantage et les disques.
+    if arg("--sante") {
+        std::process::exit(!platform::health_save() as i32);
     }
     // Relancé en administrateur pour remettre un ancien pilote.
     if arg("--retour") {

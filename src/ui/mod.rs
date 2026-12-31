@@ -18,6 +18,7 @@ mod pages;
 mod pilotes;
 mod recherche;
 mod reseau;
+mod sante;
 mod touches;
 mod widgets;
 
@@ -44,6 +45,10 @@ pub enum Page {
     /// Mises à jour des logiciels et programmes au démarrage.
     Software,
     Tests,
+    /// Plantages et disques.
+    Health,
+    Screens,
+    Usb,
     Profiles,
     Routines,
     Games,
@@ -61,7 +66,8 @@ pub enum Page {
     Help,
 }
 
-const ALL_PAGES: [Page; 24] = [
+const ALL_PAGES: [Page; 27] = [
+    Page::Health, Page::Screens, Page::Usb,
     Page::Software, Page::Tests, Page::Routines, Page::Games, Page::Remote,
     Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
     Page::Pc, Page::Drivers, Page::Profiles, Page::Keys, Page::Colors, Page::Info, Page::Net, Page::Alerts, Page::Settings, Page::Catalog, Page::Help,
@@ -91,6 +97,9 @@ pub struct App {
     aside: Option<std::sync::mpsc::Receiver<outils::Answer>>,
     restore: Option<crate::copie::Backup>,
     soft_read: bool,
+    screens_read: bool,
+    /// Entrée vidéo à confirmer : écran et numéro.
+    input_ask: Option<(String, u8)>,
     soft_off: Vec<String>,
     soft_confirm: bool,
     open_routine: Option<usize>,
@@ -189,6 +198,8 @@ impl App {
             aside: None,
             restore: None,
             soft_read: false,
+            screens_read: false,
+            input_ask: None,
             soft_off: vec![],
             soft_confirm: false,
             open_routine: None,
@@ -272,17 +283,19 @@ impl App {
         self.drv_back = None;
         self.soft_confirm = false;
         self.mouse_test = None;
+        self.input_ask = None;
         s.games_show = false;
     }
 
     /// Y a-t-il un message à montrer au-dessus du bureau ?
     fn has_banner(&self, s: &State) -> bool {
         use crate::update::Status;
-        matches!(s.update, Status::Available(_) | Status::Ready(_)) || s.closing.is_some() || (!s.conflicts.is_empty() && s.cfg.settings.warn_conflicts && !self.dismissed_conflict)
+        matches!(s.update, Status::Available(_) | Status::Ready(_)) || s.health.warn.is_some() || s.closing.is_some() || (!s.conflicts.is_empty() && s.cfg.settings.warn_conflicts && !self.dismissed_conflict)
     }
 
     fn banners(&mut self, ui: &mut Ui, s: &mut State) {
         self.update_banner(ui, s);
+        self.health_banner(ui, s);
         self.conflict_banner(ui, s);
     }
 }
@@ -391,6 +404,9 @@ impl eframe::App for App {
                                 Page::Drivers => self.drivers(ui, s),
                                 Page::Software => self.software(ui, s),
                                 Page::Tests => self.tests(ui, s),
+                                Page::Health => self.health(ui, s),
+                                Page::Screens => self.screens(ui, s),
+                                Page::Usb => self.usb(ui, s),
                                 Page::Routines => self.routines(ui, s),
                                 Page::Games => self.games(ui, s),
                                 Page::Remote => self.remote(ui, s),

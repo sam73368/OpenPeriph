@@ -6,6 +6,11 @@
 mod win;
 #[cfg(windows)]
 pub use self::win::*;
+#[cfg(windows)]
+#[allow(non_snake_case, non_upper_case_globals)]
+mod materiel;
+#[cfg(windows)]
+pub use self::materiel::*;
 #[cfg(not(windows))]
 mod other;
 #[cfg(not(windows))]
@@ -41,6 +46,16 @@ pub enum Power {
     Wake,
     Lock,
     Unlock,
+}
+
+/// Une date passée, à l'heure du PC.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Local {
+    pub year: u32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
 }
 
 /// Date et heure locales.

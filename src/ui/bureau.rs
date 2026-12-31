@@ -203,6 +203,9 @@ impl App {
         if icon_button(&mut corner, icons::CAMERA, "Webcam").clicked() {
             self.page = Page::Camera;
         }
+        if icon_button(&mut corner, icons::MONITOR, "Écrans").on_hover_text("Luminosité, entrée et fréquence").clicked() {
+            self.page = Page::Screens;
+        }
         if icon_button(&mut corner, icons::HOUSE_WIFI, "Maison").on_hover_text("Lumières WLED, Philips Hue et Govee").clicked() {
             self.page = Page::Net;
         }

@@ -230,10 +230,13 @@ pub enum HotAction {
     SortieSuivante,
     Ouvrir,
     Minuteur,
+    EcranPlus,
+    EcranMoins,
+    EntreeEcran,
 }
 
 impl HotAction {
-    pub const ALL: [(HotAction, &'static str); 9] = [
+    pub const ALL: [(HotAction, &'static str); 12] = [
         (HotAction::Lumieres, "Allumer ou éteindre les lumières"),
         (HotAction::ProfilSuivant, "Profil suivant"),
         (HotAction::PlusLumineux, "Plus lumineux"),
@@ -242,6 +245,9 @@ impl HotAction {
         (HotAction::MicroCoupe, "Couper ou réactiver le micro"),
         (HotAction::SortieSuivante, "Sortie audio suivante"),
         (HotAction::Minuteur, "Démarrer ou arrêter le minuteur"),
+        (HotAction::EcranPlus, "Écran plus lumineux"),
+        (HotAction::EcranMoins, "Écran moins lumineux"),
+        (HotAction::EntreeEcran, "Écran : entrée vidéo suivante"),
         (HotAction::Ouvrir, "Ouvrir OpenPeriph"),
     ];
 }
@@ -281,6 +287,7 @@ pub struct Config {
     pub alerts: Vec<crate::alerts::Alert>,
     pub games: crate::jeux::Games,
     pub remote: crate::telecommande::Remote,
+    pub health: crate::sante::Kept,
     pub routines: Vec<crate::routines::Routine>,
     /// D'où viennent les couleurs du bureau.
     pub colors_from: crate::palette::From,
@@ -323,7 +330,7 @@ impl SavedEffect {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
     }
 }
 
@@ -409,6 +416,7 @@ impl Config {
         }
         self.alerts.iter_mut().for_each(crate::alerts::Alert::fix);
         self.macros.iter_mut().for_each(crate::macros::Macro::fix);
+        self.health.fix();
         self.effects.iter_mut().for_each(|e| e.lighting.fix());
         self.routines.iter_mut().for_each(crate::routines::Routine::fix);
         self.photos.values_mut().for_each(crate::photos::Photo::fix);

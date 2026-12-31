@@ -34,7 +34,7 @@ const CLSID_SystemDeviceEnum: GUID = GUID::from_u128(0x62be5d10_60eb_11d0_bd3b_0
 #[allow(non_upper_case_globals)]
 const CLSID_VideoInputDeviceCategory: GUID = GUID::from_u128(0x860bb310_5d01_11d0_bd3b_00a0c911ce86);
 
-fn err(e: Error) -> String {
+pub(super) fn err(e: Error) -> String {
     match e.message().trim() {
         "" => format!("code {:#010X}", e.code().0),
         m => m.to_string(),
@@ -548,7 +548,7 @@ pub fn set_startup(p: crate::logiciels::Place, name: &str, on: bool) -> std::res
 }
 
 /// Noms et textes d'une clé du registre.
-fn reg_values(root: HKEY, key: &str) -> Vec<(String, String)> {
+pub(super) fn reg_values(root: HKEY, key: &str) -> Vec<(String, String)> {
     let mut v = vec![];
     unsafe {
         let mut h = HKEY::default();
@@ -1872,6 +1872,8 @@ pub fn devices() -> Vec<crate::pilotes::Found> {
                 compat: texts(&DEVPKEY_Device_CompatibleIds),
                 matching: text(&DEVPKEY_Device_MatchingDeviceId),
                 inst: text(&DEVPKEY_Device_InstanceId),
+                key: text(&DEVPKEY_Device_Driver),
+                service: text(&DEVPKEY_Device_Service),
                 inf: text(&DEVPKEY_Device_DriverInfPath),
                 problem: if known && status.0 & DN_HAS_PROBLEM.0 != 0 { problem.0 } else { 0 },
             });
@@ -2153,7 +2155,7 @@ fn driver_run(list: &[(String, i32, bool)]) -> u32 {
 }
 
 /// Dossier des outils de Windows, demandé au système plutôt qu'à l'environnement.
-fn system_dir() -> std::path::PathBuf {
+pub(super) fn system_dir() -> std::path::PathBuf {
     let mut b = [0u16; 260];
     let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut b)) } as usize;
     String::from_utf16_lossy(&b[..n.min(b.len())]).into()
@@ -2217,7 +2219,7 @@ pub fn pc() -> crate::sources::Pc {
     crate::sources::Pc { build, laptop: role == PlatformRoleMobile || role == PlatformRoleSlate, board: board(), chipset, radeon }
 }
 
-fn reg_text(root: HKEY, key: &str, name: &str) -> Option<String> {
+pub(super) fn reg_text(root: HKEY, key: &str, name: &str) -> Option<String> {
     let mut b = [0u16; 256];
     let mut n = size_of_val(&b) as u32;
     unsafe { RegGetValueW(root, &HSTRING::from(key), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(b.as_mut_ptr().cast()), Some(&mut n)) }.ok().ok()?;
@@ -2225,7 +2227,7 @@ fn reg_text(root: HKEY, key: &str, name: &str) -> Option<String> {
     Some(String::from_utf16_lossy(&b[..end]).trim().to_string()).filter(|t| !t.is_empty())
 }
 
-fn reg_keys(root: HKEY, key: &str) -> Vec<String> {
+pub(super) fn reg_keys(root: HKEY, key: &str) -> Vec<String> {
     let mut v = vec![];
     unsafe {
         let mut h = HKEY::default();

@@ -348,3 +348,48 @@ pub fn pc() -> crate::sources::Pc {
 pub fn signed_by(_file: &std::path::Path, _who: &str) -> Result<(), String> {
     Err("disponible seulement sous Windows".into())
 }
+
+pub fn local(unix: u64) -> super::Local {
+    let (y, m, d) = crate::pilotes::ole_date(unix as f64 / 86_400.0 + 25_569.0).unwrap_or((1970, 1, 1));
+    super::Local { year: y as u32, month: m as u32, day: d as u32, hour: (unix / 3600 % 24) as u32, minute: (unix / 60 % 60) as u32 }
+}
+pub fn events(_log: &str, _query: &str, _max: usize) -> Vec<String> {
+    vec![]
+}
+pub fn dumps() -> Vec<(String, u64, u32, Option<crate::sante::Blame>)> {
+    vec![]
+}
+pub fn hidden_dumps() -> bool {
+    false
+}
+pub fn health_save() -> bool {
+    false
+}
+pub fn driver_files(_files: &[String]) -> Vec<crate::sante::DriverInfo> {
+    vec![]
+}
+pub fn drives() -> Vec<crate::sante::Drive> {
+    vec![]
+}
+pub fn screens() -> Vec<crate::ecran::Screen> {
+    vec![]
+}
+pub fn screen_set(_id: &str, _code: u8, _value: u32) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn screen_rate(_id: &str, _hz: u32) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn usb_tree() -> Vec<crate::usb::Hub> {
+    vec![]
+}
+pub fn usb_names() -> std::collections::HashMap<String, String> {
+    Default::default()
+}
+pub fn usb_changes(_run: &dyn Fn() -> bool, _hit: Box<dyn Fn(String, bool) + Send>) {}
+pub fn usb_eco() -> Option<bool> {
+    None
+}
+pub fn set_usb_eco(_on: bool) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}

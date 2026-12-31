@@ -18,15 +18,18 @@ pub enum When {
     Memoire,
     /// Température de la carte graphique, en °C.
     CarteGraphique,
+    /// Un disque montre des signes de panne.
+    Disque,
 }
 
 impl When {
-    pub const ALL: [(When, &'static str); 5] = [
+    pub const ALL: [(When, &'static str); 6] = [
         (When::Appli, "Une application m'appelle"),
         (When::Minuteur, "Le minuteur est fini"),
         (When::Processeur, "Processeur trop chargé"),
         (When::Memoire, "Mémoire presque pleine"),
         (When::CarteGraphique, "Carte graphique trop chaude"),
+        (When::Disque, "Un disque faiblit"),
     ];
     pub fn label(self) -> &'static str {
         Self::ALL.iter().find(|w| w.0 == self).map_or("", |w| w.1)

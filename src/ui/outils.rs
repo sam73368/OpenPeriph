@@ -358,6 +358,7 @@ impl App {
             let ideas: Vec<(&str, &str, Routine)> = vec![
                 ("Discord sur le casque", "Le son passe sur le casque quand Discord s'ouvre", Routine { on: true, when: When::Ouvre { app: "discord.exe".into() }, then: vec![Then::Sortie { nom: head }, Then::Volume { niveau: 40 }] }),
                 ("Soirée douce", "À 22 h, lumières chaudes et basses", Routine { on: true, when: When::Heure { heure: 22, minute: 0, jours: routines::ALL_DAYS }, then: mood("Lecture").into_iter().chain([Then::Luminosite { niveau: 30 }]).collect() }),
+                ("Écran reposant", "À 20 h, l'écran baisse à 40 %", Routine { on: true, when: When::Heure { heure: 20, minute: 0, jours: routines::ALL_DAYS }, then: vec![Then::Ecran { niveau: 40 }] }),
                 ("Bon matin", "À 7 h en semaine, tout se rallume", Routine { on: true, when: When::Heure { heure: 7, minute: 0, jours: 0x3E }, then: vec![Then::Lumieres { allumees: true }, Then::Luminosite { niveau: 100 }] }),
                 ("Micro coupé en partant", "Le micro se coupe quand tu verrouilles Windows", Routine { on: true, when: When::Verrouille, then: vec![Then::Micro { coupe: true }] }),
             ];
@@ -381,6 +382,11 @@ impl App {
         let devices: Vec<(String, String)> = s.devices.iter().map(|d| (crate::drivers::base(&d.desc.key).to_string(), d.desc.name.clone())).chain(s.pending.iter().map(|p| (p.key.clone(), p.name.clone()))).collect();
         let profiles: Vec<String> = s.cfg.profiles.iter().map(|p| p.name.clone()).collect();
         let moods: Vec<(String, crate::effects::Lighting)> = s.cfg.effects.iter().map(|e| (e.effect_name.clone(), e.lighting.clone())).chain(crate::ambiances::ALL.iter().map(|a| (a.name.to_string(), a.lighting()))).collect();
+        if !self.screens_read {
+            self.screens_read = true;
+            crate::ecran::post(crate::ecran::Cmd::Read);
+        }
+        let inputs: Vec<(String, u8)> = s.screens.list.iter().flat_map(|x| x.inputs.iter().map(|c| (x.name.clone(), *c))).collect();
         let r = &mut s.cfg.routines[i];
         ui.label(RichText::new("Quand").font(semi(14.5)));
         let first = devices.first().cloned().unwrap_or_default();
@@ -511,6 +517,24 @@ impl App {
                         ui.label("Démarrer un minuteur de");
                         ui.add(DragValue::new(minutes).range(1..=600).suffix(" min"));
                     }
+                    Then::Ecran { niveau } => {
+                        ui.label("Luminosité de l'écran à");
+                        ui.add(Slider::new(niveau, 0..=100).suffix(" %"));
+                    }
+                    Then::Entree { ecran, entree } => {
+                        ui.label("Mettre l'écran sur");
+                        let now = if ecran.is_empty() { "Choisir une entrée".to_string() } else { format!("{ecran} : {}", crate::ecran::input_name(*entree)) };
+                        ComboBox::from_id_salt(("entree", i, n)).selected_text(now).width(320.0).show_ui(ui, |ui| {
+                            for (e, c) in &inputs {
+                                if ui.selectable_label(e == ecran && c == entree, format!("{e} : {}", crate::ecran::input_name(*c))).clicked() {
+                                    (*ecran, *entree) = (e.clone(), *c);
+                                }
+                            }
+                        });
+                        if inputs.is_empty() {
+                            dim(ui, "Aucun écran n'a répondu : regarde la page Écrans.");
+                        }
+                    }
                 }
             });
         }
@@ -529,6 +553,8 @@ impl App {
                     ("Luminosité", Then::Luminosite { niveau: 50 }),
                     ("Ouvrir un programme", Then::Ouvrir { chemin: String::new() }),
                     ("Minuteur", Then::Minuteur { minutes: 25 }),
+                    ("Écran", Then::Ecran { niveau: 40 }),
+                    ("Entrée de l'écran", Then::Entree { ecran: String::new(), entree: 0 }),
                 ] {
                     if icon_button(ui, icons::PLUS, name).clicked() {
                         r.then.push(t);
@@ -894,7 +920,7 @@ impl App {
     }
 
     /// Bouton de retour, avec sa confirmation.
-    fn back_line(&mut self, ui: &mut Ui, s: &mut State, name: &str, help: &str, b: Back) {
+    pub(super) fn back_line(&mut self, ui: &mut Ui, s: &mut State, name: &str, help: &str, b: Back) {
         if self.drv_back.as_ref() == Some(&b) {
             ui.label(format!("Remettre l'ancien pilote de {name} ? Windows demandera l'accord d'un administrateur. L'écran ou le réseau peuvent couper quelques secondes."));
             ui.horizontal(|ui| {

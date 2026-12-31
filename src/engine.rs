@@ -620,6 +620,9 @@ impl Engine {
         go("télécommande", crate::telecommande::run);
         go("fond d'écran", wallpaper_loop);
         go("routines", crate::routines::watch);
+        go("santé", crate::sante::watch);
+        go("écrans", crate::ecran::run);
+        go("usb", crate::usb::watch);
         go("mises à jour", update_loop);
         Self { threads, shared }
     }
@@ -949,6 +952,9 @@ pub fn act(shared: &Shared, a: HotAction) {
             s.timer = if s.timer.is_some() { None } else { Some(alerts::Timer::start(s.cfg.timer)) };
             return;
         }
+        HotAction::EcranPlus => return crate::ecran::post(crate::ecran::Cmd::Step(10)),
+        HotAction::EcranMoins => return crate::ecran::post(crate::ecran::Cmd::Step(-10)),
+        HotAction::EntreeEcran => return crate::ecran::post(crate::ecran::Cmd::NextInput),
         HotAction::Ouvrir => {
             drop(s);
             #[cfg(windows)]

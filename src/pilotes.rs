@@ -29,6 +29,9 @@ pub struct Found {
     /// Nom unique de cet appareil sur ce PC, et fichier de son pilote (« oem12.inf »).
     pub inst: String,
     pub inf: String,
+    /// Clé et service de son pilote : relient l'appareil à l'arbre USB et aux fichiers.
+    pub key: String,
+    pub service: String,
     /// Numéro d'erreur du Gestionnaire de périphériques ; 0 = tout va bien.
     pub problem: u32,
 }

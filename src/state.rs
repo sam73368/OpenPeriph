@@ -233,6 +233,9 @@ pub struct State {
     pub live: Option<crate::jeux::Live>,
     pub games: crate::jeux::Status,
     pub remote: crate::telecommande::Status,
+    pub health: crate::sante::Health,
+    pub screens: crate::ecran::Screens,
+    pub usb: crate::usb::Usb,
     pub soft: crate::logiciels::Soft,
     /// Couleurs tirées de la pochette ou du fond d'écran, et leur numéro.
     pub palette: Option<(u32, Vec<Rgb>)>,
