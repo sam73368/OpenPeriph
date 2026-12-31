@@ -3,14 +3,14 @@ Usage : python finir.py <dossier des rendus> <dossier assets/rendu>"""
 import sys, os, numpy as np
 from PIL import Image
 src, dst = sys.argv[1:3]
-def bord(n):
-    d = np.clip(np.minimum(np.arange(n), n - 1 - np.arange(n)) / (n * .07), 0, 1); return d * d * (3 - 2 * d)
+def bord(n, part=.07):
+    d = np.clip(np.minimum(np.arange(n), n - 1 - np.arange(n)) / (n * part), 0, 1); return d * d * (3 - 2 * d)
 for n in ['ailee', 'ergo', 'symetrique', 'pave', 'ajouree', 'anneau', 'arceau', 'chat', 'micro', 'enceintes', 'barre']:
     if not os.path.exists(f'{src}/{n}.png'): continue
     a = np.asarray(Image.open(f'{src}/{n}.png').convert('RGBA')).astype(float)
     w = a.shape[1]
     # Les deux enceintes s'affichent aussi une par une : chaque moitié a ses propres bords.
-    f = np.outer(bord(a.shape[0]), np.concatenate([bord(w // 2), bord(w - w // 2)]) if n == 'enceintes' else bord(w))
+    f = np.outer(bord(a.shape[0]), np.concatenate([bord(w // 2), bord(w - w // 2)]) if n == 'enceintes' else bord(w, .22 if n == 'micro' else .07))
     # Seule l'ombre s'efface au bord ; l'appareil reste plein.
     plein = np.clip((a[..., 3] - 235) / 20, 0, 1)
     a[..., 3] *= plein + (1 - plein) * f
