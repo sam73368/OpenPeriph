@@ -897,6 +897,90 @@ unsafe trait IPolicyConfig: IUnknown {
     unsafe fn SetEndpointVisibility(&self) -> HRESULT;
 }
 
+/// Interface de Windows qui range chaque application sur une sortie : celle qu'emploie la page « Mélangeur de
+/// volume » des Paramètres. Microsoft ne la documente pas ; sa forme vient d'EarTrumpet (licence MIT).
+macro_rules! audio_policy_shape {
+    ($name:ident, $id:literal) => {
+        #[interface($id)]
+        unsafe trait $name: IUnknown {
+            // Les trois premières places de toute interface WinRT.
+            unsafe fn GetIids(&self) -> HRESULT;
+            unsafe fn GetRuntimeClassName(&self) -> HRESULT;
+            unsafe fn GetTrustLevel(&self) -> HRESULT;
+            unsafe fn X1(&self) -> HRESULT;
+            unsafe fn X2(&self) -> HRESULT;
+            unsafe fn X3(&self) -> HRESULT;
+            unsafe fn X4(&self) -> HRESULT;
+            unsafe fn X5(&self) -> HRESULT;
+            unsafe fn X6(&self) -> HRESULT;
+            unsafe fn X7(&self) -> HRESULT;
+            unsafe fn X8(&self) -> HRESULT;
+            unsafe fn X9(&self) -> HRESULT;
+            unsafe fn X10(&self) -> HRESULT;
+            unsafe fn X11(&self) -> HRESULT;
+            unsafe fn X12(&self) -> HRESULT;
+            unsafe fn X13(&self) -> HRESULT;
+            unsafe fn X14(&self) -> HRESULT;
+            unsafe fn X15(&self) -> HRESULT;
+            unsafe fn X16(&self) -> HRESULT;
+            unsafe fn X17(&self) -> HRESULT;
+            unsafe fn X18(&self) -> HRESULT;
+            unsafe fn X19(&self) -> HRESULT;
+            unsafe fn SetPersisted(&self, pid: u32, flow: EDataFlow, role: ERole, id: *mut std::ffi::c_void) -> HRESULT;
+            unsafe fn GetPersisted(&self, pid: u32, flow: EDataFlow, role: ERole, id: *mut *mut std::ffi::c_void) -> HRESULT;
+        }
+    };
+}
+// Windows 11 et Windows 10 à partir de 21H2, puis les versions d'avant.
+audio_policy_shape!(IAppAudioNew, "ab3d4648-e242-459f-b02f-541c70306324");
+audio_policy_shape!(IAppAudioOld, "2a59116d-6c4f-45e0-a74f-707e3fef9258");
+
+enum AppAudio {
+    New(IAppAudioNew),
+    Old(IAppAudioOld),
+}
+
+const APP_OUT: (&str, &str) = (r"\\?\SWD#MMDEVAPI#", "#{e6327cad-dcec-4949-ae8a-991e976a79d2}");
+
+fn audio_policy() -> Option<AppAudio> {
+    use windows::Win32::System::WinRT::RoGetActivationFactory;
+    let class = h!("Windows.Media.Internal.AudioPolicyConfig");
+    unsafe { RoGetActivationFactory(class).map(AppAudio::New).or_else(|_| RoGetActivationFactory(class).map(AppAudio::Old)).ok() }
+}
+
+impl AppAudio {
+    /// Sortie choisie pour ce programme ; `None` : celle du PC.
+    fn get(&self, pid: u32) -> Option<String> {
+        let mut h = std::mem::ManuallyDrop::new(HSTRING::new());
+        let p = &mut *h as *mut HSTRING as *mut *mut std::ffi::c_void;
+        let r = unsafe {
+            match self {
+                AppAudio::New(x) => x.GetPersisted(pid, eRender, eMultimedia, p),
+                AppAudio::Old(x) => x.GetPersisted(pid, eRender, eMultimedia, p),
+            }
+        };
+        let t = std::mem::ManuallyDrop::into_inner(h).to_string();
+        r.is_ok().then_some(())?;
+        Some(t.strip_prefix(APP_OUT.0)?.strip_suffix(APP_OUT.1)?.to_string())
+    }
+    fn set(&self, pid: u32, id: &str) -> std::result::Result<(), String> {
+        let t = if id.is_empty() { HSTRING::new() } else { HSTRING::from(format!("{}{id}{}", APP_OUT.0, APP_OUT.1)) };
+        for role in [eMultimedia, eConsole] {
+            // La poignée reste à nous : Windows en fait sa propre copie.
+            unsafe {
+                let p: *mut std::ffi::c_void = std::mem::transmute_copy(&t);
+                match self {
+                    AppAudio::New(x) => x.SetPersisted(pid, eRender, role, p),
+                    AppAudio::Old(x) => x.SetPersisted(pid, eRender, role, p),
+                }
+                .ok()
+                .map_err(err)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Image de la webcam en direct (Media Foundation). Les fonctions sont chargées à
 /// la demande : OpenPeriph démarre donc aussi sur les Windows « N », qui ne les ont pas.
 pub fn camera_preview(name: &str, run: &dyn Fn() -> bool, show: &mut dyn FnMut(Picture)) -> std::result::Result<(), String> {
@@ -1145,54 +1229,65 @@ impl Media {
         out
     }
 
-    /// Applications qui utilisent la sortie par défaut.
+    /// Applications qui utilisent le son, sur toutes les sorties. `f` reçoit le nom, le programme et le volume.
     fn each_session(&self, f: &mut dyn FnMut(String, u32, bool, &ISimpleAudioVolume)) -> Result<()> {
         let en = self.en.as_ref().ok_or_else(|| Error::from(E_FAIL))?;
         unsafe {
-            let m: IAudioSessionManager2 = en.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
-            let list = m.GetSessionEnumerator()?;
-            for i in 0..list.GetCount()? {
-                let Ok(c) = list.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
-                if c.GetState() == Ok(AudioSessionStateExpired) {
-                    continue;
-                }
-                let pid = c.GetProcessId().unwrap_or(0);
-                let system = c.IsSystemSoundsSession() == S_OK;
-                let id = match c.GetSessionInstanceIdentifier() {
-                    Ok(p) => {
-                        let s = p.to_string().unwrap_or_default();
-                        CoTaskMemFree(Some(p.0 as _));
-                        s
+            let outs = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            for k in 0..outs.GetCount()? {
+                let Ok(m) = outs.Item(k).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)) else { continue };
+                let Ok(list) = m.GetSessionEnumerator() else { continue };
+                for i in 0..list.GetCount().unwrap_or(0) {
+                    let Ok(c) = list.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
+                    let state = c.GetState();
+                    if state == Ok(AudioSessionStateExpired) {
+                        continue;
                     }
-                    Err(_) => format!("{pid}-{i}"),
-                };
-                if let Ok(v) = c.cast::<ISimpleAudioVolume>() {
-                    f(id, pid, system, &v);
+                    let pid = c.GetProcessId().unwrap_or(0);
+                    let name = if c.IsSystemSoundsSession() == S_OK {
+                        "Sons système".to_string()
+                    } else {
+                        exe_name(pid).map(|n| n.trim_end_matches(".exe").to_string()).unwrap_or_else(|| "Application".into())
+                    };
+                    if let Ok(v) = c.cast::<ISimpleAudioVolume>() {
+                        f(name, pid, state == Ok(AudioSessionStateActive), &v);
+                    }
                 }
             }
         }
         Ok(())
     }
 
+    /// Une ligne par application, même si elle joue à plusieurs endroits.
     pub fn sessions(&mut self) -> Vec<Session> {
-        let mut out: Vec<Session> = vec![];
-        let _ = self.each_session(&mut |id, pid, system, v| {
-            let name = if system {
-                "Sons système".to_string()
-            } else {
-                exe_name(pid).map(|n| n.trim_end_matches(".exe").to_string()).unwrap_or_else(|| "Application".into())
-            };
-            unsafe {
-                out.push(Session { id, name, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()) });
+        let mut out: Vec<(bool, Session)> = vec![];
+        let _ = self.each_session(&mut |name, pid, active, v| {
+            let (volume, muted) = unsafe { (v.GetMasterVolume().unwrap_or(1.0), v.GetMute().is_ok_and(|m| m.as_bool())) };
+            match out.iter_mut().find(|x| x.1.name == name) {
+                Some(x) => {
+                    if !x.1.pids.contains(&pid) {
+                        x.1.pids.push(pid);
+                    }
+                    // Celle qui joue vraiment donne le volume.
+                    if active && !x.0 {
+                        (x.0, x.1.volume, x.1.muted) = (true, volume, muted);
+                    }
+                }
+                None => out.push((active, Session { id: name.clone(), name, volume, muted, pids: vec![pid], out: None })),
             }
         });
-        out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+        let policy = audio_policy();
+        let mut out: Vec<Session> = out.into_iter().map(|x| x.1).collect();
+        for s in out.iter_mut().filter(|s| s.pids[0] != 0) {
+            s.out = policy.as_ref().and_then(|p| p.get(s.pids[0]));
+        }
+        out.sort_by_key(|a| a.name.to_lowercase());
         out
     }
 
     pub fn set_session(&mut self, id: &str, volume: f32, muted: bool) -> std::result::Result<(), String> {
-        self.each_session(&mut |i, _, _, v| {
-            if i == id {
+        self.each_session(&mut |name, _, _, v| {
+            if name == id {
                 unsafe {
                     let _ = v.SetMasterVolume(volume.clamp(0.0, 1.0), std::ptr::null());
                     let _ = v.SetMute(muted, std::ptr::null());
@@ -1200,6 +1295,12 @@ impl Media {
             }
         })
         .map_err(err)
+    }
+
+    /// Envoie une application sur une sortie. Vide : celle du PC. Windows le retient pour ce programme.
+    pub fn set_app_output(&mut self, pids: &[u32], id: &str) -> std::result::Result<(), String> {
+        let p = audio_policy().ok_or("ce Windows ne sait pas le faire")?;
+        pids.iter().filter(|x| **x != 0).try_for_each(|x| p.set(*x, id))
     }
 
     /// Change l'appareil par défaut. Windows n'offre pas de fonction officielle ;
@@ -2321,6 +2422,10 @@ mod tests {
         assert!(me().on);
         set_autostart(false).unwrap();
         println!("démarrage : {:?}", startup());
+        let mut m = Media::new();
+        println!("sorties : {:?}\napplications : {:?}", m.endpoints(), m.sessions());
+        let me = std::process::id();
+        println!("sortie par application : {:?}, choix : {:?}, remise : {:?}", audio_policy().is_some(), audio_policy().and_then(|p| p.get(me)), m.set_app_output(&[me], ""));
         println!("fond : {:?} ; pochette : {:?} ; Steam : {:?} ; anciens pilotes : {}", wallpaper(), cover().map(|c| c.len()), steam(), driver_copies().len());
         // Les annonces de Windows arrivent à la bonne fenêtre, et Windows attend la réponse.
         let (tx, rx) = std::sync::mpsc::channel();
@@ -2427,6 +2532,9 @@ pub fn pick_backup() -> Option<std::path::PathBuf> {
 
 /// Fenêtre « Enregistrer sous ».
 pub fn save_as(name: &str) -> Option<std::path::PathBuf> {
+    if name.ends_with(".html") {
+        return pick(w!("Page web"), w!("*.html"), w!("Où garder le rapport ?"), Some(name));
+    }
     pick(w!("Sauvegardes OpenPeriph"), w!("*.openperiph"), w!("Où garder ta sauvegarde ?"), Some(name))
 }
 
@@ -2440,7 +2548,7 @@ fn pick(kind: PCWSTR, files: PCWSTR, title: PCWSTR, save: Option<&str>) -> Optio
             d.SetOptions(d.GetOptions()? | FOS_FORCEFILESYSTEM | if save.is_some() { FOS_OVERWRITEPROMPT } else { FOS_FILEMUSTEXIST })?;
             if let Some(n) = save {
                 d.SetFileName(&HSTRING::from(n))?;
-                d.SetDefaultExtension(w!("openperiph"))?;
+                d.SetDefaultExtension(if n.ends_with(".html") { w!("html") } else { w!("openperiph") })?;
             }
             d.SetTitle(title)?;
             d.Show(Some(GetForegroundWindow()))?;

@@ -182,7 +182,7 @@ impl Media {
                 e("5", "Microphone (Webcam)", true, false, 0.5),
             ],
             apps: [("Discord", 0.8), ("Spotify", 0.45), ("cs2", 1.0), ("Sons système", 0.3)]
-                .map(|(n, volume)| Session { id: n.into(), name: n.into(), volume, muted: false })
+                .map(|(n, volume)| Session { id: n.into(), name: n.into(), volume, muted: false, pids: vec![1], out: None })
                 .to_vec(),
         }
     }
@@ -203,6 +203,14 @@ impl Media {
     }
     pub fn set_session(&mut self, id: &str, volume: f32, muted: bool) -> Result<(), String> {
         self.apps.iter_mut().filter(|a| a.id == id).for_each(|a| (a.volume, a.muted) = (volume, muted));
+        Ok(())
+    }
+    pub fn set_app_output(&mut self, pids: &[u32], id: &str) -> Result<(), String> {
+        // Hors de Windows, chaque application fictive a le même numéro : seule la première suit.
+        let _ = pids;
+        if let Some(a) = self.apps.first_mut() {
+            a.out = (!id.is_empty()).then(|| id.to_string());
+        }
         Ok(())
     }
     pub fn set_default(&mut self, id: &str) -> Result<(), String> {
@@ -391,5 +399,23 @@ pub fn usb_eco() -> Option<bool> {
     None
 }
 pub fn set_usb_eco(_on: bool) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn read_screen() -> Result<Option<String>, String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn bin_size() -> (u64, u64) {
+    (0, 0)
+}
+pub fn bin_empty() -> Result<(), String> {
+    Ok(())
+}
+pub fn installed() -> Vec<crate::menage::Installed> {
+    vec![]
+}
+pub fn recycle(_list: &[std::path::PathBuf]) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn uninstall(_line: &str) -> Result<(), String> {
     Err("disponible seulement sous Windows".into())
 }

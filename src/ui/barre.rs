@@ -7,7 +7,7 @@ pub const TABS: [(&str, &[(Page, &str)]); 5] = [
     ("Lumières", &[(Page::Lights, "")]),
     ("Son", &[(Page::Audio, "Volumes"), (Page::Headset, "Casque")]),
     ("Automatismes", &[(Page::Routines, "Routines"), (Page::Profiles, "Profils"), (Page::Keys, "Touches et macros"), (Page::Alerts, "Minuteur et alertes"), (Page::Games, "Jeux en direct")]),
-    ("Mon PC", &[(Page::Pc, "État"), (Page::Health, "Santé"), (Page::Screens, "Écrans"), (Page::Usb, "USB"), (Page::Drivers, "Pilotes"), (Page::Software, "Logiciels"), (Page::Tests, "Tests")]),
+    ("Mon PC", &[(Page::Pc, "État"), (Page::Health, "Santé"), (Page::Screens, "Écrans"), (Page::Usb, "USB"), (Page::Drivers, "Pilotes"), (Page::Software, "Logiciels"), (Page::Clean, "Ménage"), (Page::Tests, "Tests")]),
 ];
 
 /// Pages rangées sous un appareil du bureau (voir appareil.rs).

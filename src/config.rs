@@ -233,10 +233,11 @@ pub enum HotAction {
     EcranPlus,
     EcranMoins,
     EntreeEcran,
+    LireEcran,
 }
 
 impl HotAction {
-    pub const ALL: [(HotAction, &'static str); 12] = [
+    pub const ALL: [(HotAction, &'static str); 13] = [
         (HotAction::Lumieres, "Allumer ou éteindre les lumières"),
         (HotAction::ProfilSuivant, "Profil suivant"),
         (HotAction::PlusLumineux, "Plus lumineux"),
@@ -245,6 +246,7 @@ impl HotAction {
         (HotAction::MicroCoupe, "Couper ou réactiver le micro"),
         (HotAction::SortieSuivante, "Sortie audio suivante"),
         (HotAction::Minuteur, "Démarrer ou arrêter le minuteur"),
+        (HotAction::LireEcran, "Copier du texte à l'écran"),
         (HotAction::EcranPlus, "Écran plus lumineux"),
         (HotAction::EcranMoins, "Écran moins lumineux"),
         (HotAction::EntreeEcran, "Écran : entrée vidéo suivante"),
@@ -288,6 +290,8 @@ pub struct Config {
     pub games: crate::jeux::Games,
     pub remote: crate::telecommande::Remote,
     pub health: crate::sante::Kept,
+    /// Application → nom de sa sortie audio.
+    pub app_outputs: BTreeMap<String, String>,
     pub routines: Vec<crate::routines::Routine>,
     /// D'où viennent les couleurs du bureau.
     pub colors_from: crate::palette::From,
@@ -330,13 +334,13 @@ impl SavedEffect {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
     }
 }
 
 fn default_hotkeys() -> Vec<Hotkey> {
     // Ctrl + Alt seuls valent AltGr sur un clavier français : on ajoute Maj.
-    [(HotAction::Lumieres, 0x4C), (HotAction::ProfilSuivant, 0x50), (HotAction::PlusLumineux, 0x26), (HotAction::MoinsLumineux, 0x28), (HotAction::MicroCoupe, 0x4D)]
+    [(HotAction::Lumieres, 0x4C), (HotAction::ProfilSuivant, 0x50), (HotAction::PlusLumineux, 0x26), (HotAction::MoinsLumineux, 0x28), (HotAction::MicroCoupe, 0x4D), (HotAction::LireEcran, 0x54)]
         .map(|(action, vk)| Hotkey { action, mods: 7, vk })
         .to_vec()
 }

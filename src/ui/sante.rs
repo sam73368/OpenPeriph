@@ -42,6 +42,7 @@ impl App {
         if s.health.ready {
             s.health.warn = None;
         }
+        self.review_card(ui, s);
         self.crash_card(ui, s);
         card(ui, |ui| {
             title(ui, "État des disques");

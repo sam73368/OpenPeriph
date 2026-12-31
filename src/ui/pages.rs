@@ -704,6 +704,7 @@ impl App {
             if m.sessions.is_empty() {
                 dim(ui, "Aucune application n'utilise le son en ce moment.");
             }
+            let outs: Vec<(String, String)> = m.endpoints.iter().filter(|e| !e.input).map(|e| (e.id.clone(), e.name.clone())).collect();
             for a in m.sessions.iter_mut() {
                 if let Some((id, v, t)) = &self.volume_hold {
                     if *id == a.id && t.elapsed() < Duration::from_millis(1500) {
@@ -717,10 +718,35 @@ impl App {
                         a.muted = !a.muted;
                     }
                     let w = ui.available_width();
-                    ui.allocate_ui_with_layout(vec2(w * 0.42, 36.0), egui::Layout::left_to_right(Align::Center), |ui| {
-                        ui.set_width(w * 0.42);
+                    ui.allocate_ui_with_layout(vec2(w * 0.24, 36.0), egui::Layout::left_to_right(Align::Center), |ui| {
+                        ui.set_width(w * 0.24);
                         ui.add(Label::new(&a.name).truncate());
                     });
+                    // Sortie réservée à cette application.
+                    if outs.len() > 1 && a.name != "Sons système" {
+                        let key = a.name.to_lowercase();
+                        let now = a.out.as_ref().and_then(|o| outs.iter().find(|x| x.0 == *o)).map(|x| x.1.clone()).or_else(|| s.cfg.app_outputs.get(&key).cloned());
+                        let mut pick = None;
+                        ComboBox::from_id_salt(("sortie", &a.id)).selected_text(now.as_deref().unwrap_or("Sortie du PC")).width(w * 0.27).truncate().show_ui(ui, |ui| {
+                            if ui.selectable_label(now.is_none(), "Sortie du PC").clicked() {
+                                pick = Some(String::new());
+                            }
+                            for (_, n) in &outs {
+                                if ui.selectable_label(now.as_ref() == Some(n), n).clicked() {
+                                    pick = Some(n.clone());
+                                }
+                            }
+                        });
+                        if let Some(n) = pick {
+                            a.out = outs.iter().find(|x| x.1 == n).map(|x| x.0.clone());
+                            if n.is_empty() {
+                                s.cfg.app_outputs.remove(&key);
+                            } else {
+                                s.cfg.app_outputs.insert(key, n.clone());
+                            }
+                            self.media.send(Cmd::AppOutput(a.name.clone(), n));
+                        }
+                    }
                     if percent(ui, &mut a.volume, &format!("Volume : {}", a.name)).changed() {
                         self.volume_hold = Some((a.id.clone(), a.volume, Instant::now()));
                         send = true;
@@ -729,6 +755,9 @@ impl App {
                         self.media.send(Cmd::Session(a.id.clone(), a.volume, a.muted));
                     }
                 });
+            }
+            if outs.len() > 1 && !m.sessions.is_empty() {
+                dim(ui, "Donne à chaque application sa sortie : Discord dans le casque, la musique dans les haut-parleurs. Certaines ne changent qu'au morceau suivant ou une fois rouvertes.");
             }
         });
         card(ui, |ui| {

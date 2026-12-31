@@ -954,6 +954,7 @@ pub fn act(shared: &Shared, a: HotAction) {
         }
         HotAction::EcranPlus => return crate::ecran::post(crate::ecran::Cmd::Step(10)),
         HotAction::EcranMoins => return crate::ecran::post(crate::ecran::Cmd::Step(-10)),
+        HotAction::LireEcran => return crate::lire::start(shared),
         HotAction::EntreeEcran => return crate::ecran::post(crate::ecran::Cmd::NextInput),
         HotAction::Ouvrir => {
             drop(s);

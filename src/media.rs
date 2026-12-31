@@ -18,6 +18,8 @@ pub enum Cmd {
     WatchAudio(bool),
     Default(String),
     Session(String, f32, bool),
+    /// Sortie d'une application : son nom, et le nom de la sortie (vide : celle du PC).
+    AppOutput(String, String),
     ToggleMic,
     NextOutput,
     /// Sortie par défaut, d'après son nom.
@@ -34,6 +36,29 @@ static TX: std::sync::OnceLock<Mutex<Sender<Cmd>>> = std::sync::OnceLock::new();
 pub fn post(c: Cmd) {
     if let Some(t) = TX.get() {
         let _ = t.lock().unwrap().send(c);
+    }
+}
+
+/// Envoie une application sur la sortie qui porte ce nom.
+fn send_app(m: &mut Media, app: &str, name: &str) -> Result<(), String> {
+    let id = match name {
+        "" => String::new(),
+        n => m.endpoints().into_iter().find(|e| !e.input && e.name == n).map(|e| e.id).ok_or(format!("sortie « {n} » introuvable"))?,
+    };
+    match m.sessions().into_iter().find(|s| s.name.eq_ignore_ascii_case(app)) {
+        Some(s) => m.set_app_output(&s.pids, &id).map_err(|e| format!("{app} n'a pas changé de sortie : {e}")),
+        None => Ok(()),
+    }
+}
+
+/// Remet chaque application sur sa sortie, si cette sortie est branchée.
+fn place_apps(m: &mut Media, wanted: &BTreeMap<String, String>) {
+    let ends = m.endpoints();
+    for s in m.sessions() {
+        let Some(e) = wanted.get(&s.name.to_lowercase()).and_then(|n| ends.iter().find(|e| !e.input && e.name == *n)) else { continue };
+        if s.out.as_deref() != Some(e.id.as_str()) {
+            let _ = m.set_app_output(&s.pids, &e.id);
+        }
     }
 }
 
@@ -89,6 +114,7 @@ impl MediaHandle {
             }
             let mut watch = false;
             let mut spatial_at: Option<std::time::Instant> = None;
+            let mut placed: Option<std::time::Instant> = None;
             loop {
                 let first = match rx.recv_timeout(Duration::from_millis(if watch { 150 } else { 700 })) {
                     Ok(c) => Some(c),
@@ -124,6 +150,7 @@ impl MediaHandle {
                         Cmd::Mute(id, x) => m.set_mute(&id, x),
                         Cmd::Default(id) => m.set_default(&id),
                         Cmd::Session(id, v, mute) => m.set_session(&id, v, mute),
+                        Cmd::AppOutput(app, name) => send_app(&mut m, &app, &name),
                         Cmd::ToggleMic => match m.endpoints().into_iter().find(|e| e.input && e.default) {
                             Some(e) => m.set_mute(&e.id, !e.muted),
                             None => Err("aucun micro".into()),
@@ -157,6 +184,12 @@ impl MediaHandle {
                     if r.is_err() {
                         result = r;
                     }
+                }
+                // Un programme qui s'ouvre, ou qui vient de se mettre à jour, retrouve sa sortie.
+                let wanted = shared.lock().cfg.app_outputs.clone();
+                if !wanted.is_empty() && placed.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+                    placed = Some(std::time::Instant::now());
+                    place_apps(&mut m, &wanted);
                 }
                 let lamp = shared.lock().cfg.settings.show_mic;
                 let ends = (watch || lamp).then(|| m.endpoints());

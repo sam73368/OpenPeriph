@@ -13,6 +13,7 @@ mod bureau;
 mod catalogue;
 mod conflits;
 mod maj;
+mod menage;
 mod outils;
 mod pages;
 mod pilotes;
@@ -49,6 +50,7 @@ pub enum Page {
     Health,
     Screens,
     Usb,
+    Clean,
     Profiles,
     Routines,
     Games,
@@ -66,8 +68,8 @@ pub enum Page {
     Help,
 }
 
-const ALL_PAGES: [Page; 27] = [
-    Page::Health, Page::Screens, Page::Usb,
+const ALL_PAGES: [Page; 28] = [
+    Page::Clean, Page::Health, Page::Screens, Page::Usb,
     Page::Software, Page::Tests, Page::Routines, Page::Games, Page::Remote,
     Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
     Page::Pc, Page::Drivers, Page::Profiles, Page::Keys, Page::Colors, Page::Info, Page::Net, Page::Alerts, Page::Settings, Page::Catalog, Page::Help,
@@ -98,6 +100,13 @@ pub struct App {
     restore: Option<crate::copie::Backup>,
     soft_read: bool,
     screens_read: bool,
+    clean_read: bool,
+    /// Catégories dont l'interrupteur n'est pas à sa place habituelle.
+    junk_flip: Vec<crate::menage::Kind>,
+    clean_ask: bool,
+    brand_ask: Option<usize>,
+    /// Dossiers ouverts dans « Où part la place ».
+    place_path: Vec<usize>,
     /// Entrée vidéo à confirmer : écran et numéro.
     input_ask: Option<(String, u8)>,
     soft_off: Vec<String>,
@@ -199,6 +208,11 @@ impl App {
             restore: None,
             soft_read: false,
             screens_read: false,
+            clean_read: false,
+            junk_flip: vec![],
+            clean_ask: false,
+            brand_ask: None,
+            place_path: vec![],
             input_ask: None,
             soft_off: vec![],
             soft_confirm: false,
@@ -284,6 +298,7 @@ impl App {
         self.soft_confirm = false;
         self.mouse_test = None;
         self.input_ask = None;
+        (self.clean_ask, self.brand_ask) = (false, None);
         s.games_show = false;
     }
 
@@ -407,6 +422,7 @@ impl eframe::App for App {
                                 Page::Health => self.health(ui, s),
                                 Page::Screens => self.screens(ui, s),
                                 Page::Usb => self.usb(ui, s),
+                                Page::Clean => self.clean(ui, s),
                                 Page::Routines => self.routines(ui, s),
                                 Page::Games => self.games(ui, s),
                                 Page::Remote => self.remote(ui, s),

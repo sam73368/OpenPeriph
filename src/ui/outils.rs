@@ -70,7 +70,7 @@ const SCREENS: [&str; 9] = ["Rouge", "Vert", "Bleu", "Blanc", "Noir", "Gris", "D
 
 impl App {
     /// Lance une tâche qui peut bloquer, sans figer la fenêtre.
-    fn aside(&mut self, job: impl FnOnce() -> Answer + Send + 'static) {
+    pub(super) fn aside(&mut self, job: impl FnOnce() -> Answer + Send + 'static) {
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = self.ctx.clone();
         std::thread::spawn(move || {
@@ -99,7 +99,7 @@ impl App {
                 self.surprise = Some((name, l));
                 s.ripples.push(crate::state::Ripple { x: 0.5, y: 0.5, at: Instant::now() });
             }
-            Answer::Saved(Ok(Some(f))) => self.say(format!("Sauvegarde faite : {}", f.display())),
+            Answer::Saved(Ok(Some(f))) => self.say(format!("Enregistré : {}", f.display())),
             Answer::Opened(Ok(Some(b))) => self.restore = Some(b),
             Answer::Mood(Err(e)) | Answer::Saved(Err(e)) | Answer::Opened(Err(e)) => self.say(format!("Impossible : {e}")),
             _ => {}

@@ -3,6 +3,7 @@
 
 mod alerts;
 mod ambiances;
+mod bilan;
 mod clavier;
 mod color;
 mod config;
@@ -18,9 +19,11 @@ mod guard;
 mod http;
 mod jeux;
 mod keymap;
+mod lire;
 mod logiciels;
 mod macros;
 mod media;
+mod menage;
 mod oled;
 mod pilotes;
 mod palette;

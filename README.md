@@ -41,6 +41,13 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Carte mère Gigabyte :** couleurs des zones RGB Fusion 2 reliées par USB.
 - **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, remis au démarrage.
+- **Bilan complet du PC :** plantages, disques, USB, écrans, pilotes et logiciels d'un seul coup, avec un rapport à garder ou à envoyer.
+- **Plantages :** lit les journaux et les rapports d'écran bleu de Windows, nomme le pilote en cause et propose de remettre l'ancien.
+- **Disques :** usure, température, secteurs abîmés, et un message avant la panne.
+- **Écrans :** luminosité, contraste, entrée vidéo (DDC/CI) et fréquence, depuis l'appli, une touche ou une routine.
+- **USB :** ce qui est branché où, ce qui tourne au ralenti et ce qui se déconnecte tout seul.
+- **Ménage :** fichiers inutiles, restes de SteelSeries GG, Synapse et G HUB, et ce qui prend de la place.
+- **Copier du texte à l'écran :** encadre une image ou un message, le texte est copié. Le lecteur est celui de Windows, sur le PC.
 - **Logiciels :** toutes les mises à jour en un clic, par winget, et la liste de ce qui se lance avec Windows.
 - **Routines :** « quand Discord s'ouvre, le son passe sur le casque ». Programme, heure, appareil branché, verrouillage, absence.
 - **Tests du matériel :** pixels morts, double clic fantôme, fréquence réelle de la souris, touches muettes.
@@ -49,7 +56,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Extinction avec le PC :** à l'arrêt, en veille et au verrouillage.
 - **Jeux en direct :** Counter-Strike 2, Dota 2, League of Legends et jeux compatibles SteelSeries GameSense.
 - **Casque (Arctis 5) :** deux oreilles synchronisées entre elles et avec le bureau, égaliseur de la puce du casque, retour de voix, aide et test du son 3D.
-- **Audio :** volume des appareils et des applications, appareil par défaut, test du micro.
+- **Audio :** volume des appareils et des applications, une sortie par application, appareil par défaut, test du micro.
 - **Pilotes :** compare chaque appareil du PC aux dernières versions de NVIDIA, d'AMD (chipset et Radeon) et d'Intel, au catalogue complet de
   Microsoft et à Windows Update. Un pilote n'est proposé que s'il nomme ton appareil exact. Les installateurs de NVIDIA et d'Intel sont
   vérifiés (signature du fabricant) avant de s'ouvrir ; ceux d'AMD se prennent sur sa page. Les BIOS et micrologiciels ne sont jamais installés.
@@ -98,7 +105,7 @@ Ce regroupement n'a pas été confirmé sur un vrai casque : « Une oreille à l
 Pas pris en charge : surround DTS (logiciel sous licence ; Windows Sonic le remplace), température
 du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la carte graphique
 (bus SMBus, risque réel d'abîmer le matériel), refroidissement (les mêmes commandes règlent la pompe),
-écrans et portables d'autres marques.
+lumières des écrans et des portables d'autres marques.
 
 ## Précautions
 
@@ -127,6 +134,12 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
   ou un BIOS n'est jamais installé par OpenPeriph.
 - **Alertes d'application.** OpenPeriph lit le nom du programme dont le bouton clignote, jamais le contenu d'une notification.
   Une application qui affiche une notification sans faire clignoter son bouton ne déclenche rien.
+- **Ménage.** Rien ne s'efface avant que la liste ait été montrée et confirmée. Les liens ne sont jamais suivis, et le cache
+  d'un navigateur ouvert est laissé. Les restes d'un logiciel vont à la corbeille, et seulement s'il n'est plus installé.
+- **Écrans.** Quatre réglages seulement peuvent être envoyés : luminosité, contraste, volume et entrée. Une fréquence se teste
+  15 secondes, puis l'ancienne revient si personne ne confirme.
+- **Plantages et disques.** Tout est en lecture seule. La lecture complète demande un administrateur, parce que Windows lui réserve
+  les rapports d'écran bleu.
 - **Mises à jour.** OpenPeriph ne parle qu'à GitHub, en HTTPS, et refuse un fichier dont l'empreinte SHA-256 diffère de celle
   donnée par GitHub. L'exécutable n'a pas de signature numérique : la confiance repose sur le compte GitHub du projet.
 
@@ -134,7 +147,7 @@ du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la cart
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.13.0 && git push origin v1.13.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.14.0 && git push origin v1.14.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -167,6 +180,12 @@ src/
   routines.rs        « quand… alors… »
   telecommande.rs    page servie au téléphone (assets/telecommande.html)
   copie.rs           sauvegarde complète
+  sante.rs           plantages (journaux, rapports d'écran bleu) et état des disques
+  ecran.rs           luminosité, contraste, entrée et fréquence des écrans
+  usb.rs             arbre USB, vitesses et coupures
+  menage.rs          fichiers inutiles, restes de logiciels, place prise
+  bilan.rs           bilan complet et rapport
+  lire.rs            copier du texte à l'écran
   palette.rs         couleurs tirées d'une image
   engine.rs          moteur : images, appareils, surveillance (un fil par appareil)
   effects.rs         les effets, en fonctions pures
@@ -192,7 +211,7 @@ src/
   tray.rs            icône près de l'horloge
   drivers/           logitech.rs, steelseries.rs, gigabyte.rs, razer/, lamparray.rs (norme),
                      fichier.rs (pilotes par fichier), reseau.rs (WLED, Hue, Govee)
-  platform/          win.rs (Windows) et other.rs (développement sous Linux)
+  platform/          win.rs, materiel.rs et lire.rs (Windows), other.rs (développement sous Linux)
   ui/                mod.rs, barre.rs (navigation), bureau.rs (accueil et ambiances), appareil.rs (page d'un appareil), catalogue.rs, recherche.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
                      reseau.rs, draw.rs, widgets.rs
 pilotes/             un fichier par marque, et exemple.txt

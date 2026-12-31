@@ -730,6 +730,84 @@ pub fn set_usb_eco(on: bool) -> Res<()> {
     .unwrap_or_else(|| Err("aucun mode d'alimentation actif".into()))
 }
 
+// ----------------------------------------------------------------- Ménage
+
+/// Taille et nombre d'éléments de la corbeille, tous disques confondus.
+pub fn bin_size() -> (u64, u64) {
+    use windows::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+    let mut i = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
+    match unsafe { SHQueryRecycleBinW(PCWSTR::null(), &mut i) } {
+        Ok(()) => (i.i64Size.max(0) as u64, i.i64NumItems.max(0) as u64),
+        Err(_) => (0, 0),
+    }
+}
+
+pub fn bin_empty() -> Res<()> {
+    use windows::Win32::UI::Shell::{SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND};
+    unsafe { SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND) }.map_err(err)
+}
+
+/// Programmes installés, comme dans « Applications installées ».
+pub fn installed() -> Vec<crate::menage::Installed> {
+    let mut v: Vec<crate::menage::Installed> = vec![];
+    for (root, key) in [
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ] {
+        for k in reg_keys(root, key) {
+            let l = reg_values(root, &format!(r"{key}\{k}"));
+            let get = |n: &str| l.iter().find(|x| x.0.eq_ignore_ascii_case(n)).map(|x| x.1.trim().to_string()).unwrap_or_default();
+            let i = crate::menage::Installed { name: get("DisplayName"), publisher: get("Publisher"), version: get("DisplayVersion"), uninstall: get("UninstallString") };
+            if !i.name.is_empty() && !v.iter().any(|x| x.name == i.name) {
+                v.push(i);
+            }
+        }
+    }
+    v
+}
+
+/// Met des dossiers à la corbeille. Windows demande un administrateur s'il en faut un.
+pub fn recycle(list: &[std::path::PathBuf]) -> Res<()> {
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName, FOFX_RECYCLEONDELETE, FOFX_SHOWELEVATIONPROMPT, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING};
+    let list = list.to_vec();
+    // L'explorateur veut son propre fil.
+    std::thread::spawn(move || unsafe {
+        let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let r = (|| {
+            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            op.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOFX_RECYCLEONDELETE | FOFX_SHOWELEVATIONPROMPT)?;
+            for p in &list {
+                let i: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(p.as_os_str()), None)?;
+                op.DeleteItem(&i, None)?;
+            }
+            op.PerformOperations()?;
+            Ok(op.GetAnyOperationsAborted()?.as_bool())
+        })();
+        if com {
+            CoUninitialize();
+        }
+        match r {
+            Ok(false) => Ok(()),
+            Ok(true) => Err("l'opération a été annulée".to_string()),
+            Err(e) => Err(err(e)),
+        }
+    })
+    .join()
+    .unwrap_or_else(|_| Err("arrêt inattendu".into()))
+}
+
+/// Ouvre le désinstallateur d'un programme, tel qu'il s'est inscrit dans Windows.
+pub fn uninstall(line: &str) -> Res<()> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let (exe, args) = crate::menage::split_line(line).ok_or("désinstallateur introuvable")?;
+    let r = unsafe { ShellExecuteW(None, PCWSTR::null(), &HSTRING::from(exe), &HSTRING::from(args), None, SW_SHOWNORMAL) };
+    // Un code de 32 ou moins est un échec ; 5 : l'utilisateur a refusé.
+    if r.0 as usize > 32 { Ok(()) } else { Err(format!("code {}", r.0 as usize)) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -773,6 +851,26 @@ mod tests {
             assert_eq!(usb_eco(), Some(!e));
             set_usb_eco(e).unwrap();
         }
+        let l = installed();
+        println!("installés : {} dont {:?} ; corbeille : {:?}", l.len(), l.first(), bin_size());
+        assert!(l.len() > 5);
+        let sh = crate::state::Shared::new(Default::default());
+        crate::menage::start(sh.clone(), None);
+        crate::menage::read_traces(sh.clone());
+        for _ in 0..600 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let s = sh.lock();
+            if s.clean.busy.is_none() && s.clean.traces.is_some() {
+                println!("ménage : {:?}\nmarques : {:?}", s.clean.junk, s.clean.traces);
+                break;
+            }
+        }
+        // Un vrai dossier d'essai part à la corbeille.
+        let d = std::env::temp_dir().join("openperiph-corbeille");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("a.txt"), "essai").unwrap();
+        println!("corbeille : {:?}, dossier encore là : {}, {:?}", recycle(&[d.clone()]), d.exists(), bin_size());
+        assert!(!d.exists());
         let n = std::cell::Cell::new(3);
         usb_changes(&|| n.replace(n.get() - 1) > 0, Box::new(|_, _| {}));
     }

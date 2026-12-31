@@ -11,6 +11,11 @@ pub use self::win::*;
 mod materiel;
 #[cfg(windows)]
 pub use self::materiel::*;
+#[cfg(windows)]
+#[allow(non_snake_case, non_upper_case_globals)]
+mod lire;
+#[cfg(windows)]
+pub use self::lire::read_screen;
 #[cfg(not(windows))]
 mod other;
 #[cfg(not(windows))]
@@ -83,6 +88,9 @@ pub struct Session {
     pub name: String,
     pub volume: f32,
     pub muted: bool,
+    /// Ses programmes ouverts, et la sortie qui lui est réservée (identifiant).
+    pub pids: Vec<u32>,
+    pub out: Option<String>,
 }
 
 /// Image de la webcam, en RVB.

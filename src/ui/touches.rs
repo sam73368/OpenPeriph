@@ -28,7 +28,7 @@ const EXTRA: [u16; 20] = [0x13, 0x91, 0x2C, 0x5D, 0xAF, 0xAE, 0xAD, 0xB3, 0xB0, 
 /// Touches multimédias, dessinées au-dessus du pavé numérique.
 const MEDIA: [(u16, &str); 4] = [(0xAD, "Muet"), (0xAE, "Vol −"), (0xAF, "Vol +"), (0xB3, "Lecture")];
 
-fn key_label(mods: u32, vk: u16) -> String {
+pub(super) fn key_label(mods: u32, vk: u16) -> String {
     if vk == 0 {
         return "à choisir".into();
     }
@@ -84,6 +84,7 @@ fn brief(a: &Action) -> String {
             HotAction::EcranPlus => "Écran +",
             HotAction::EcranMoins => "Écran −",
             HotAction::EntreeEcran => "Entrée",
+            HotAction::LireEcran => "Texte",
         }
         .into(),
         Action::Rien => "Coupée".into(),
@@ -581,6 +582,7 @@ impl App {
         if s.keys_test {
             return;
         }
+        self.text_card(ui, s);
         card(ui, |ui| {
             title(ui, "Raccourcis d'OpenPeriph");
             dim(ui, "Ils marchent partout dans Windows, même en jeu.");
