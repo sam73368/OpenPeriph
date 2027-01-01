@@ -476,7 +476,7 @@ mod tests {
     /// Un réglage renommé dans une page doit l'être aussi dans la recherche.
     #[test]
     fn chaque_reglage_cherche_existe() {
-        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs")].concat();
+        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs")].concat();
         for (p, name, _) in FINDS {
             let ok = src.lines().any(|l| l.contains(&format!("\"{name}\"")) && (l.contains("title(") || l.contains("switch(") || l.contains("setting(") || l.contains("for (")));
             assert!(ok, "« {name} » n'est plus dans la page {p:?}");
