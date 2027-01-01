@@ -109,6 +109,8 @@ pub struct App {
     later: Vec<Box<dyn FnOnce(Shared)>>,
     /// Fenêtre de Windows ouverte à côté, et sauvegarde à confirmer.
     aside: Option<std::sync::mpsc::Receiver<outils::Answer>>,
+    /// Le paquet de photos a été cherché.
+    pack_read: bool,
     restore: Option<crate::copie::Backup>,
     soft_read: bool,
     screens_read: bool,
@@ -227,6 +229,7 @@ impl App {
             todo: vec![],
             later: vec![],
             aside: None,
+            pack_read: false,
             restore: None,
             soft_read: false,
             screens_read: false,
@@ -447,6 +450,10 @@ impl eframe::App for App {
         follow(&ctx, look);
 
         draw::load_shots(&ctx, &s.cfg.photos);
+        if !std::mem::replace(&mut self.pack_read, true) {
+            draw::use_pack(&ctx, crate::modeles::Pack::open(&crate::modeles::path()).ok());
+        }
+        draw::turn_gallery(&ctx, s.cfg.settings.photos);
         self.choose_device(s);
         // La pièce glisse doucement vers la lumière des appareils.
         let goal = draw::air(&s.devices);

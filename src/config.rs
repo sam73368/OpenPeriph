@@ -113,6 +113,8 @@ pub struct Settings {
     pub warn_conflicts: bool,
     /// La fenêtre prend la couleur des lumières.
     pub live_accent: bool,
+    /// Montrer les modèles en photo quand le paquet de photos est là.
+    pub photos: bool,
     /// Menu réduit aux icônes.
     pub rail: bool,
     /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
@@ -158,6 +160,7 @@ impl Default for Settings {
             restore_cameras: true,
             warn_conflicts: true,
             live_accent: true,
+            photos: true,
             rail: false,
             close_conflicts: false,
             host_mode: false,

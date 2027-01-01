@@ -356,6 +356,9 @@ pub fn key_is_down(_vk: u16) -> bool {
 pub fn board() -> (String, String) {
     Default::default()
 }
+pub fn pick_photos() -> Option<std::path::PathBuf> {
+    std::env::var_os("OPENPERIPH_PAQUET").map(Into::into)
+}
 pub fn pick_image() -> Option<std::path::PathBuf> {
     std::env::var_os("OPENPERIPH_PHOTO").map(Into::into)
 }

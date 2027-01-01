@@ -402,7 +402,7 @@ impl App {
             let p = ctx.layer_painter(LayerId::new(Order::Foreground, Id::unique("glisser")));
             let r = ctx.content_rect();
             p.rect_filled(r, 0, Color32::from_black_alpha(190));
-            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else if self.page == Page::Lights { "Dépose une image : ses couleurs deviennent une ambiance" } else { "Dépose un profil, une ambiance (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
+            p.text(r.center(), Align2::CENTER_CENTER, if self.page == Page::Info { "Dépose la photo de ton appareil" } else if matches!(self.page, Page::Settings | Page::Catalog) { "Dépose un paquet de photos ou une sauvegarde" } else if self.page == Page::Lights { "Dépose une image : ses couleurs deviennent une ambiance" } else { "Dépose un profil, une ambiance (.toml) ou une image pour l'écran du clavier" }, semi(19.0), TEXT);
         }
     }
 
@@ -410,10 +410,13 @@ impl App {
     pub(super) fn receive(&mut self, s: &mut State, f: &std::path::Path, page: Page) {
         {
             // Sur la fiche d'un appareil, une image devient sa photo.
-            if page == Page::Info && !self.selected.is_empty() && f.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) {
+            if page == Page::Info && !self.selected.is_empty() && f.extension().is_none_or(|e| !e.eq_ignore_ascii_case(crate::modeles::EXT)) && f.extension().is_none_or(|e| !e.eq_ignore_ascii_case("toml")) {
                 let k = self.selected.clone();
                 self.use_photo(s, &k, f.to_path_buf());
                 return;
+            }
+            if f.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::modeles::EXT)) {
+                return self.use_pack(s, f);
             }
             if f.extension().is_some_and(|e| e.eq_ignore_ascii_case(crate::copie::EXT)) {
                 self.page = Page::Settings;

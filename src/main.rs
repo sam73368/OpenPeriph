@@ -23,6 +23,7 @@ mod lire;
 mod logiciels;
 mod macros;
 mod media;
+mod modeles;
 mod menage;
 mod oled;
 mod pilotes;

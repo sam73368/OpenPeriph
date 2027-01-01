@@ -58,6 +58,7 @@ impl App {
         dim(ui, match list.len() {
             0 => "Aucun modèle de ce nom. Branche-le quand même : les claviers et souris qui suivent la norme LampArray de Windows, et la plupart des Logitech G, sont reconnus sans figurer ici.".to_string(),
             1 => "1 modèle".into(),
+            n if draw::pack_size().is_some() && s.cfg.settings.photos => format!("{n} modèles. Ceux du paquet de photos se montrent en vrai, les autres en dessin."),
             n => format!("{n} modèles. Les formes sont des dessins d'OpenPeriph ; la disposition des touches est celle du modèle quand elle est connue."),
         });
         ui.add_space(8.0);

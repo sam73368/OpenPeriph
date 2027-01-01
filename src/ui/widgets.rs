@@ -253,6 +253,8 @@ fn glyph(t: &str) -> Option<&'static str> {
         "Autres tests" => icons::ACTIVITY,
         "Tes jeux" => icons::GAMEPAD_2,
         "Sauvegarde complète" => icons::SAVE,
+        "Photos des appareils" => icons::CAMERA,
+        "Mises à jour" => icons::DOWNLOAD,
         "Revenir à un ancien pilote" => icons::UNDO_2,
         "Quand le PC ne sert pas" | "Nuit" => icons::MOON,
         "Ajouter une alerte" => icons::PLUS,

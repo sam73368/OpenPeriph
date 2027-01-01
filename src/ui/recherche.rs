@@ -57,6 +57,7 @@ const FINDS: &[(Page, &str, &str)] = &[
     (Page::Settings, "Mises à jour", "nouvelle version openperiph"),
     (Page::Settings, "Vérifier une fois par jour", "mise à jour automatique"),
     (Page::Settings, "Sauvegarde complète", "exporter importer copie restaurer"),
+    (Page::Settings, "Photos des appareils", "paquet image dessin modèle"),
     (Page::Audio, "Sorties", "haut-parleur volume casque"),
     (Page::Audio, "Micros", "volume tester niveau"),
     (Page::Audio, "Applications", "volume mélangeur discord spotify sortie par application"),

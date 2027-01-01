@@ -5,6 +5,7 @@ use crate::color::Rgb;
 use crate::clavier::{Board, Key};
 use crate::device::{DeviceKind, Layout};
 use crate::formes;
+use crate::modeles::{Entry, Pack};
 use crate::state::DevView;
 use eframe::egui::*;
 
@@ -223,10 +224,259 @@ fn photo(p: &Painter, rect: Rect, v: &DevView, s: &Shot) {
     }
 }
 
+/// Une photo du paquet, prête à dessiner.
+struct Model {
+    base: TextureHandle,
+    light: TextureHandle,
+    /// Dernière image où elle a servi : les plus anciennes sont libérées.
+    used: u64,
+}
+
+/// Quelles lumières colorent chaque point de la photo, et pour combien.
+struct Net {
+    cols: usize,
+    rows: usize,
+    mix: Vec<[(u16, f32); BLEND]>,
+    halo: Vec<(f32, f32, [(u16, f32); BLEND])>,
+    /// Largeur d'un halo, en part de la hauteur : assez pour toucher ses voisins.
+    bloom: f32,
+    /// Force de chaque halo, selon leur nombre.
+    force: f32,
+}
+
+const BLEND: usize = 5;
+/// Photos gardées en mémoire graphique.
+const KEPT: usize = 40;
+
+enum Slot {
+    Waiting,
+    Ready(Model),
+    Broken,
+}
+
+type Images = (usize, Result<(ColorImage, ColorImage), String>);
+
+#[derive(Default)]
+struct Gallery {
+    pack: Option<std::sync::Arc<Pack>>,
+    on: bool,
+    frame: u64,
+    slots: std::collections::HashMap<usize, Slot>,
+    nets: std::collections::HashMap<(String, bool), std::rc::Rc<Net>>,
+    ask: Option<std::sync::mpsc::Sender<usize>>,
+    got: Option<std::sync::mpsc::Receiver<Images>>,
+}
+
+thread_local!(static GALLERY: std::cell::RefCell<Gallery> = Default::default());
+
+/// Met en service le paquet de photos, ou le retire. Les images se lisent à part, à la demande.
+pub fn use_pack(ctx: &Context, pack: Option<Pack>) {
+    GALLERY.with_borrow_mut(|g| {
+        let on = g.on;
+        *g = Gallery { on, ..Default::default() };
+        let Some(pack) = pack else { return };
+        let pack = std::sync::Arc::new(pack);
+        let ((ask, todo), (done, got)) = (std::sync::mpsc::channel::<usize>(), std::sync::mpsc::channel());
+        let (from, ctx) = (pack.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            for i in todo {
+                let r = from.read(i).map(|(base, light)| {
+                    let size = |i: &image::RgbaImage| [i.width() as usize, i.height() as usize];
+                    // Alpha nul : la lumière s'ajoute à la photo.
+                    let px = light.pixels().map(|p| Color32::from_rgba_premultiplied(p[0], p[0], p[0], 0)).collect();
+                    (ColorImage::from_rgba_unmultiplied(size(&base), &base), ColorImage::new(size(&light), px))
+                });
+                if done.send((i, r)).is_err() {
+                    return;
+                }
+                ctx.request_repaint();
+            }
+        });
+        (g.pack, g.ask, g.got) = (Some(pack), Some(ask), Some(got));
+    });
+}
+
+/// Nombre de photos et de modèles du paquet en service.
+pub fn pack_size() -> Option<(usize, usize)> {
+    GALLERY.with_borrow(|g| g.pack.as_ref().map(|p| (p.photos.len(), p.models())))
+}
+
+/// Une fois par image affichée : range les photos lues et libère les plus anciennes.
+pub fn turn_gallery(ctx: &Context, on: bool) {
+    GALLERY.with_borrow_mut(|g| {
+        (g.on, g.frame) = (on, g.frame + 1);
+        let opt = TextureOptions { mipmap_mode: Some(TextureFilter::Linear), ..TextureOptions::LINEAR };
+        let new: Vec<Images> = g.got.iter().flat_map(|r| r.try_iter()).collect();
+        for (i, r) in new {
+            let used = g.frame;
+            g.slots.insert(i, r.map_or(Slot::Broken, |(a, b)| Slot::Ready(Model { base: ctx.load_texture(format!("modele-{i}"), a, opt), light: ctx.load_texture(format!("modele-{i}-lumiere"), b, opt), used })));
+        }
+        let mut ages: Vec<(u64, usize)> = g.slots.iter().filter_map(|(i, s)| if let Slot::Ready(m) = s { Some((m.used, *i)) } else { None }).collect();
+        ages.sort_unstable();
+        let extra = ages.len().saturating_sub(KEPT);
+        for (used, i) in &ages[..extra] {
+            if *used + 2 < g.frame {
+                g.slots.remove(i);
+            }
+        }
+    });
+}
+
+/// La photo du paquet qui montre cet appareil.
+fn model_of(v: &DevView) -> Option<(std::sync::Arc<Pack>, usize)> {
+    GALLERY.with_borrow(|g| {
+        let p = g.pack.as_ref().filter(|_| g.on)?;
+        let i = p.find(&v.desc.name)?;
+        (!matches!(g.slots.get(&i), Some(Slot::Broken))).then(|| (p.clone(), i))
+    })
+}
+
+/// L'appareil se montre-t-il en photo, la sienne ou celle du paquet ?
+pub fn pictured(v: &DevView) -> bool {
+    shot(v).is_some() || model_of(v).is_some()
+}
+
+/// Auteur de la photo du paquet, s'il est connu.
+pub fn credit(v: &DevView) -> Option<String> {
+    model_of(v).map(|(p, i)| p.photos[i].credit.clone())
+}
+
+fn weave(e: &Entry, v: &DevView, iso: bool) -> Net {
+    let lamps = e.lamps(&v.desc, iso);
+    let ratio = e.w as f32 / e.h as f32;
+    let (cols, rows) = if e.quad.is_some() { (110, 44) } else if ratio > 1.0 { (56, 36) } else { (36, 56) };
+    let blend = |x: f32, y: f32| {
+        let mut best = [(0u16, 0.0f32); BLEND];
+        for (led, a, b) in &lamps {
+            let d = ((a - x) * ratio).powi(2) + (b - y).powi(2);
+            let k = 1.0 / (d * d + 1e-7);
+            if let Some(n) = (0..BLEND).find(|n| best[*n].1 < k) {
+                best[n..].rotate_right(1);
+                best[n] = (*led as u16, k);
+            }
+        }
+        let sum: f32 = best.iter().map(|b| b.1).sum();
+        best.iter_mut().for_each(|b| b.1 /= sum.max(1e-9));
+        best
+    };
+    let mix = (0..=rows).flat_map(|j| (0..=cols).map(move |i| (i as f32 / cols as f32, j as f32 / rows as f32))).map(|(x, y)| blend(x, y)).collect();
+    let mut rim = e.rim(&v.desc);
+    // Une ou deux lumières isolées sont un logo, pas un contour.
+    if rim.len() < 4 {
+        rim.clear();
+    }
+    // Écart moyen entre un point du contour et son voisin : les halos se touchent sans faire de perles.
+    let near = |a: &(f32, f32)| rim.iter().map(|b| ((a.0 - b.0) * ratio).hypot(a.1 - b.1)).filter(|d| *d > 0.005).fold(f32::MAX, f32::min).min(0.5);
+    let gap = rim.iter().map(near).sum::<f32>() / rim.len().max(1) as f32;
+    let bloom = (gap * 3.6).clamp(0.24, 0.9);
+    Net { cols, rows, mix, halo: rim.iter().map(|(x, y)| (*x, *y, blend(*x, *y))).collect(), bloom, force: (1.1 * gap / bloom).min(0.34) }
+}
+
+/// La couleur d'un point : ses lumières les plus proches, mêlées.
+fn mixed(v: &DevView, mix: &[(u16, f32)]) -> Rgb {
+    let mut c = [0.0f32; 3];
+    for (led, k) in mix {
+        let l = at(v, *led as usize);
+        for (a, b) in c.iter_mut().zip([l.r, l.g, l.b]) {
+            *a += b as f32 * k;
+        }
+    }
+    let [r, g, b] = c.map(|x| x.round() as u8);
+    Rgb::new(r, g, b)
+}
+
+/// La photo du modèle, éclairée par ses vraies couleurs. Rend la place qu'elle occupe.
+fn model(p: &Painter, rect: Rect, v: &DevView, pack: &Pack, i: usize, iso: bool) -> Rect {
+    let e = &pack.photos[i];
+    let r = fit(rect, e.w as f32 / e.h as f32);
+    let ready = GALLERY.with_borrow_mut(|g| {
+        let now = g.frame;
+        if !g.slots.contains_key(&i) {
+            g.slots.insert(i, Slot::Waiting);
+            if let Some(a) = &g.ask {
+                let _ = a.send(i);
+            }
+        }
+        match g.slots.get_mut(&i) {
+            Some(Slot::Ready(m)) => {
+                m.used = now;
+                let pair = (m.base.id(), m.light.id());
+                let net = g.nets.entry((v.desc.name.clone(), iso)).or_insert_with(|| std::rc::Rc::new(weave(e, v, iso))).clone();
+                Some((pair, net))
+            }
+            _ => None,
+        }
+    });
+    let Some(((base, light), net)) = ready else { return r };
+    let blob = art(p.ctx()).blob.id();
+    let short = r.width().min(r.height());
+    // L'ombre suit la silhouette de l'objet, étalée par quelques copies décalées.
+    let d = (short * 0.018).clamp(1.0, 5.0);
+    for (x, y) in [(0.4, 0.8), (1.0, 1.6), (-0.2, 1.8), (0.6, 2.6), (1.4, 2.8)] {
+        p.image(base, r.translate(vec2(x, y) * d), FULL, Color32::from_black_alpha(46));
+    }
+    // Les lumières de contour débordent sur le bureau, derrière l'appareil.
+    let size = r.height() * net.bloom;
+    for (x, y, mix) in &net.halo {
+        let c = mixed(v, mix);
+        if c != Rgb::BLACK {
+            p.image(blob, Rect::from_center_size(r.lerp_inside(vec2(*x, *y)), Vec2::splat(size)), FULL, add(c, net.force));
+        }
+    }
+    let lit_up = v.frame.iter().any(|c| *c != Rgb::BLACK);
+    p.image(base, r, FULL, Color32::from_gray(if lit_up { 212 } else { 235 }));
+    if let Some([x0, y0, x1, y1]) = e.screen.filter(|_| v.desc.screen) {
+        if let Some(t) = p.ctx().data(|d| d.get_temp::<TextureHandle>(Id::unique("oled"))) {
+            let room = Rect::from_min_max(r.lerp_inside(vec2(x0, y0)), r.lerp_inside(vec2(x1, y1)));
+            p.image(t.id(), fit(room, 128.0 / 40.0).scale_from_center(0.94), FULL, Color32::WHITE);
+        }
+    }
+    if !lit_up {
+        return r;
+    }
+    let mut m = Mesh::with_texture(light);
+    let wide = net.cols + 1;
+    for (n, mix) in net.mix.iter().enumerate() {
+        let uv = pos2((n % wide) as f32 / net.cols as f32, (n / wide) as f32 / net.rows as f32);
+        m.vertices.push(epaint::Vertex { pos: r.lerp_inside(uv.to_vec2()), uv, color: c32(mixed(v, mix)) });
+    }
+    for j in 0..net.rows {
+        for i in 0..net.cols {
+            let a = (j * wide + i) as u32;
+            let b = a + wide as u32;
+            m.add_triangle(a, a + 1, b);
+            m.add_triangle(a + 1, b, b + 1);
+        }
+    }
+    p.add(m);
+    r
+}
+
+/// Le clavier à peindre : sa photo si elle est prise d'aplomb, sinon le dessin.
+pub fn board_view(p: &Painter, rect: Rect, v: &DevView, b: &'static Board, iso: bool) -> Vec<(&'static Key, Rect)> {
+    if let Some((pack, i)) = model_of(v) {
+        if let Some([x0, y0, x1, y1]) = pack.photos[i].flat() {
+            let r = model(p, rect, v, &pack, i, iso);
+            let at = |x: f32, y: f32| r.lerp_inside(vec2(x0 + (x1 - x0) * x / b.w, y0 + (y1 - y0) * y / b.h));
+            return b.keys(iso).iter().map(|k| (k, Rect::from_min_max(at(k.x, k.y), at(k.x + k.w, k.y + k.h)))).collect();
+        }
+    }
+    keyboard(p, rect, v, b, iso)
+}
+
+/// Proportions de `board_view`.
+pub fn view_aspect(v: &DevView, b: &Board) -> f32 {
+    model_of(v).filter(|(p, i)| p.photos[*i].flat().is_some()).map_or(board_aspect(b), |(p, i)| p.photos[i].w as f32 / p.photos[i].h as f32)
+}
+
 pub fn device(ui: &Ui, rect: Rect, v: &DevView, iso: bool) {
     let p = ui.painter();
     if let Some(s) = shot(v) {
         return photo(p, rect, v, &s);
+    }
+    if let Some((pack, i)) = model_of(v) {
+        model(p, rect, v, &pack, i, iso);
+        return;
     }
     drawn(p, rect, v, iso);
 }
@@ -253,6 +503,9 @@ fn drawn(p: &Painter, rect: Rect, v: &DevView, iso: bool) {
 pub fn aspect(v: &DevView) -> f32 {
     if let Some(s) = shot(v) {
         return s.cfg.ratio;
+    }
+    if let Some((p, i)) = model_of(v) {
+        return p.photos[i].w as f32 / p.photos[i].h as f32;
     }
     match (v.desc.layout, v.desc.kind) {
         (Layout::Keys(b), _) => (b.w + 0.7) / (b.h + 0.7),
@@ -735,8 +988,11 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         mat(p, r, v);
         out.push((index(v), r));
     }
+    let tall = kb.is_some_and(|v| aspect(v) < 2.6);
+    let up = if tall { -0.07 } else { 0.0 };
     if let Some(v) = kb {
-        let area = sub(0.0, 0.48, 0.67, 0.52);
+        // Un clavier avec son repose-poignets est plus haut : il laisse leur place aux autres.
+        let area = if tall { sub(0.0, 0.55, 0.67, 0.47) } else { sub(0.0, 0.48, 0.67, 0.52) };
         let r = fit(area, aspect(v));
         let r = r.translate(vec2(area.left() - r.left(), area.bottom() - r.bottom()));
         p.image(art(p.ctx()).blob.id(), r.expand2(vec2(r.width() * 0.16, r.height() * 0.45)), FULL, add(avg(v), 0.30));
@@ -746,7 +1002,7 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
     // Avec des enceintes ou un micro, le fond du bureau se partage entre tous.
     let back = sp.is_some() || mic.is_some();
     if back {
-        let split = sp.filter(|v| shot(v).is_none() && !formes::soundbar(&v.desc.name));
+        let split = sp.filter(|v| !pictured(v) && !formes::soundbar(&v.desc.name));
         let mut row: Vec<(&DevView, Option<bool>, f32)> = vec![];
         row.extend(split.map(|v| (v, Some(false), PAIR_ASPECT / 2.0 * 0.86)));
         row.extend(sp.filter(|_| split.is_none()).map(|v| (v, None, aspect(v).min(2.4) * 0.8)));
@@ -756,14 +1012,14 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         row.extend(split.map(|v| (v, Some(true), PAIR_ASPECT / 2.0 * 0.86)));
         // Les boutons en haut à gauche gardent leur place.
         let left = if split.is_some() { 0.05 * w } else { 0.0 };
-        let (wide, tall) = (0.68 * w - left, 0.54 * h);
+        let (wide, tall) = (0.68 * w - left, (0.54 + up) * h);
         let sum: f32 = row.iter().map(|x| x.2).sum();
         let unit = (wide / sum).min(tall);
         let gap = (wide - unit * sum) / row.len() as f32;
         let mut x = area.left() + left + gap / 2.0;
         for (v, half, k) in row {
             // Chacun est posé sur la même ligne, juste derrière le clavier.
-            let slot = Rect::from_min_max(pos2(x, area.top() + 0.50 * h - unit), pos2(x + k * unit, area.top() + 0.50 * h));
+            let slot = Rect::from_min_max(pos2(x, area.top() + (0.50 + up) * h - unit), pos2(x + k * unit, area.top() + (0.50 + up) * h));
             let a = if half.is_some() { PAIR_ASPECT / 2.0 } else { aspect(v) };
             let r = Rect::from_center_size(slot.center(), vec2(slot.width() * 1.12, slot.height()));
             let r = fit(r, a);
@@ -778,12 +1034,12 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         }
     }
     if let Some(v) = hs.filter(|_| !back) {
-        let r = fit(sub(0.08, -0.06, 0.32, 0.58), aspect(v));
+        let r = fit(sub(0.08, -0.06, 0.32, 0.58 + up), aspect(v));
         device(ui, r, v, iso);
         out.push((index(v), r));
     }
     if let Some(v) = find(DeviceKind::Motherboard).filter(|_| !back) {
-        let r = fit(sub(0.43, -0.03, 0.21, 0.52), aspect(v));
+        let r = fit(sub(0.43, -0.03, 0.21, 0.52 + up), aspect(v));
         device(ui, r, v, iso);
         out.push((index(v), r));
     }

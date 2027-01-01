@@ -376,6 +376,9 @@ impl App {
                 line(ui, "Éclairage", if b.each { "Touche par touche".into() } else { "Par zones".into() });
             }
             line(ui, "Identifiant USB", v.desc.key.to_uppercase());
+            if let Some(c) = draw::credit(&v).filter(|c| !c.is_empty()) {
+                line(ui, "Photo", c);
+            }
             if v.write_ms > 0.0 {
                 line(ui, "Temps d'envoi d'une image", format!("{:.1} ms", v.write_ms).replace('.', ","));
             }
@@ -531,6 +534,49 @@ impl App {
             }
             Err(mpsc::TryRecvError::Disconnected) => self.picked = None,
             Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    /// Réglages : le paquet de photos des modèles.
+    pub(super) fn pack_card(&mut self, ui: &mut Ui, s: &mut State) {
+        card(ui, |ui| {
+            title(ui, "Photos des appareils");
+            let size = draw::pack_size();
+            let Some((photos, models)) = size else {
+                dim(ui, "Avec un paquet de photos, chaque appareil connu se montre en vrai, et ses lumières brillent par-dessus en direct. C'est un seul fichier, et il reste sur ton PC.");
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if primary(ui, "Ajouter un paquet de photos").clicked() {
+                        self.aside(|| super::outils::Answer::File(crate::platform::pick_photos(), Page::Settings));
+                    }
+                    dim(ui, "ou glisse le fichier .opphotos dans cette fenêtre");
+                });
+                return;
+            };
+            switch(ui, &mut s.cfg.settings.photos, "Montrer les photos", "Sans elles, OpenPeriph utilise ses dessins. Une photo que tu as prise toi-même passe toujours devant.");
+            dim(ui, format!("{photos} photos pour {models} modèles. Les autres gardent leur dessin."));
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                if icon_button(ui, icons::IMAGE, "Changer de paquet").clicked() {
+                    self.aside(|| super::outils::Answer::File(crate::platform::pick_photos(), Page::Settings));
+                }
+                if icon_button(ui, icons::TRASH_2, "Retirer le paquet").clicked() {
+                    crate::modeles::remove();
+                    draw::use_pack(ui.ctx(), None);
+                    self.say("Paquet retiré. Le fichier que tu avais choisi n'est pas touché.");
+                }
+            });
+        });
+    }
+
+    pub(super) fn use_pack(&mut self, s: &mut State, f: &std::path::Path) {
+        match crate::modeles::install(f) {
+            Ok(p) => {
+                self.say(format!("{} photos ajoutées", p.photos.len()));
+                s.cfg.settings.photos = true;
+                draw::use_pack(&self.ctx, Some(p));
+            }
+            Err(e) => self.say(e),
         }
     }
 

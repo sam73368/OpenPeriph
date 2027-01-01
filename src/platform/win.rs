@@ -2653,6 +2653,10 @@ pub fn pick_image() -> Option<std::path::PathBuf> {
     pick(w!("Images"), w!("*.jpg;*.jpeg;*.png;*.webp;*.bmp"), w!("Choisis une image"), None)
 }
 
+pub fn pick_photos() -> Option<std::path::PathBuf> {
+    pick(w!("Paquets de photos OpenPeriph"), w!("*.opphotos"), w!("Choisis le paquet de photos"), None)
+}
+
 pub fn pick_profile() -> Option<std::path::PathBuf> {
     pick(w!("Profils et ambiances OpenPeriph"), w!("*.toml"), w!("Choisis le fichier à ajouter"), None)
 }

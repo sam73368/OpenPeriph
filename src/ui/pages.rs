@@ -345,10 +345,10 @@ impl App {
             return;
         };
         let iso = s.cfg.settings.iso_keyboard;
-        let (r, resp) = ui.allocate_exact_size(vec2(w, ((w - 32.0) / draw::board_aspect(b) + 32.0).min(430.0)), Sense::click_and_drag());
+        let (r, resp) = ui.allocate_exact_size(vec2(w, ((w - 32.0) / draw::view_aspect(v, b) + 32.0).min(430.0)), Sense::click_and_drag());
         resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Clavier à peindre"));
         draw::table(ui.painter(), r);
-        let keys = draw::keyboard(ui.painter(), r.shrink(16.0), v, b, iso);
+        let keys = draw::board_view(ui.painter(), r.shrink(16.0), v, b, iso);
         let hover = resp.hover_pos().and_then(|p| keys.iter().find(|k| k.1.contains(p)).copied());
         let painted = &mut s.cfg.profiles[cur].device(&key).painted;
         if let Some((k, kr)) = hover {
@@ -436,7 +436,7 @@ impl App {
         ui.horizontal_top(|ui| {
             let (r, _) = ui.allocate_exact_size(vec2(270.0, 400.0), Sense::hover());
             draw::table(ui.painter(), r);
-            draw::device(ui, r.shrink(12.0).translate(vec2(0.0, -10.0)), v, false);
+            draw::device(ui, if draw::pictured(v) { r.shrink2(vec2(18.0, 34.0)).translate(vec2(0.0, -12.0)) } else { r.shrink(12.0).translate(vec2(0.0, -10.0)) }, v, false);
             let g = fitted(ui.painter(), &desc.name, FontId::proportional(13.0), DIM, r.width() - 24.0);
             ui.painter().galley(pos2(r.center().x - g.size().x / 2.0, r.bottom() - 24.0 - g.size().y / 2.0), g, DIM);
             ui.allocate_ui_with_layout(vec2(w - 280.0, 0.0), egui::Layout::top_down(Align::Min), |ui| {
@@ -1125,6 +1125,7 @@ impl App {
                 percent(ui, &mut c.night_level, "Luminosité la nuit");
             }
         });
+        self.pack_card(ui, s);
         self.updates(ui, s);
         self.backup_card(ui, s);
         card(ui, |ui| {

@@ -49,9 +49,9 @@ pub(super) fn zone_editor(ui: &mut Ui, devs: &[DevView], z: &mut Zone, iso: bool
     // Le même clavier, mais avec la zone en couleur.
     let shown = DevView { frame: (0..n).map(|i| if list.is_empty() || list.contains(&i) { Rgb::new(0x8A, 0x5C, 0xFF) } else { Rgb::BLACK }).collect(), ..v.clone() };
     let w = ui.available_width().min(760.0);
-    let (r, resp) = ui.allocate_exact_size(vec2(w, w / draw::aspect(v)), Sense::click_and_drag());
+    let (r, resp) = ui.allocate_exact_size(vec2(w, w / draw::view_aspect(v, b)), Sense::click_and_drag());
     resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Touches de la zone"));
-    let keys = draw::keyboard(ui.painter(), r, &shown, b, iso);
+    let keys = draw::board_view(ui.painter(), r, &shown, b, iso);
     let id = resp.id.with("ajoute");
     if let Some((k, kr)) = resp.hover_pos().and_then(|p| keys.iter().find(|k| k.1.contains(p)).copied()) {
         let led = k.led;
