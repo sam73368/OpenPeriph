@@ -45,12 +45,14 @@ impl App {
                         ui.set_width(w);
                         ui.label(RichText::new(&name).font(semi(15.0)));
                         let (c, t) = match &check {
+                            Ok(_) if trust == Trust::Card => (GOOD, "Modèle reconnu. Sa puce d'éclairage est vérifiée avant la première couleur".to_string()),
                             Ok(_) => (GOOD, "Il déclare accepter les messages qu'OpenPeriph utilise".to_string()),
                             Err(e) => (WARN, format!("Essai impossible : {e}")),
                         };
                         ui.label(RichText::new(t).color(c).size(13.0));
                         let extra = match &trust {
                             Trust::Compared => None,
+                            Trust::Card => Some((DIM, "Seule la couleur change : ni les ventilateurs, ni les fréquences, ni la mémoire de la carte".to_string())),
                             Trust::Standard(n) => Some((DIM, format!("Modèle reconnu par {n}, pas vérifié un par un"))),
                             Trust::File(f) => Some((WARN, format!("Pilote du fichier {f}, que personne n'a vérifié"))),
                         };

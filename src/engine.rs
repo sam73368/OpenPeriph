@@ -426,6 +426,7 @@ pub fn desk(kind: DeviceKind) -> [f32; 4] {
         DeviceKind::Mousepad => [0.7, 0.05, 0.3, 0.95],
         DeviceKind::Headset => [0.12, 0.2, 0.22, 0.25],
         DeviceKind::Motherboard => [0.45, 0.0, 0.17, 0.48],
+        DeviceKind::Gpu => [0.36, 0.05, 0.28, 0.35],
         DeviceKind::Speaker => [0.0, 0.0, 0.67, 0.45],
         DeviceKind::Microphone => [0.48, 0.05, 0.08, 0.4],
         DeviceKind::Lamp | DeviceKind::Other => [0.0, 0.0, 1.0, 1.0],
@@ -768,13 +769,13 @@ fn render_loop(shared: Shared) {
             catalog.truncate(builtin);
             own.retain(|e| !catalog.iter().any(|c| (c.vid, c.pid) == (e.vid, e.pid)));
             catalog.extend(own);
-            let (approved, trial, board) = {
+            let (approved, trial, board, gpu) = {
                 let s = shared.lock();
-                (s.cfg.approved.clone(), s.trial.as_ref().filter(|t| t.until.is_some()).map(|t| t.key.clone()), s.cfg.settings.motherboard)
+                (s.cfg.approved.clone(), s.trial.as_ref().filter(|t| t.until.is_some()).map(|t| t.key.clone()), s.cfg.settings.motherboard, s.cfg.settings.gpu)
             };
             let permit = |v: u16, p: u16| {
                 let k = drivers::key(v, p);
-                if v == 0x048D && !board {
+                if v == 0x048D && !board || v == drivers::gpu::VID && !gpu {
                     drivers::Permit::Ignore
                 } else if approved.contains(&k) || trial.as_ref() == Some(&k) {
                     drivers::Permit::Use
@@ -824,6 +825,8 @@ fn render_loop(shared: Shared) {
                 })
                 .collect();
             s.hid = found.hid;
+            s.cards = found.cards;
+            s.board = if demo { ("Gigabyte Technology Co., Ltd.".into(), "X570 AORUS ELITE".into()) } else { platform::board() };
             s.pending = found.pending;
             for f in &files {
                 if let Err(e) = &f.result {

@@ -191,6 +191,10 @@ pub struct State {
     pub cfg_rev: u64,
     pub devices: Vec<DevView>,
     pub hid: Vec<HidLine>,
+    /// Cartes graphiques NVIDIA vues par le pilote, avec ou sans lumières connues.
+    pub cards: Vec<crate::drivers::gpu::Card>,
+    /// Fabricant et modèle de la carte mère.
+    pub board: (String, String),
     /// Reconnus, mais pas encore essayés : OpenPeriph ne leur envoie rien.
     pub pending: Vec<Pending>,
     pub trial: Option<Trial>,

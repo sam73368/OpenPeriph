@@ -1,0 +1,167 @@
+= Msi
+# ouverture
+w 68 36 64
+w 68 22 13
+# couleurs
+w 68 26 00
+w 68 30 0b
+w 68 31 05
+w 68 32 c8
+# couleurs
+w 68 26 00
+w 68 30 7d
+w 68 31 93
+w 68 32 ae
+= Evga
+# ouverture
+w 49 0e e5
+w 49 0e e9
+w 49 0e f5
+w 49 0e f9
+w 49 60 01
+w 49 6c 00
+w 49 6d 00
+w 49 6e 00
+w 49 6f 64
+w 49 08 01
+w 49 0e f0
+w 49 0e e0
+# couleurs
+w 49 0e e5
+w 49 0e e9
+w 49 0e f5
+w 49 0e f9
+w 49 6c 0b
+w 49 6d 05
+w 49 6e c8
+w 49 6f 64
+w 49 70 00
+w 49 71 00
+w 49 72 00
+w 49 73 64
+w 49 08 01
+w 49 0e f0
+w 49 0e e0
+# couleurs
+w 49 0e e5
+w 49 0e e9
+w 49 0e f5
+w 49 0e f9
+w 49 6c 7d
+w 49 6d 93
+w 49 6e ae
+w 49 6f 64
+w 49 70 00
+w 49 71 00
+w 49 72 00
+w 49 73 64
+w 49 08 01
+w 49 0e f0
+w 49 0e e0
+= Fusion
+# ouverture
+w 47 - 88
+w 47 - 01
+w 47 - 00
+w 47 - 63
+# couleurs
+w 47 - 40
+w 47 - 0b
+w 47 - 05
+w 47 - c8
+# couleurs
+w 47 - 40
+w 47 - 7d
+w 47 - 93
+w 47 - ae
+= Fusion/62
+# ouverture
+w 62 - 88
+w 62 - 01
+w 62 - 00
+w 62 - 63
+w 62 - 00
+w 62 - 00
+w 62 - 00
+w 62 - 00
+# couleurs
+w 62 - 40
+w 62 - 0b
+w 62 - 05
+w 62 - c8
+w 62 - 00
+w 62 - 00
+w 62 - 00
+w 62 - 00
+# couleurs
+w 62 - 40
+w 62 - 7d
+w 62 - 93
+w 62 - ae
+w 62 - 00
+w 62 - 00
+w 62 - 00
+w 62 - 00
+= Fusion2
+# ouverture
+# couleurs
+w 50 - 8801006300010000
+w 50 - b0010b05c8fd7f00
+w 50 - 8801006300020000
+w 50 - b0010b05c830605f
+w 50 - 8801006300030000
+w 50 - b10155bbf6000000
+w 50 - 8801006300040000
+w 50 - 407a168d04000000
+w 50 - 8801006300050000
+w 50 - 409f712405000000
+# couleurs
+w 50 - 8801006300010000
+w 50 - b0017d93ae30605f
+w 50 - 8801006300020000
+w 50 - b0017d93aea2ee45
+w 50 - 8801006300030000
+w 50 - b101c749dc000000
+w 50 - 8801006300040000
+w 50 - 40eca47304000000
+w 50 - 8801006300050000
+w 50 - 4011ff0a05000000
+= Aura
+# ouverture
+w 2a 07 01
+# couleurs
+w 2a 04 0b
+w 2a 05 05
+w 2a 06 c8
+# couleurs
+w 2a 04 7d
+w 2a 05 93
+w 2a 06 ae
+= Palit
+# ouverture
+# couleurs
+w 49 e0 00
+w 49 60 01
+w 49 6c 0b
+w 49 6e c8
+w 49 6d 05
+w 49 6f ff
+# couleurs
+w 49 e0 00
+w 49 60 01
+w 49 6c 7d
+w 49 6e ae
+w 49 6d 93
+w 49 6f ff
+= Zotac
+# ouverture
+# couleurs
+w 49 - a000000b05c80000
+# couleurs
+w 49 - a000007d93ae0000
+= Colorful
+# ouverture
+# couleurs
+w 50 - 080020100b05c8ef
+# couleurs
+w 50 - 080020107d93ae09

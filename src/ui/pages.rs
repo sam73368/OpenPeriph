@@ -859,6 +859,29 @@ impl App {
                 dim(ui, if d > 0 { format!("PC allumé depuis {d} j {h} h") } else { format!("PC allumé depuis {h} h {m:02}") });
             });
         });
+        card(ui, |ui| {
+            title(ui, "Modèles exacts");
+            let board = crate::bilan::board_name(&s.board);
+            if !board.is_empty() {
+                ui.label(RichText::new(&board).font(semi(14.5)));
+                dim(ui, match (s.board.0.to_lowercase().contains("gigabyte"), crate::drivers::gigabyte::known(&s.board.1)) {
+                    (true, true) => "Carte mère. Ses zones lumineuses sont connues d'OpenPeriph.",
+                    (true, false) => "Carte mère. Ses zones lumineuses ne sont pas dans la liste d'OpenPeriph.",
+                    _ => "Carte mère. OpenPeriph commande seulement les lumières des Gigabyte.",
+                });
+            }
+            for c in &s.cards {
+                ui.add_space(6.0);
+                ui.label(RichText::new(crate::bilan::card_name(c)).font(semi(14.5)));
+                dim(ui, match c.known() {
+                    Some(_) => "Carte graphique. OpenPeriph sait parler à sa puce d'éclairage.".to_string(),
+                    None => format!("Carte graphique, numéro {}. Ce modèle n'est pas dans la liste : il n'a pas de lumières réglables, ou personne n'a encore publié comment leur parler. OpenPeriph ne lui envoie rien.", c.id()),
+                });
+            }
+            if board.is_empty() && s.cards.is_empty() {
+                dim(ui, "Windows n'a donné ni le modèle de la carte mère, ni celui d'une carte NVIDIA.");
+            }
+        });
         dim(ui, "Seules les cartes graphiques NVIDIA sont lues. La température du processeur n'est pas affichée : la lire exige un pilote installé au cœur de Windows, ce qu'OpenPeriph évite.");
     }
 
@@ -1032,9 +1055,10 @@ impl App {
                     }
                 });
             });
-            let was = c.motherboard;
+            let was = (c.motherboard, c.gpu);
             switch(ui, &mut c.motherboard, "Contrôler la carte mère Gigabyte", "Remplace RGB Fusion. OpenPeriph change seulement les couleurs du moment, jamais la mémoire permanente de la carte.");
-            rescan = c.motherboard != was;
+            switch(ui, &mut c.gpu, "Contrôler les lumières de la carte graphique", "Cartes NVIDIA reconnues seulement. Désactive-le si le logiciel du fabricant doit garder la main.");
+            rescan = (c.motherboard, c.gpu) != was;
             switch(ui, &mut c.show_caps, "Voyant Verr. Maj", "La touche change de couleur sur le clavier Apex quand les majuscules sont verrouillées.");
             if c.show_caps {
                 ui.horizontal(|ui| color_edit(ui, &mut c.caps_color, "voyant maj"));
@@ -1253,6 +1277,11 @@ fn report(s: &State) -> String {
         o += &format!("  Réglage guidé du casque : {}\n", s.tuned.join(" ; "));
     }
     o += &format!("Lumières allumées : {} ; absence : {} ; nuit : {}\n", s.lights_on, s.idle, s.night);
+    let board = &s.board;
+    o += &format!("Carte mère : {} {}{}\n", board.0, board.1, if crate::drivers::gigabyte::known(&board.1) { ", zones connues" } else { "" });
+    for c in &s.cards {
+        o += &format!("Carte graphique : {} [{:04X}] carte {} ({}) ; lumières : {}\n", c.name, c.dev, c.id(), c.maker().unwrap_or("marque inconnue"), c.known().map_or("modèle pas dans la liste", |m| m.name));
+    }
     for p in &s.pending {
         o += &format!("- {} [{}] pas accepté ; messages={:?} ; dernier essai={:?}\n", p.name, p.key, p.check, s.tried.get(&p.key));
     }

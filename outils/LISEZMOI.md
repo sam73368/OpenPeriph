@@ -10,3 +10,7 @@ sa déduction sur trois autres images. Un appareil est écarté si :
 - OpenRGB indique que son mode enregistre tout seul, ou s'il envoie la commande d'enregistrement ;
 - ses messages changent selon les réponses de l'appareil (le vrai appareil pourrait répondre autrement) ;
 - c'est une mémoire vive, une carte graphique, un refroidissement, un stockage, un écran ou un portable.
+
+`genere_gpu.py` écrit la table des cartes graphiques (`src/drivers/gpu/table.rs`) et `genere_cartes_meres.py` les zones
+des cartes mères Gigabyte (`src/drivers/gigabyte_zones.txt`), à partir d'une copie d'OpenRGB. `banc_gpu.cpp` branche les
+vrais contrôleurs d'OpenRGB sur un faux bus et note ce qu'ils écrivent.

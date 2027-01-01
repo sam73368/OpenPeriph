@@ -3,6 +3,7 @@
 pub mod arctis_eq;
 pub mod fichier;
 pub mod gigabyte;
+pub mod gpu;
 pub mod lamparray;
 pub mod logitech;
 pub mod razer;
@@ -129,6 +130,8 @@ pub enum Trust {
     Standard(&'static str),
     /// Fichier ajouté par l'utilisateur.
     File(String),
+    /// Carte graphique reconnue par ses identifiants ; sa puce est vérifiée avant toute couleur.
+    Card,
 }
 
 #[derive(Default)]
@@ -137,6 +140,8 @@ pub struct Found {
     pub pending: Vec<Pending>,
     pub errors: Vec<String>,
     pub hid: Vec<HidLine>,
+    /// Cartes graphiques NVIDIA du PC, avec ou sans lumières connues.
+    pub cards: Vec<gpu::Card>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -176,7 +181,14 @@ fn check(needs: &[(Way, u8, usize)], d: Option<Vec<u8>>) -> Result<usize, String
     Ok(needs.len())
 }
 
+/// Cherche les appareils USB, puis les cartes graphiques.
 pub fn detect(catalog: &[Entry], permit: &dyn Fn(u16, u16) -> Permit) -> Found {
+    let mut f = detect_usb(catalog, permit);
+    gpu::detect(&mut f, permit);
+    f
+}
+
+fn detect_usb(catalog: &[Entry], permit: &dyn Fn(u16, u16) -> Permit) -> Found {
     let mut f = Found::default();
     let api = match hidapi::HidApi::new() {
         Ok(a) => a,
@@ -297,7 +309,7 @@ pub fn demo() -> Vec<Box<dyn Device>> {
         Box::new(logitech::Logi::open(g(logitech::simulated(), 0x046D), 0xFF, key(0x046D, 0xC08B), Some("Logitech G502 HERO")).unwrap()),
         Box::new(arctis),
         Box::new(razer::Razer::open(g(Sim::silent(), 0x1532), razer::spec(0x0C04).unwrap()).unwrap()),
-        Box::new(gigabyte::Board::open(g(gigabyte::simulated(), 0x048D), 0x8297).unwrap()),
+        Box::new(gigabyte::Board::open(g(gigabyte::simulated(), 0x048D), 0x8297, "X570 AORUS ELITE").unwrap()),
     ]
 }
 
@@ -319,6 +331,8 @@ pub fn showcase() -> Vec<crate::device::DeviceDesc> {
             v.push(d.desc().clone());
         }
     }
+    v.extend(gpu::showcase());
+    v.extend(gigabyte::showcase());
     v.sort_by(|a, b| a.name.cmp(&b.name));
     v.dedup_by(|a, b| a.name == b.name);
     v
@@ -333,7 +347,12 @@ pub fn detect_demo(permit: &dyn Fn(u16, u16) -> Permit) -> Found {
     }
     // Pour voir d'autres modèles sur le bureau : OPENPERIPH_AVEC="1038:1a00,03f0:02b5"
     for k in std::env::var("OPENPERIPH_AVEC").unwrap_or_default().split(',').filter(|k| !k.is_empty()) {
-        if let Some(e) = catalog().iter().find(|e| e.pid.is_some_and(|p| key(e.vid, p) == k)) {
+        // « 10de:1e84 », ou « 10de:1e84/1458:4008 » pour une marque précise.
+        let (id, sub) = k.split_once('/').unwrap_or((k, ""));
+        if let Some(m) = gpu::CARDS.iter().find(|m| key(gpu::VID, m.dev) == id && (sub.is_empty() || key(m.sub.0, m.sub.1) == sub)) {
+            f.cards.push(gpu::Card { name: m.name.split_once(' ').map_or(m.name, |x| x.1).into(), dev: m.dev, sub: m.sub });
+            f.devices.push(gpu::simulated(m));
+        } else if let Some(e) = catalog().iter().find(|e| e.pid.is_some_and(|p| key(e.vid, p) == k)) {
             f.devices.extend(simulate(e));
         }
     }
@@ -343,7 +362,7 @@ pub fn detect_demo(permit: &dyn Fn(u16, u16) -> Permit) -> Found {
             let id = |s: &str| u16::from_str_radix(s, 16).unwrap_or(0);
             let ok = permit(id(&k[..4]), id(&k[5..])) == Permit::Use;
             if !ok {
-                let trust = if k.starts_with("1209") { Trust::Standard("la norme LampArray") } else { Trust::Compared };
+                let trust = if k.starts_with("1209") { Trust::Standard("la norme LampArray") } else if k.starts_with("10de") { Trust::Card } else { Trust::Compared };
                 f.pending.push(Pending { key: k.clone(), name: d.desc().name.clone(), check: Ok(2), trust });
             }
             ok
@@ -452,7 +471,7 @@ pub mod tests {
                 let k = format!("048d:{pid:04x}/{flag}");
                 let sim = Sim::new(move |q| (q[1] == 0x60).then(|| { let mut r = vec![0u8; 64]; (r[0], r[11]) = (0xCC, flag); r }));
                 let c = |o: usize| (0..6).map(|i| col(i + o)).collect::<Vec<_>>();
-                let (start, f, _) = run(sim, 0x048D, &|t| Box::new(gigabyte::Board::open(t, pid).unwrap()), vec![c(0), c(50)]);
+                let (start, f, _) = run(sim, 0x048D, &|t| Box::new(gigabyte::Board::open(t, pid, "").unwrap()), vec![c(0), c(50)]);
                 assert_eq!(start, part(&k, "ouverture")[0], "{k} ouverture");
                 assert_eq!(f, part(&k, "couleurs"), "{k}");
                 checked += 1;

@@ -34,6 +34,7 @@ struct Art {
     ailee: Sprite,
     bureau: TextureHandle,
     carte: Sprite,
+    graphique: Sprite,
     ergo: Sprite,
     symetrique: Sprite,
     pave: Sprite,
@@ -98,6 +99,7 @@ fn art(ctx: &Context) -> std::sync::Arc<Art> {
         ailee: sprite("ailee", img!("ailee"), &[img!("ailee_lum0")], 2),
         bureau: sprite("bureau", img!("bureau"), &[], 0).base,
         carte: sprite("carte", img!("carte"), &[img!("carte_lum0"), img!("carte_lum1")], 6),
+        graphique: sprite("graphique", img!("graphique"), &[img!("graphique_lum0"), img!("graphique_lum1")], 5),
         ergo: sprite("ergo", img!("ergo"), &[img!("ergo_lum0")], 2),
         symetrique: sprite("symetrique", img!("symetrique"), &[img!("symetrique_lum0")], 2),
         pave: sprite("pave", img!("pave"), &[img!("pave_lum0")], 3),
@@ -536,6 +538,7 @@ fn drawn(p: &Painter, rect: Rect, v: &DevView, iso: bool) {
         (_, DeviceKind::Headset) => headset(p, rect, v),
         (_, DeviceKind::Mousepad) => mat(p, rect, v),
         (_, DeviceKind::Motherboard) => board(p, rect, v),
+        (_, DeviceKind::Gpu) => gpu(p, rect, v),
         (_, DeviceKind::Speaker) => speaker(p, rect, v, None),
         (_, DeviceKind::Microphone) => micro(p, rect, v),
         (Layout::Grid { rows, cols }, _) => grid(p, rect, v, rows, cols),
@@ -558,6 +561,7 @@ pub fn aspect(v: &DevView) -> f32 {
         (_, DeviceKind::Headset) => HEADSET_ASPECT,
         (_, DeviceKind::Mousepad) => formes::mat(&v.desc.name),
         (_, DeviceKind::Motherboard) => BOARD_ASPECT,
+        (_, DeviceKind::Gpu) => GPU_ASPECT,
         (_, DeviceKind::Speaker) if formes::soundbar(&v.desc.name) => BAR_ASPECT,
         (_, DeviceKind::Speaker) => PAIR_ASPECT,
         (_, DeviceKind::Microphone) => MIC_ASPECT,
@@ -812,12 +816,26 @@ fn speaker(p: &Painter, rect: Rect, v: &DevView, half: Option<bool>) {
 
 /// Carte mère : chaque zone lumineuse à peu près à sa place, dans l'ordre du pilote.
 fn board(p: &Painter, rect: Rect, v: &DevView) {
-    sprite(p, fit(rect, BOARD_ASPECT), &art(p.ctx()).carte, &std::array::from_fn::<Rgb, 6, _>(|i| at(v, i)));
+    // Le dessin montre six endroits ; chacun prend la lumière la plus proche, s'il y en a une.
+    const SPOTS: [(f32, f32); 6] = [(0.1, 0.2), (0.45, 0.3), (0.5, 0.65), (0.9, 0.5), (0.7, 0.05), (0.7, 0.95)];
+    let colors = SPOTS.map(|(x, y)| {
+        let far = |l: &crate::device::Led| (l.x - x).hypot(l.y - y);
+        let near = v.desc.leds.iter().enumerate().min_by(|a, b| far(a.1).total_cmp(&far(b.1)));
+        near.filter(|(_, l)| far(l) < 0.25).map_or(Rgb::BLACK, |(i, _)| at(v, i))
+    });
+    sprite(p, fit(rect, BOARD_ASPECT), &art(p.ctx()).carte, &colors);
+}
+
+/// Carte graphique : trois segments sur la tranche et deux traits. Une seule lumière les allume tous.
+fn gpu(p: &Painter, rect: Rect, v: &DevView) {
+    let n = v.desc.leds.len().max(1);
+    sprite(p, fit(rect, GPU_ASPECT), &art(p.ctx()).graphique, &std::array::from_fn::<Rgb, 5, _>(|i| at(v, i % n)));
 }
 
 const MOUSE_ASPECT: f32 = 0.72;
 const HEADSET_ASPECT: f32 = 0.98;
 const BOARD_ASPECT: f32 = 400.0 / 474.0;
+const GPU_ASPECT: f32 = 1160.0 / 540.0;
 const MIC_ASPECT: f32 = 560.0 / 860.0;
 const PAIR_ASPECT: f32 = 1080.0 / 782.0;
 const BAR_ASPECT: f32 = 1200.0 / 280.0;
@@ -1020,7 +1038,8 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
     }
     // Seulement des appareils sans dessin à eux : on montre le premier.
     let (sp, mic) = (find(DeviceKind::Speaker), find(DeviceKind::Microphone));
-    if [kb, ms, hs, mt, sp, mic, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
+    let card = find(DeviceKind::Gpu);
+    if [kb, ms, hs, mt, sp, mic, card, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
         if let Some(v) = find(DeviceKind::Other) {
             let r = fit(rect.shrink(36.0), aspect(v));
             device(ui, r, v, iso);
@@ -1044,7 +1063,7 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         out.push((index(v), r));
     }
     // Avec des enceintes ou un micro, le fond du bureau se partage entre tous.
-    let back = sp.is_some() || mic.is_some();
+    let back = sp.is_some() || mic.is_some() || card.is_some();
     if back {
         let split = sp.filter(|v| !pictured(v) && !formes::soundbar(&v.desc.name));
         let mut row: Vec<(&DevView, Option<bool>, f32)> = vec![];
@@ -1052,6 +1071,7 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         row.extend(sp.filter(|_| split.is_none()).map(|v| (v, None, aspect(v).min(2.4) * 0.8)));
         row.extend(hs.map(|v| (v, None, aspect(v) * 0.95)));
         row.extend(find(DeviceKind::Motherboard).map(|v| (v, None, aspect(v) * 0.86)));
+        row.extend(card.map(|v| (v, None, aspect(v) * 0.6)));
         row.extend(mic.map(|v| (v, None, aspect(v) * 0.92)));
         row.extend(split.map(|v| (v, Some(true), PAIR_ASPECT / 2.0 * 0.86)));
         // Les boutons en haut à gauche gardent leur place.

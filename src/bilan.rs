@@ -39,6 +39,20 @@ pub struct Review {
     pub last: Option<Report>,
 }
 
+/// « Gigabyte X570 AORUS ELITE » : le fabricant sans sa raison sociale, puis le modèle.
+pub fn board_name((maker, model): &(String, String)) -> String {
+    let l = maker.to_lowercase();
+    let brand = [("gigabyte", "Gigabyte"), ("micro-star", "MSI"), ("msi", "MSI"), ("asustek", "ASUS"), ("asrock", "ASRock"), ("biostar", "Biostar"), ("evga", "EVGA"), ("dell", "Dell"), ("hewlett", "HP"), ("hp", "HP"), ("lenovo", "Lenovo"), ("acer", "Acer")];
+    let brand = brand.iter().find(|b| l.starts_with(b.0)).map_or(maker.as_str(), |b| b.1);
+    // Certains BIOS laissent un texte d'usine.
+    if model.is_empty() || model.to_lowercase().contains("to be filled") || model.to_lowercase().starts_with("default") { String::new() } else { format!("{brand} {model}").trim().into() }
+}
+
+/// « Gigabyte GeForce RTX 2070 SUPER Gaming OC », ou la marque et la puce si le modèle exact n'est pas connu.
+pub fn card_name(c: &crate::drivers::gpu::Card) -> String {
+    c.known().map_or_else(|| [c.maker().unwrap_or(""), c.name.trim_start_matches("NVIDIA ")].join(" ").trim().to_string(), |m| m.name.to_string())
+}
+
 fn go(n: u64) -> u64 {
     n >> 30
 }
@@ -134,7 +148,8 @@ pub fn make(s: &State, broken: &[(String, u32)], updates: Option<usize>, conflic
         }
     };
     part("Processeur", s.stats.cpu_name.clone());
-    part("Carte graphique", s.stats.gpu.as_ref().map(|g| g.name.clone()).unwrap_or_default());
+    part("Carte mère", board_name(&s.board));
+    part("Carte graphique", s.cards.first().map(card_name).or_else(|| s.stats.gpu.as_ref().map(|g| g.name.clone())).unwrap_or_default());
     part("Mémoire", if s.stats.ram_total > 0 { format!("{} Go", (s.stats.ram_total + (1 << 29)) >> 30) } else { String::new() });
     for d in &s.health.drives {
         part("Disque", format!("{} ({}, {} Go)", d.name, d.kind.name(), d.size / 1_000_000_000));
@@ -230,6 +245,17 @@ pub fn html(r: &Report) -> String {
 mod tests {
     use super::*;
     use crate::platform::Disk;
+
+    #[test]
+    fn noms_des_cartes() {
+        let b = |a: &str, m: &str| board_name(&(a.into(), m.into()));
+        assert_eq!(b("Gigabyte Technology Co., Ltd.", "X570 AORUS ELITE"), "Gigabyte X570 AORUS ELITE");
+        assert_eq!(b("Micro-Star International Co., Ltd.", "B450 TOMAHAWK MAX (MS-7C02)"), "MSI B450 TOMAHAWK MAX (MS-7C02)");
+        assert_eq!((b("x", "To be filled by O.E.M."), b("", "")), (String::new(), String::new()));
+        let c = |sub| card_name(&crate::drivers::gpu::Card { name: "NVIDIA GeForce RTX 2070 SUPER".into(), dev: 0x1E84, sub });
+        assert_eq!(c((0x1462, 0x373E)), "MSI GeForce RTX 2070 SUPER Gaming X");
+        assert_eq!(c((0x3842, 1)), "EVGA GeForce RTX 2070 SUPER");
+    }
 
     #[test]
     fn bilan_d_un_pc_sain_et_d_un_pc_malade() {

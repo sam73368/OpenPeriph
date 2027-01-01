@@ -48,6 +48,7 @@ pub(super) fn kind_name(k: DeviceKind) -> &'static str {
         DeviceKind::Headset => "Casque",
         DeviceKind::Mousepad => "Tapis",
         DeviceKind::Motherboard => "Carte mère",
+        DeviceKind::Gpu => "Carte graphique",
         DeviceKind::Speaker => "Enceintes",
         DeviceKind::Microphone => "Micro",
         DeviceKind::Lamp => "Lampe",
@@ -59,6 +60,7 @@ pub(super) fn kind_name(k: DeviceKind) -> &'static str {
 pub(super) fn short(v: &DevView) -> &str {
     let (n, m) = (v.desc.name.as_str(), v.desc.vendor.as_str());
     let t = n.strip_prefix(m).or(n.strip_suffix(m)).unwrap_or(n).trim();
+    let t = t.strip_prefix("GeForce ").unwrap_or(t);
     if t.is_empty() { n } else { t }
 }
 
@@ -693,7 +695,7 @@ mod tests {
         let has = |k, s, p| tabs_of(k, s).iter().any(|t| t.0 == p);
         assert!(has(DeviceKind::Keyboard, true, Page::Keys) && has(DeviceKind::Keyboard, true, Page::Oled) && !has(DeviceKind::Keyboard, false, Page::Oled));
         assert!(has(DeviceKind::Headset, false, Page::Headset) && has(DeviceKind::Mouse, false, Page::Mouse));
-        for k in [DeviceKind::Mouse, DeviceKind::Headset, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Speaker, DeviceKind::Microphone, DeviceKind::Other] {
+        for k in [DeviceKind::Mouse, DeviceKind::Headset, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Gpu, DeviceKind::Speaker, DeviceKind::Microphone, DeviceKind::Other] {
             assert!(has(k, false, Page::Colors) && has(k, false, Page::Info));
         }
     }

@@ -687,8 +687,8 @@ pub fn demo() -> (Vec<Found>, Vec<Offer>) {
         },
         Offer {
             source: Source::Amd,
-            get: Get::Page("https://www.amd.com/en/support/downloads/drivers.html/chipsets/am4/b550.html".into()),
-            model: "Chipset AMD B550".into(),
+            get: Get::Page("https://www.amd.com/en/support/downloads/drivers.html/chipsets/am4/x570.html".into()),
+            model: "Chipset AMD X570".into(),
             have: "8.05.04.516".into(),
             version: "8.11.26.148".into(),
             newer: true,

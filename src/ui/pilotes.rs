@@ -16,7 +16,7 @@ impl App {
         let (shared, ctx, demo) = (self.shared.clone(), self.ctx.clone(), s.demo);
         std::thread::spawn(move || {
             let copies = if demo { hub::demo_copies() } else { crate::platform::driver_copies() };
-            let (found, board) = if demo { (hub::demo().0, ("Gigabyte Technology Co., Ltd.".to_string(), "B550 AORUS ELITE".to_string())) } else { (crate::platform::devices(), crate::platform::board()) };
+            let (found, board) = if demo { (hub::demo().0, ("Gigabyte Technology Co., Ltd.".to_string(), "X570 AORUS ELITE".to_string())) } else { (crate::platform::devices(), crate::platform::board()) };
             let v = hub::tidy(found);
             let mut s = shared.lock();
             (s.hub.devices, s.hub.board, s.hub.copies, s.hub.busy) = (v, board, copies, None);
@@ -40,7 +40,7 @@ impl App {
                 ctx.request_repaint();
             };
             if demo {
-                for t in ["NVIDIA…", "AMD, chipset B550…", "Catalogue Microsoft, 2 sur 5 : Realtek High Definition Audio"] {
+                for t in ["NVIDIA…", "AMD, chipset X570…", "Catalogue Microsoft, 2 sur 5 : Realtek High Definition Audio"] {
                     step(t.into());
                     std::thread::sleep(Duration::from_millis(500));
                 }

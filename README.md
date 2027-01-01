@@ -42,7 +42,8 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Écran OLED (Apex) :** heure, état du PC, musique en cours, spectre, profil, texte ou image.
 - **Souris :** DPI, tes propres paliers sur le bouton de DPI, petites lumières du côté, fréquence, et boutons enregistrés dans la mémoire de la souris (avec copie de sécurité).
 - **Loupe :** Ctrl + molette agrandit la photo du clavier pour peindre une touche ou changer son rôle.
-- **Carte mère Gigabyte :** couleurs des zones RGB Fusion 2 reliées par USB.
+- **Carte mère Gigabyte :** reconnue par son modèle exact, avec ses vraies zones RGB Fusion 2 (361 modèles).
+- **Carte graphique NVIDIA :** lumières de 339 modèles ASUS, Colorful, EVGA, Gainward, Gigabyte, MSI, Palit et ZOTAC, reconnues par leurs identifiants exacts. Pas encore essayé sur une vraie carte.
 - **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, anti-scintillement, remis au démarrage. Réglages cachés de certains modèles :
   témoin lumineux (Logitech), champ de vision (Brio, Kiyo Pro, WB7022, C310, OBSBOT Meet), HDR (Kiyo Pro, Facecam, Insta360 Link). Le témoin ne peut pas être éteint : il dit que la caméra filme.
@@ -86,7 +87,8 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 | SteelSeries Arctis 5 | gauche et droite | égaliseur 5 bandes, retour de voix |
 | SteelSeries QcK Prism | 2 zones | |
 | Logitech G : 11 souris vérifiées, plus tout modèle qui suit le protocole HID++ 2.0, par câble ou récepteur | par zone ou par touche | DPI, fréquence, boutons |
-| Cartes mères Gigabyte (puces 048D:8297 et 048D:5702) | 6 zones | |
+| Cartes mères Gigabyte (puces 048D:8297 et 048D:5702) | zones de chaque modèle | |
+| Cartes graphiques NVIDIA, 339 modèles de 8 marques | 1 ou 5 zones | |
 | Razer Chroma (177 modèles, dont Goliathus et Firefly) | par lumière | DPI de 52 souris, fréquence de la plupart |
 | 299 autres modèles : Corsair, ASUS, HyperX, Cooler Master, Roccat, SteelSeries… (`pilotes/`) | par lumière ou par touche | |
 | Micros : HyperX QuadCast S, QuadCast 2 S et DuoCast, Razer Seiren Emote et Seiren V3 Chroma | par lumière | volume et coupure par Windows |
@@ -113,7 +115,7 @@ oreilles avant de les appliquer d'un coup, comme SteelSeries GG le fait sur le G
 Ce regroupement n'a pas été confirmé sur un vrai casque : « Une oreille à la fois » rend l'ordre d'OpenRGB.
 
 Pas pris en charge : surround DTS (logiciel sous licence ; Windows Sonic le remplace), température
-du processeur (exige un pilote au cœur de Windows), RGB de la RAM et de la carte graphique
+du processeur (exige un pilote au cœur de Windows), RGB de la mémoire vive
 (bus SMBus, risque réel d'abîmer le matériel), refroidissement (les mêmes commandes règlent la pompe),
 lumières des écrans et des portables d'autres marques.
 
@@ -124,7 +126,9 @@ lumières des écrans et des portables d'autres marques.
 - **Garde-fou (`guard.rs`).** Chaque message doit figurer dans une liste courte de commandes sans mémoire
   permanente, et être déclaré par l'appareil dans son descripteur HID. Sinon, il est bloqué.
 
-- Les couleurs restent en mémoire vive. Rien n'est écrit dans la mémoire permanente du clavier ni de la carte mère.
+- Les couleurs restent en mémoire vive. Rien n'est écrit dans la mémoire permanente du clavier, de la carte mère ni de la carte graphique.
+- Carte graphique : OpenPeriph passe par le pilote NVIDIA déjà installé. Il lit la puce d'éclairage pour confirmer que c'est la bonne,
+  puis n'écrit que dans ses registres de couleur : ni ventilateurs, ni fréquences, ni tensions.
 - Une souris Razer garde le DPI et la fréquence que tu choisis. OpenPeriph les envoie seulement quand tu les changes,
   une fois le geste terminé, et jamais si la souris a déjà la bonne valeur.
 - Pont Hue : la clé et l'empreinte du certificat restent dans `%APPDATA%\OpenPeriph`. Un autre appareil à la même
@@ -157,7 +161,7 @@ lumières des écrans et des portables d'autres marques.
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.19.0 && git push origin v1.19.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.20.0 && git push origin v1.20.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -221,7 +225,7 @@ src/
   oled.rs            pages de l'écran du clavier
   media.rs           webcam et volumes
   tray.rs            icône près de l'horloge
-  drivers/           logitech.rs, steelseries.rs, gigabyte.rs, razer/, lamparray.rs (norme),
+  drivers/           logitech.rs, steelseries.rs, gigabyte.rs, gpu/, razer/, lamparray.rs (norme),
                      fichier.rs (pilotes par fichier), reseau.rs (WLED, Hue, Govee)
   platform/          win.rs, materiel.rs et lire.rs (Windows), other.rs (développement sous Linux)
   ui/                mod.rs, barre.rs (navigation), bureau.rs (accueil et ambiances), appareil.rs (page d'un appareil), catalogue.rs, recherche.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
@@ -248,5 +252,5 @@ qui s'appuie sur [OpenRazer](https://openrazer.github.io), et de
 [Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) (GPL-3.0) et openSteel (MIT).
 Images des appareils : rendus 3D originaux (`assets/rendu`).
 Webcams : [cameractrls](https://github.com/soyersoyer/cameractrls) (GPL-3.0), lente, open-360-link et meet4k. Son par application : [EarTrumpet](https://github.com/File-New-Project/EarTrumpet) (MIT).
-Carte mère : pilote OpenRGB de jackun et megadjc. Écran OLED : protocole documenté par apex-tux.
+Carte mère : pilote OpenRGB de jackun et megadjc. Cartes graphiques : pilotes et accès NVAPI d'OpenRGB. Écran OLED : protocole documenté par apex-tux.
 Polices : Bricolage Grotesque, Inter et JetBrains Mono (OFL 1.1). Icônes : Lucide (ISC).
