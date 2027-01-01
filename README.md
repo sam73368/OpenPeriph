@@ -31,8 +31,8 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
   forme de leur famille. Ce sont des dessins originaux, sans logo de marque.
 - **Ta photo à la place du dessin :** prends ton appareil en photo, place les lumières dessus, et elles brillent en direct. Le fond uni
   s'efface tout seul. La photo reste sur ton PC.
-- **Paquet de photos :** OpenPeriph sait lire un fichier `.opphotos`, qui montre chaque modèle en photo avec ses zones RGB éclairées en
-  direct. Aucune photo n'est fournie avec le projet : seules des images dont la licence est connue pourront l'être.
+- **Tes appareils en vrai :** 462 modèles se montrent en photo, avec leurs zones RGB éclairées en direct. Les photos sont livrées avec
+  l'appli ; elles ne sont pas sous licence GPL (voir `assets/photos/LISEZMOI.md`).
 - **20 ambiances en un clic**, plus « Surprends-moi », qui en invente une nouvelle à chaque fois. La fenêtre s'accorde aux lumières.
 - **Six sections, un seul menu :** Bureau, Lumières, Son, Automatismes, Mon PC et Réglages (Ctrl + 1 à 6). Une seule se déplie à la fois, et le menu se réduit aux icônes. Les boutons de côté de la souris, ou Alt + flèches, reviennent à la page précédente.
 - **Recherche (Ctrl + K) et annulation (Ctrl + Z) :** tape « aurore », « dpi 1600 », « minuteur 10 » ou le nom d'un réglage : la page s'ouvre dessus.
@@ -156,7 +156,7 @@ lumières des écrans et des portables d'autres marques.
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.17.0 && git push origin v1.17.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.18.0 && git push origin v1.18.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher

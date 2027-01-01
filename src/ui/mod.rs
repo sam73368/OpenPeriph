@@ -451,7 +451,7 @@ impl eframe::App for App {
 
         draw::load_shots(&ctx, &s.cfg.photos);
         if !std::mem::replace(&mut self.pack_read, true) {
-            draw::use_pack(&ctx, crate::modeles::Pack::open(&crate::modeles::path()).ok());
+            draw::use_pack(&ctx, crate::modeles::Pack::best());
         }
         draw::turn_gallery(&ctx, s.cfg.settings.photos);
         self.choose_device(s);

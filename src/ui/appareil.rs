@@ -376,7 +376,7 @@ impl App {
                 line(ui, "Éclairage", if b.each { "Touche par touche".into() } else { "Par zones".into() });
             }
             line(ui, "Identifiant USB", v.desc.key.to_uppercase());
-            if let Some(c) = draw::credit(&v).filter(|c| !c.is_empty()) {
+            if let Some(c) = draw::credit(&v) {
                 line(ui, "Photo", c);
             }
             if v.write_ms > 0.0 {
@@ -542,7 +542,7 @@ impl App {
         card(ui, |ui| {
             title(ui, "Photos des appareils");
             let size = draw::pack_size();
-            let Some((photos, models)) = size else {
+            let Some((photos, models, built_in)) = size else {
                 dim(ui, "Avec un paquet de photos, chaque appareil connu se montre en vrai, et ses lumières brillent par-dessus en direct. C'est un seul fichier, et il reste sur ton PC.");
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
@@ -554,16 +554,16 @@ impl App {
                 return;
             };
             switch(ui, &mut s.cfg.settings.photos, "Montrer les photos", "Sans elles, OpenPeriph utilise ses dessins. Une photo que tu as prise toi-même passe toujours devant.");
-            dim(ui, format!("{photos} photos pour {models} modèles. Les autres gardent leur dessin."));
+            dim(ui, format!("{photos} photos pour {models} modèles{}. Les autres gardent leur dessin.", if built_in { ", livrées avec OpenPeriph" } else { ", d'un paquet que tu as ajouté" }));
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                if icon_button(ui, icons::IMAGE, "Changer de paquet").clicked() {
+                if icon_button(ui, icons::IMAGE, if built_in { "Utiliser un autre paquet" } else { "Changer de paquet" }).clicked() {
                     self.aside(|| super::outils::Answer::File(crate::platform::pick_photos(), Page::Settings));
                 }
-                if icon_button(ui, icons::TRASH_2, "Retirer le paquet").clicked() {
+                if !built_in && icon_button(ui, icons::REDO_2, "Revenir aux photos d'origine").clicked() {
                     crate::modeles::remove();
-                    draw::use_pack(ui.ctx(), None);
-                    self.say("Paquet retiré. Le fichier que tu avais choisi n'est pas touché.");
+                    draw::use_pack(ui.ctx(), crate::modeles::Pack::best());
+                    self.say("Photos d'origine remises. Le fichier que tu avais choisi n'est pas touché.");
                 }
             });
         });

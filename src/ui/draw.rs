@@ -297,8 +297,8 @@ pub fn use_pack(ctx: &Context, pack: Option<Pack>) {
 }
 
 /// Nombre de photos et de modèles du paquet en service.
-pub fn pack_size() -> Option<(usize, usize)> {
-    GALLERY.with_borrow(|g| g.pack.as_ref().map(|p| (p.photos.len(), p.models())))
+pub fn pack_size() -> Option<(usize, usize, bool)> {
+    GALLERY.with_borrow(|g| g.pack.as_ref().map(|p| (p.photos.len(), p.models(), p.built_in)))
 }
 
 /// Une fois par image affichée : range les photos lues et libère les plus anciennes.
@@ -336,9 +336,12 @@ pub fn pictured(v: &DevView) -> bool {
     shot(v).is_some() || model_of(v).is_some()
 }
 
-/// Auteur de la photo du paquet, s'il est connu.
+/// Ce que montre la photo du paquet et son auteur, s'il y a quelque chose à en dire.
 pub fn credit(v: &DevView) -> Option<String> {
-    model_of(v).map(|(p, i)| p.photos[i].credit.clone())
+    let (p, i) = model_of(v).filter(|_| shot(v).is_none())?;
+    let e = &p.photos[i];
+    let said: Vec<&str> = [e.note.as_str(), e.credit.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
+    (!said.is_empty()).then(|| said.join(", "))
 }
 
 fn weave(e: &Entry, v: &DevView, iso: bool) -> Net {
@@ -455,9 +458,9 @@ fn model(p: &Painter, rect: Rect, v: &DevView, pack: &Pack, i: usize, iso: bool)
 /// Le clavier à peindre : sa photo si elle est prise d'aplomb, sinon le dessin.
 pub fn board_view(p: &Painter, rect: Rect, v: &DevView, b: &'static Board, iso: bool) -> Vec<(&'static Key, Rect)> {
     if let Some((pack, i)) = model_of(v) {
-        if let Some([x0, y0, x1, y1]) = pack.photos[i].flat() {
+        if let (Some(_), Some(spot)) = (pack.photos[i].flat(), pack.photos[i].spot()) {
             let r = model(p, rect, v, &pack, i, iso);
-            let at = |x: f32, y: f32| r.lerp_inside(vec2(x0 + (x1 - x0) * x / b.w, y0 + (y1 - y0) * y / b.h));
+            let at = |x: f32, y: f32| r.lerp_inside(Vec2::from(spot(x / b.w, y / b.h)));
             return b.keys(iso).iter().map(|k| (k, Rect::from_min_max(at(k.x, k.y), at(k.x + k.w, k.y + k.h)))).collect();
         }
     }
