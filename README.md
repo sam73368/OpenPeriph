@@ -43,7 +43,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Souris :** DPI, tes propres paliers sur le bouton de DPI, petites lumières du côté, fréquence, et boutons enregistrés dans la mémoire de la souris (avec copie de sécurité).
 - **Loupe :** Ctrl + molette agrandit la photo du clavier pour peindre une touche ou changer son rôle.
 - **Carte mère Gigabyte :** reconnue par son modèle exact, avec ses vraies zones RGB Fusion 2 (361 modèles).
-- **Carte graphique NVIDIA :** lumières de 339 modèles ASUS, Colorful, EVGA, Gainward, Gigabyte, MSI, Palit et ZOTAC, reconnues par leurs identifiants exacts. Pas encore essayé sur une vraie carte.
+- **Carte graphique NVIDIA :** lumières de 339 modèles ASUS, Colorful, EVGA, Gainward, Gigabyte, MSI, Palit, PNY et ZOTAC, reconnues par leurs identifiants exacts. Pas encore essayé sur une vraie carte.
 - **Maison :** rubans WLED, ampoules Philips Hue et lampes Govee synchronisés avec le bureau.
 - **Webcam :** image en direct, luminosité, contraste, zoom, mise au point, exposition, anti-scintillement, remis au démarrage. Réglages cachés de certains modèles :
   témoin lumineux (Logitech), champ de vision (Brio, Kiyo Pro, WB7022, C310, OBSBOT Meet), HDR (Kiyo Pro, Facecam, Insta360 Link). Le témoin ne peut pas être éteint : il dit que la caméra filme.
@@ -88,7 +88,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 | SteelSeries QcK Prism | 2 zones | |
 | Logitech G : 11 souris vérifiées, plus tout modèle qui suit le protocole HID++ 2.0, par câble ou récepteur | par zone ou par touche | DPI, fréquence, boutons |
 | Cartes mères Gigabyte (puces 048D:8297 et 048D:5702) | zones de chaque modèle | |
-| Cartes graphiques NVIDIA, 339 modèles de 8 marques | 1 ou 5 zones | |
+| Cartes graphiques NVIDIA, 339 modèles de 9 marques | 1 ou 5 zones | |
 | Razer Chroma (177 modèles, dont Goliathus et Firefly) | par lumière | DPI de 52 souris, fréquence de la plupart |
 | 299 autres modèles : Corsair, ASUS, HyperX, Cooler Master, Roccat, SteelSeries… (`pilotes/`) | par lumière ou par touche | |
 | Micros : HyperX QuadCast S, QuadCast 2 S et DuoCast, Razer Seiren Emote et Seiren V3 Chroma | par lumière | volume et coupure par Windows |
