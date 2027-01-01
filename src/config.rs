@@ -32,6 +32,13 @@ pub struct DeviceCfg {
     pub dpi: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rate: Option<u16>,
+    /// Paliers du bouton de DPI. Vide : ceux de la souris.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<u16>,
+    /// Bouton choisi pour passer au palier suivant, en plus de ceux de la souris.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_button: Option<u8>,
+    pub side: crate::device::Side,
     pub lighting: Lighting,
     /// Touches peintes par-dessus l'effet.
     pub painted: Vec<Painted>,
@@ -70,7 +77,7 @@ impl Default for Profile {
 
 impl Default for DeviceCfg {
     fn default() -> Self {
-        Self { follow: Follow::Desk, level: 1.0, dpi: None, rate: None, lighting: Lighting::default(), painted: vec![], pair: true }
+        Self { follow: Follow::Desk, level: 1.0, dpi: None, rate: None, steps: vec![], step_button: None, side: Default::default(), lighting: Lighting::default(), painted: vec![], pair: true }
     }
 }
 
@@ -117,6 +124,9 @@ pub struct Settings {
     pub photos: bool,
     /// Menu réduit aux icônes.
     pub rail: bool,
+    /// Taille de la fenêtre (largeur, hauteur), et si elle remplissait l'écran.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window: Option<(f32, f32, bool)>,
     /// Fermer ces logiciels tout seul au démarrage d'OpenPeriph.
     pub close_conflicts: bool,
     pub host_mode: bool,
@@ -162,6 +172,7 @@ impl Default for Settings {
             live_accent: true,
             photos: true,
             rail: false,
+            window: None,
             close_conflicts: false,
             host_mode: false,
             headset: Default::default(),
@@ -248,7 +259,7 @@ impl HotAction {
         (HotAction::ProfilSuivant, "Profil suivant"),
         (HotAction::PlusLumineux, "Plus lumineux"),
         (HotAction::MoinsLumineux, "Moins lumineux"),
-        (HotAction::DpiSuivant, "DPI suivant (800, 1600, 3200)"),
+        (HotAction::DpiSuivant, "Palier de DPI suivant"),
         (HotAction::MicroCoupe, "Couper ou réactiver le micro"),
         (HotAction::SortieSuivante, "Sortie audio suivante"),
         (HotAction::Minuteur, "Démarrer ou arrêter le minuteur"),
@@ -421,7 +432,10 @@ impl Profile {
         // Un profil reçu ne doit pas s'activer tout seul ni changer les DPI de la souris.
         p.apps.clear();
         p.sound.on = false;
-        p.devices.values_mut().for_each(|d| (d.dpi, d.rate) = (None, None));
+        p.devices.values_mut().for_each(|d| {
+            (d.dpi, d.rate, d.step_button) = (None, None, None);
+            d.steps.clear();
+        });
         let mut c = Config { profiles: vec![p], ..Default::default() };
         c.sanitize();
         Ok(c.profiles.remove(0))
@@ -462,6 +476,7 @@ impl Config {
         self.timer = self.timer.clamp(1, 600);
         self.oled.seconds = self.oled.seconds.clamp(3, 120);
         let n = &mut self.settings;
+        n.window = n.window.filter(|w| (300.0..20_000.0).contains(&w.0) && (200.0..20_000.0).contains(&w.1));
         (n.night_from, n.night_to) = (n.night_from.min(23), n.night_to.min(23));
         n.night_level = if n.night_level.is_finite() { n.night_level.clamp(0.0, 1.0) } else { 0.3 };
         self.settings.fps = self.settings.fps.clamp(10, 60);
@@ -476,6 +491,11 @@ impl Config {
                 if apart {
                     d.follow = Follow::Own;
                 }
+                d.steps.retain(|v| (50..=50_000).contains(v));
+                d.steps.sort_unstable();
+                d.steps.dedup();
+                d.steps.truncate(5);
+                d.step_button = d.step_button.filter(|b| (2..16).contains(b));
                 d.level = if d.level.is_finite() { d.level.clamp(0.0, 1.0) } else { 1.0 };
                 d.lighting.fix();
             }

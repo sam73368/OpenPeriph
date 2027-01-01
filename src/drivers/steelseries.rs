@@ -192,6 +192,7 @@ impl Apex {
                 rates: vec![],
                 rate: 0,
                 host_mode: None,
+                mouse: Default::default(),
                 screen: s.gen == Gen::One,
                 sound: false,
                 fps: 30,
@@ -306,6 +307,7 @@ impl Arctis5 {
                 rates: vec![],
                 rate: 0,
                 host_mode: None,
+                mouse: Default::default(),
                 screen: false,
                 sound: false,
                 // Neuf messages par image. Le moteur ralentit de lui-même si le casque ne suit pas.
@@ -539,6 +541,7 @@ impl Qck {
                 rates: vec![],
                 rate: 0,
                 host_mode: None,
+                mouse: Default::default(),
                 screen: false,
                 sound: false,
                 fps: 20,

@@ -237,41 +237,39 @@ impl App {
         let mine_screen = mine.is_some_and(|m| m.0.desc.screen && m.1.numpad());
         let b = mine.map_or_else(|| crate::clavier::apex(false), |m| m.1);
         let iso = s.cfg.settings.iso_keyboard;
-        let w = ui.available_width();
-        // Un petit clavier garde des touches de taille normale, centré.
-        let u = (w / (b.w + 0.8)).min(56.0);
-        let (full, _) = ui.allocate_exact_size(vec2(w, (b.h + 0.8) * u), Sense::hover());
-        let rect = Rect::from_center_size(full.center(), vec2(b.w + 0.8, b.h + 0.8) * u);
-        let o = rect.min + Vec2::splat(0.4 * u);
-        match mine {
-            Some((v, b)) => {
-                draw::keyboard(ui.painter(), rect.shrink(0.05 * u), v, b, iso);
-            }
-            None => {
-                ui.painter().rect(rect, 16, CARD, Stroke::new(1.0, LINE), StrokeKind::Inside);
-            }
-        }
-        let place = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(o + vec2(x, y) * u, vec2(w, h) * u).shrink(u * 0.045);
+        let view = loupe::show(ui, mine.map(|m| m.0), b, iso, true, 430.0);
+        let clip = view.clip.intersect(ui.clip_rect());
 
-        // (code, place HID, étiquette, rectangle)
-        let mut keys: Vec<(Option<u16>, u8, String, Rect)> = b
-            .keys(iso)
+        // (code, place HID, étiquette, place à l'écran)
+        let mut keys: Vec<(Option<u16>, u8, String, loupe::Placed)> = view
+            .keys
             .iter()
-            .filter(|k| k.hid != 0 && k.hid != 0xF0)
-            .map(|k| {
+            .filter(|k| k.key.hid != 0 && k.key.hid != 0xF0)
+            .map(|q| {
+                let k = q.key;
                 let code = keymap::at(k.hid);
                 // Les touches qui écrivent portent la lettre de la langue choisie dans Windows.
                 let own = code.filter(|_| matches!(k.hid, 4..=0x27 | 0x2D..=0x38 | 0x64)).and_then(crate::platform::key_char);
-                (code, k.hid, own.map_or_else(|| k.label.to_string(), |c| c.to_uppercase().collect()), place(k.x, k.y, k.w, k.h))
+                (code, k.hid, own.map_or_else(|| k.label.to_string(), |c| c.to_uppercase().collect()), *q)
             })
             .collect();
         if !real {
-            keys.extend(MEDIA.iter().enumerate().map(|(i, (vk, n))| (Some(*vk), 0, n.to_string(), place(18.5 + i as f32, 0.0, 1.0, 1.0))));
+            let one = keys.first().map(|k| k.3.key);
+            keys.extend(MEDIA.iter().enumerate().filter_map(|(i, (vk, n))| {
+                let x = 18.5 + i as f32;
+                let quad = [view.at(x + 0.04, 0.04), view.at(x + 0.96, 0.04), view.at(x + 0.96, 0.96), view.at(x + 0.04, 0.96)];
+                Some((Some(*vk), 0, n.to_string(), loupe::Placed { key: one?, quad }))
+            }));
         }
         let cur = s.cfg.profiles[s.current()].name.clone();
         let picking = self.cap.filter(|c| matches!(c, Cap::Trigger(_) | Cap::Target(_) | Cap::Step(_)));
         let mut hit = None;
-        for (code, hid, label, r) in keys {
+        for (code, hid, label, q) in keys {
+            let seen = q.rect().intersect(clip);
+            if !seen.is_positive() {
+                continue;
+            }
+            let (r, u) = (q.inner(), q.unit());
             let role = code.and_then(|c| {
                 let of = |m: &&Macro| m.vk == c && m.signal.is_empty() && m.complete();
                 s.cfg.macros.iter().filter(of).min_by_key(|m| m.mods)
@@ -280,7 +278,7 @@ impl App {
             let same = |h: u8| if h == 0x32 { 0x31 } else { h };
             let down = s.keys_down.iter().any(|k| Some(k.0) == code || k.1 != 0 && same(k.1) == same(hid));
             let open = self.open_macro.and_then(|i| s.cfg.macros.get(i)).is_some_and(|m| Some(m.vk) == code && m.signal.is_empty());
-            let resp = ui.interact(r, ui.scope_id().with(("touche", code, hid, r.min.x as i32)), Sense::click());
+            let resp = ui.interact(seen, ui.scope_id().with(("touche", code, hid, q.key.led)), Sense::click());
             resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, code.map_or(label.clone(), |c| vk_name(c as u32))));
             let hot = resp.hovered() || resp.has_focus();
             let live = role.is_some_and(|m| m.on && (m.profile.is_empty() || m.profile == cur));
@@ -291,23 +289,23 @@ impl App {
             if down {
                 (fill, ink) = (Color32::WHITE, Color32::from_rgb(0x12, 0x13, 0x18));
             }
-            let p = ui.painter();
+            let p = &ui.painter().with_clip_rect(clip);
             if down {
-                p.rect_filled(r.expand(u * 0.10), 9, accent().gamma_multiply(0.55));
+                q.outline(p, Stroke::new(u * 0.10, accent().gamma_multiply(0.55)));
             }
-            // Sur le vrai clavier, une touche ordinaire garde son dessin et sa lumière.
+            // Sur le vrai clavier, une touche ordinaire garde son image et sa lumière.
             let plain = real && !down && !live;
             if !plain {
-                p.rect_filled(r, 7, fill);
+                q.fill(p, fill);
             } else if hot {
-                p.rect_stroke(r, 7, Stroke::new(2.0, Color32::from_white_alpha(170)), StrokeKind::Inside);
+                q.outline(p, Stroke::new(2.0, Color32::from_white_alpha(190)));
             }
             if real && live {
                 // Un liseré clair la détache des lumières, même de la même couleur.
-                p.rect_stroke(r, 7, Stroke::new(1.5, Color32::from_white_alpha(120)), StrokeKind::Inside);
+                q.outline(p, Stroke::new(1.5, Color32::from_white_alpha(120)));
             }
             if open || role.is_some() && !live || hot && live {
-                p.rect_stroke(r, 7, Stroke::new(2.0, if open || hot { Color32::WHITE } else { accent() }), StrokeKind::Inside);
+                q.outline(p, Stroke::new(2.0, if open || hot { Color32::WHITE } else { accent() }));
             }
             let line = |t: &str, size: f32, col: Color32| {
                 let mut j = text::LayoutJob::simple(t.to_string(), semi(size), col, r.width() - 4.0);
@@ -319,7 +317,7 @@ impl App {
                 Some(m) => {
                     if plain {
                         // Rôle en pause : le nom d'origine reste lisible dessous.
-                        p.rect_filled(r.shrink(2.0), 6, Color32::from_black_alpha(190));
+                        q.fill(p, Color32::from_black_alpha(190));
                     }
                     p.galley(pos2(r.center().x, r.top() + u * 0.10), line(&label, u * 0.20, ink.gamma_multiply(0.72)), ink);
                     let n = if m.mods == 0 { brief(&m.action) } else { format!("+ {}", brief(&m.action)) };
@@ -346,15 +344,20 @@ impl App {
         }
         // La molette de l'Apex règle le son : elle s'allume quand elle tourne.
         if mine_screen && s.keys_down.iter().any(|k| matches!(k.0, 0xAD..=0xAF | 0xB3)) {
-            let c = o + vec2(21.95, 0.5) * u;
-            ui.painter().rect_stroke(Rect::from_center_size(c, vec2(0.86, 0.72) * u), 9, Stroke::new(3.0, accent()), StrokeKind::Outside);
+            let r = Rect::from_two_pos(view.at(21.52, 0.14), view.at(22.38, 0.86));
+            ui.painter().with_clip_rect(clip).rect_stroke(r, 9, Stroke::new(3.0, accent()), StrokeKind::Outside);
         }
         if let Some(vk) = hit {
             match picking {
                 Some(c) => self.assign(s, c, 0, vk),
                 None => {
                     self.stop_capture(s);
-                    self.edit_key(s, vk);
+                    // Recliquer sur la touche ouverte la referme.
+                    if self.open_macro.and_then(|i| s.cfg.macros.get(i)).is_some_and(|m| m.vk == vk && m.signal.is_empty()) {
+                        self.tidy(s);
+                    } else {
+                        self.edit_key(s, vk);
+                    }
                 }
             }
         }
@@ -439,13 +442,13 @@ impl App {
         }
         card(ui, |ui| {
             title(ui, "Touches changées");
-            let (mut remove, mut open) = (None, None);
+            let (mut remove, mut open, mut close) = (None, None, false);
             for i in 0..s.cfg.macros.len() {
                 let m = &mut s.cfg.macros[i];
                 if !m.complete() {
                     continue;
                 }
-                ui.horizontal(|ui| {
+                let row = open_row(ui, |ui| {
                     toggle(ui, &mut m.on, "Rôle actif");
                     ui.label(RichText::new(source_label(m)).font(semi(15.0)));
                     ui.label(icon(icons::ARROW_RIGHT, 14.0).color(DIM));
@@ -461,11 +464,20 @@ impl App {
                         if icon_button(ui, icons::TRASH_2, "").on_hover_text("Rendre sa fonction d'origine").clicked() {
                             remove = Some(i);
                         }
-                        if self.open_macro != Some(i) && ui.button("Modifier").clicked() {
-                            open = Some(i);
+                        let now = self.open_macro == Some(i);
+                        if ui.button(if now { "Fermer" } else { "Modifier" }).clicked() {
+                            (open, close) = ((!now).then_some(i), now);
                         }
                     });
                 });
+                if row.clicked() {
+                    let now = self.open_macro == Some(i);
+                    (open, close) = ((!now).then_some(i), now);
+                }
+            }
+            if close {
+                self.stop_capture(s);
+                self.tidy(s);
             }
             if let Some(i) = remove {
                 s.cfg.macros.remove(i);

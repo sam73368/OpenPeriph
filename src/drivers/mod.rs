@@ -463,8 +463,9 @@ pub mod tests {
             let c = |o: usize| (0..2).map(|i| col(i + o)).collect::<Vec<_>>();
             let (start, f, end) = run(logitech::simulated(), 0x046D, &|t| Box::new(logitech::Logi::open(t, 0xFF, k.clone(), Some(m.name)).unwrap()), vec![c(0), c(10)]);
             // Le dernier demi-octet du 4e octet identifie le logiciel : chacun a le sien.
-            let mask = |v: &[Vec<u8>]| v.iter().map(|p| { let mut p = p.clone(); p[4] &= 0xF0; p }).collect::<Vec<_>>();
-            assert_eq!(mask(&start[start.len() - 1..]), mask(&part(&k, "mode direct")[0]), "{k}");
+            // Boutons, témoins et mémoire (autres numéros) sont en plus : OpenRGB n'y touche pas.
+            let mask = |v: &[Vec<u8>]| v.iter().filter(|p| p[3] == 2).map(|p| { let mut p = p.clone(); p[4] &= 0xF0; p }).collect::<Vec<_>>();
+            assert_eq!(mask(&start).pop(), mask(&part(&k, "mode direct")[0]).pop(), "{k}");
             for (a, b) in f.iter().zip(part(&k, "couleurs")) {
                 assert_eq!(mask(a), mask(&b), "{k}");
             }

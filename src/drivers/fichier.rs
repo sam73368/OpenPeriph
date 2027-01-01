@@ -392,6 +392,7 @@ impl Described {
                 rates: vec![],
                 rate: 0,
                 host_mode: None,
+                mouse: Default::default(),
                 screen: false,
                 sound: false,
                 fps: (700.0 / cost).clamp(4.0, 30.0) as u32,

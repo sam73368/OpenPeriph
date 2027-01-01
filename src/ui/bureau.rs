@@ -247,6 +247,8 @@ impl App {
         let now = s.cfg.profiles[cur].lighting.clone();
         let size = vec2(152.0, 92.0);
         let mut pick = None;
+        // La molette fait défiler la rangée, sans tenir Maj.
+        ui.style_mut().always_scroll_the_only_direction = true;
         ScrollArea::horizontal().id_salt("ambiances").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;

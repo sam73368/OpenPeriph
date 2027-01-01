@@ -88,7 +88,9 @@ pub fn allowed(vid: u16, way: Way, d: &[u8], unlocked: bool) -> bool {
             (0x00, 0x04) => matches!(d[9], 0 | 3),
             // DPI et fréquence : lire est permis. Régler est gardé par la souris, donc
             // seulement quand l'utilisateur vient de changer la valeur.
-            (0x04, 0x81 | 0x85) | (0x00, 0x85 | 0xC0) => true,
+            (0x04, 0x81 | 0x85 | 0x86) | (0x00, 0x85 | 0xC0) => true,
+            // Paliers du bouton de DPI : un à cinq
+            (0x04, 0x06) => unlocked && d[6] == 0x26 && d[9] == 1 && matches!(d[11], 1..=5) && (1..=d[11]).contains(&d[10]),
             (0x04, 0x05) => unlocked && d[6] == 7 && d[9] <= 1,
             (0x04, 0x01) => unlocked && d[6] == 3,
             (0x00, 0x05) => unlocked && d[6] == 1 && matches!(d[9], 1 | 2 | 8),
@@ -130,6 +132,14 @@ fn allowed_hidpp(d: &[u8], index: u8, names: &HashMap<u8, u16>, unlocked: bool) 
         (Some(0x0005), 0..=2) => true,
         (Some(0x2201), 1..=3) => true,
         (Some(0x8060), 0..=2) => true,
+        // Annonce des boutons : compter, commencer, arrêter. Les réaffecter (4) est absent.
+        (Some(0x8110), 0..=2) => true,
+        // Témoins de DPI : lire, prendre la main, éteindre ou allumer. Le réglage gardé
+        // par la souris (7) ne passe qu'après confirmation.
+        (Some(0x1300), 0..=2 | 4 | 6) => true,
+        (Some(0x1300), 3) => p[0] <= 1 && p[1..].iter().all(|b| *b == 0),
+        (Some(0x1300), 5) => p[1] == 0 && matches!(p[2], 1 | 2) && p[5..].iter().all(|b| *b == 0),
+        (Some(0x1300), 7) => unlocked && matches!(p[1], 1 | 2 | 4) && p[2..].iter().all(|b| *b == 0),
         // Mémoire interne : lire est toujours permis, écrire seulement après confirmation
         (Some(0x8100), 0..=2 | 4 | 5) => true,
         (Some(0x8100), 3 | 7 | 8) => unlocked,
@@ -291,6 +301,13 @@ mod tests {
         blocked(0x046D, Way::Write, pad(&[0x11, 0xFF, 5, 0x6B], 20)); // fonction inconnue
         blocked(0x046D, Way::Write, pad(&[0x10, 0xFF, 0x81, 0xF1], 20)); // mise à jour du micrologiciel
         blocked(0x1234, Way::Write, pad(&[0], 64)); // marque inconnue
+        // Souris Logitech : réaffecter les boutons, effets inconnus et réglage gardé des témoins
+        let names = HashMap::from([(6, 0x8110), (7, 0x1300)]);
+        let ok = |d: &[u8], open| allowed_hidpp(&pad(d, 20), 0xFF, &names, open);
+        assert!(ok(&[0x11, 0xFF, 7, 0x5B, 1, 0, 2, 0, 0xFF], false) && ok(&[0x11, 0xFF, 6, 0x1B], false) && ok(&[0x11, 0xFF, 7, 0x7B, 1, 2], true));
+        for d in [&[0x11, 0xFF, 6, 0x4B, 1][..], &[0x11, 0xFF, 7, 0x5B, 1, 0, 0x80], &[0x11, 0xFF, 7, 0x7B, 1, 2], &[0x11, 0xFF, 7, 0x3B, 2]] {
+            assert!(!ok(d, false), "{d:02x?}");
+        }
     }
 
     #[test]

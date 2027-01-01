@@ -66,6 +66,8 @@ const FINDS: &[(Page, &str, &str)] = &[
     (Page::Headset, "Entendre sa propre voix", "retour micro sidetone"),
     (Page::Headset, "Son 3D (surround 7.1)", "spatial atmos dts"),
     (Page::Mouse, "Sensibilité (DPI)", "vitesse souris"),
+    (Page::Mouse, "Bouton de DPI", "palier preset choisir bouton souris"),
+    (Page::Mouse, "Lumières du côté", "dpi témoins led g502 allumées"),
     (Page::Mouse, "Fréquence d'interrogation", "hz polling"),
     (Page::Mouse, "Boutons et DPI enregistrés dans la souris", "mémoire g502"),
     (Page::Keyboard, "Pinceau", "peindre couleur touche"),
@@ -225,6 +227,9 @@ impl App {
     pub(super) fn shortcuts(&mut self, ctx: &egui::Context, s: &mut State) {
         // Une touche attendue par un réglage, même Échap, ne doit rien faire d'autre.
         let busy = self.cap.is_some() || s.keys_test || self.draft.as_ref().is_some_and(|d| d.capture.is_some());
+        if self.step_wait.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            self.step_wait = None;
+        }
         if !busy && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::K)) {
             self.search = if self.search.is_some() { None } else { Some(Default::default()) };
         }
@@ -239,10 +244,18 @@ impl App {
             self.step_back(s, false);
         }
         if ctx.input(|i| i.key_pressed(Key::Escape)) && !egui::Popup::is_any_open(ctx) {
-            if self.page == Page::Lights && self.compose {
-                self.compose = false;
+            self.escape(ctx, s);
+        }
+        let tab = ctx.input_mut(|i| if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab) { Some(true) } else { i.consume_key(Modifiers::COMMAND, Key::Tab).then_some(false) });
+        if let Some(back) = tab {
+            ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
+            self.next_tab(s, back);
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::F)) {
+            if matches!(self.page, Page::Catalog | Page::Drivers) {
+                self.find_here = true;
             } else {
-                self.go(Page::Home);
+                self.search = Some(Default::default());
             }
         }
         // Alt + flèches et boutons de côté de la souris : comme dans un navigateur.
@@ -253,13 +266,49 @@ impl App {
                 (a | i.consume_key(Modifiers::ALT, Key::ArrowLeft) | i.consume_key(Modifiers::NONE, Key::BrowserBack), b | i.consume_key(Modifiers::ALT, Key::ArrowRight))
             });
             if back || next {
-                self.travel(back);
+                self.step_out(back);
             }
         }
         for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6].into_iter().enumerate() {
             if ctx.input_mut(|x| x.consume_key(Modifiers::COMMAND, k)) {
                 self.go(SECTIONS[i].pages[0].0);
             }
+        }
+    }
+
+    /// Échap referme ce qui est ouvert, une chose à la fois, puis ramène au bureau.
+    fn escape(&mut self, ctx: &egui::Context, s: &mut State) {
+        let asks = std::mem::take(&mut self.confirm_delete)
+            | std::mem::take(&mut self.clean_ask)
+            | std::mem::take(&mut self.soft_confirm)
+            | std::mem::take(&mut self.drv_confirm)
+            | std::mem::take(&mut self.levels_ask)
+            | self.brand_ask.take().is_some()
+            | self.input_ask.take().is_some()
+            | self.drv_back.take().is_some()
+            | self.to_close.take().is_some()
+            | self.trial_ask.take().is_some()
+            | self.restore.take().is_some();
+        let open = match self.page {
+            _ if asks => true,
+            Page::Keys if self.open_macro.is_some() => {
+                self.tidy(s);
+                true
+            }
+            Page::Alerts => self.open_alert.take().is_some(),
+            Page::Routines => self.open_routine.take().is_some(),
+            Page::Drivers => self.drv_open.take().is_some(),
+            Page::Clean => self.place_path.pop().is_some(),
+            Page::Usb => self.usb_pick.take().is_some(),
+            _ => false,
+        };
+        if open {
+        } else if loupe::zoomed(ctx) {
+            loupe::reset(ctx);
+        } else if self.page == Page::Lights && self.compose {
+            self.compose = false;
+        } else {
+            self.go(Page::Home);
         }
     }
 
@@ -287,7 +336,7 @@ impl App {
             Page::Clean => "nettoyer temporaire cache corbeille désinstaller synapse ghub steelseries place espace dossier",
             Page::Health => "bilan rapport plantage écran bleu bsod crash disque smart ssd usure panne figé",
             Page::Screens => "moniteur luminosité contraste entrée hdmi displayport hertz fréquence ddc",
-            Page::Usb => "prise port hub concentrateur vitesse déconnexion débranché coupure",
+            Page::Usb => "carte mindmap schéma prise port hub concentrateur vitesse déconnexion débranché coupure",
             Page::Tests => "écran pixel mort souris double clic fréquence hz",
             Page::Routines => "automatisation quand si heure discord sortie audio",
             Page::Games => "counter strike cs2 dota league gamesense vie munitions",
@@ -476,7 +525,7 @@ mod tests {
     /// Un réglage renommé dans une page doit l'être aussi dans la recherche.
     #[test]
     fn chaque_reglage_cherche_existe() {
-        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs")].concat();
+        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs"), include_str!("souris.rs")].concat();
         for (p, name, _) in FINDS {
             let ok = src.lines().any(|l| l.contains(&format!("\"{name}\"")) && (l.contains("title(") || l.contains("switch(") || l.contains("setting(") || l.contains("for (")));
             assert!(ok, "« {name} » n'est plus dans la page {p:?}");

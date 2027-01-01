@@ -337,3 +337,18 @@ fn monkey(from: u64, runs: u64, steps: usize) -> BTreeMap<String, Vec<String>> {
     }
     all
 }
+
+/// Quels claviers se règlent sur leur photo, et lesquels gardent leur dessin.
+#[test]
+fn claviers_en_photo() {
+    let pack = crate::modeles::Pack::best().unwrap();
+    let (mut yes, mut no) = (0, vec![]);
+    for d in crate::drivers::showcase() {
+        let crate::device::Layout::Keys(b) = d.layout else { continue };
+        if let Some(i) = pack.find(&d.name) {
+            if pack.photos[i].clear((b.w, b.h)) { yes += 1 } else { no.push(d.name.clone()) }
+        }
+    }
+    println!("{yes} en photo, {} dessinés : {}", no.len(), no.join(", "));
+    assert!(yes > 150, "{yes}");
+}

@@ -120,7 +120,7 @@ const MEDIA: [(u16, &str); 8] = [
     (0x192, "Calculatrice"),
 ];
 /// Ordre des boutons de la G502 d'après libratbag. À confirmer sur la vraie souris.
-const G502: [&str; 11] =
+pub(super) const G502: [&str; 11] =
     ["Gauche", "Droit", "Molette (clic)", "Pouce arrière", "Pouce avant", "Précision (pouce)", "Index, DPI −", "Index, DPI +", "Derrière la molette", "Molette à gauche", "Molette à droite"];
 
 pub fn action_name(a: &Action) -> String {

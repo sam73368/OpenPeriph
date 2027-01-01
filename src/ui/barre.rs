@@ -148,12 +148,11 @@ impl App {
                 if rail {
                     continue;
                 }
-                let open = ui.ctx().animate_bool_responsive(Id::unique("section").with(i), self.fold.1[i]);
-                if open < 0.02 {
-                    continue;
-                }
-                ui.scope(|ui| {
-                    ui.set_opacity(open);
+                let id = Id::unique("section").with(i);
+                let mut body = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, self.fold.1[i]);
+                body.set_open(self.fold.1[i]);
+                body.show_body_unindented(ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
                     if i == DESK {
                         self.device_rows(ui, s);
                     } else if t.pages.len() > 1 {
@@ -251,7 +250,7 @@ impl App {
             }
         }
         if let Some(a) = &peek {
-            a.widget_info(|| WidgetInfo::selected(Role::Button, true, self.fold.1[i], format!("Déplier {}", t.name)));
+            a.widget_info(|| WidgetInfo::selected(Role::Button, true, self.fold.1[i], format!("{} {}", if self.fold.1[i] { "Replier" } else { "Déplier" }, t.name)));
             let c = if self.fold.1[i] { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
             ui.painter().text(arrow.center(), Align2::CENTER_CENTER, c, icon_font(14.0), if a.hovered() || a.has_focus() { TEXT } else { DIM });
         }
@@ -260,8 +259,15 @@ impl App {
         } else {
             let resp = if rail { resp.on_hover_text(t.name) } else { resp };
             if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                self.fold.1[i] = true;
-                self.go(t.pages[0].0);
+                let open = self.fold.1[i];
+                // Un clic ouvre, le suivant referme, comme un dossier.
+                let first = !on || i == DESK && self.page != Page::Home;
+                if kids && !rail && (!first || open && !on) {
+                    self.fold.1[i] = !open;
+                } else {
+                    self.fold.1[i] = true;
+                    self.go(t.pages[0].0);
+                }
             }
         }
     }
@@ -293,7 +299,7 @@ impl App {
     fn device_rows(&mut self, ui: &mut Ui, s: &State) {
         let inside = self.in_device();
         let apart = |p: Page| APART.iter().any(|a| a.0 == p);
-        let mut open = None;
+        let (mut open, mut tab) = (None, None);
         for v in s.devices.iter().filter(|d| d.desc.kind != DeviceKind::Lamp) {
             let on = inside && !apart(self.page) && v.desc.key == self.selected;
             let name = appareil::short(v);
@@ -313,9 +319,22 @@ impl App {
             job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 72.0);
             let g = ui.painter().layout_job(job);
             ui.painter().galley(pos2(r.left() + 64.0, r.center().y - g.size().y / 2.0), g, TEXT);
-            if resp.on_hover_text(&v.desc.name).on_hover_cursor(CursorIcon::PointingHand).clicked() {
+            let resp = resp.on_hover_text(&v.desc.name).on_hover_cursor(CursorIcon::PointingHand);
+            resp.context_menu(|ui| {
+                ui.set_min_width(180.0);
+                ui.spacing_mut().button_padding = vec2(12.0, 7.0);
+                for (p, name) in appareil::tabs_of(v.desc.kind, v.desc.screen) {
+                    if ui.selectable_label(on && self.page == *p, *name).clicked() {
+                        tab = Some((v.desc.clone(), *p));
+                    }
+                }
+            });
+            if resp.clicked() {
                 open = Some(v.desc.clone());
             }
+        }
+        if let Some((d, p)) = tab {
+            self.open_device(&d, Some(p));
         }
         for (p, name, i) in APART {
             let on = self.page == p;
@@ -434,8 +453,34 @@ impl App {
             return;
         }
         if self.round(ui, icons::CHEVRON_LEFT, "Page précédente (Alt + ←, ou le bouton de côté de la souris)", DIM).clicked() {
-            self.travel(true);
+            self.step_out(true);
         }
+    }
+
+    /// Retour ou suivant. Un dossier ouvert dans la page compte comme un endroit.
+    pub(super) fn step_out(&mut self, back: bool) {
+        if back && self.page == Page::Clean && self.place_path.pop().is_some() {
+            return;
+        }
+        self.travel(back);
+    }
+
+    /// Onglet voisin : ceux de l'appareil ouvert, ou les pages de la section.
+    pub(super) fn next_tab(&mut self, s: &State, back: bool) {
+        let apart = APART.iter().any(|a| a.0 == self.page);
+        let list: &[Entry] = match s.devices.iter().find(|d| d.desc.key == self.selected) {
+            Some(v) if self.in_device() && !apart => appareil::tabs_of(v.desc.kind, v.desc.screen),
+            _ if self.in_device() => return,
+            _ => SECTIONS[self.section()].pages,
+        };
+        let Some(i) = list.iter().position(|p| p.0 == self.page) else { return };
+        self.page = list[(i + if back { list.len() - 1 } else { 1 }) % list.len()].0;
+    }
+
+    /// Le même endroit qu'à l'image d'avant ?
+    pub(super) fn moved(&self) -> bool {
+        let now = self.spot();
+        now.page != self.here.page || now.compose != self.here.compose || !now.device.is_empty() && !self.here.device.is_empty() && now.device != self.here.device
     }
 
     // ------------------------------------------------------------- Historique

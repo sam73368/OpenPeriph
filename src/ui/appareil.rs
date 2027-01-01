@@ -153,6 +153,8 @@ impl App {
         let need = all().map(wide).sum::<f32>() + 98.0 * barre::APART.len() as f32;
         let gaps = 10.0 * (all().count() + barre::APART.len()) as f32;
         let k = ((ui.available_width() - gaps) / need).clamp(0.62, 1.0);
+        // La molette fait défiler la rangée, sans tenir Maj.
+        ui.style_mut().always_scroll_the_only_direction = true;
         ScrollArea::horizontal().id_salt("appareils").show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;

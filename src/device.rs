@@ -47,6 +47,75 @@ pub struct DpiInfo {
     pub current: u16,
 }
 
+/// Ce qu'une souris dit de ses boutons et de ses témoins de DPI.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Mouse {
+    /// Paliers de DPI enregistrés dans la souris, sans les vides.
+    pub levels: Vec<u16>,
+    /// Ces paliers peuvent être remplacés (écriture confirmée).
+    pub store: bool,
+    /// Nombre de boutons qu'OpenPeriph entend. 0 : la souris ne les annonce pas.
+    pub buttons: u8,
+    /// Boutons qui changent les DPI, d'après la souris.
+    pub dpi_buttons: Vec<u8>,
+    /// Dernier bouton enfoncé, et nombre d'appuis entendus.
+    pub last: Option<u8>,
+    pub heard: u32,
+    /// L'éclairage oblige la souris à mettre ses fonctions internes en pause.
+    pub paused: bool,
+    pub side: Option<SideLights>,
+}
+
+/// Témoins de DPI, commandés à part de la couleur.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SideLights {
+    /// Réglage gardé par la souris : 1 toujours éteints, 2 toujours allumés, 4 au changement de DPI.
+    pub keep: Option<u8>,
+    /// La souris accepte de garder « toujours allumés ».
+    pub can_keep: bool,
+    /// La souris confirme qu'ils sont allumés (`None` : pas encore demandé).
+    pub lit: Option<bool>,
+}
+
+/// Ce que montrent les témoins de DPI pendant qu'OpenPeriph est ouvert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    #[default]
+    Toutes,
+    Palier,
+    Souris,
+}
+
+/// Paliers de DPI gérés par OpenPeriph.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Steps {
+    /// Vide : la souris garde les siens.
+    pub list: Vec<u16>,
+    /// Bouton choisi par l'utilisateur, en plus de ceux de la souris.
+    pub button: Option<u8>,
+    pub side: Side,
+}
+
+/// Ce que l'appareil annonce de lui-même.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Heard {
+    Button(u8),
+    /// Nouvelle sensibilité. `ours` : choisie par OpenPeriph parmi ses paliers.
+    Dpi { now: u16, ours: bool },
+    /// Il vient de recharger son profil : ses réglages et ses couleurs sont à renvoyer.
+    Reload,
+}
+
+/// Palier voisin, en boucle : le bouton fait toujours quelque chose.
+pub fn next_step(list: &[u16], now: u16, up: bool) -> Option<u16> {
+    let mut v = list.to_vec();
+    v.sort_unstable();
+    v.dedup();
+    let found = if up { v.iter().find(|x| **x > now).or(v.first()) } else { v.iter().rev().find(|x| **x < now).or(v.last()) };
+    found.copied()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DeviceDesc {
     /// Clé stable utilisée dans les réglages (« vid:pid »).
@@ -62,6 +131,8 @@ pub struct DeviceDesc {
     pub rate: u16,
     /// L'appareil a une mémoire interne qu'OpenPeriph peut mettre en pause.
     pub host_mode: Option<bool>,
+    /// Boutons, paliers et petites lumières d'une souris.
+    pub mouse: Mouse,
     /// L'appareil a un petit écran de 128 × 40 pixels.
     pub screen: bool,
     /// Le casque a un égaliseur intégré.
@@ -194,6 +265,27 @@ pub trait Device: Send {
         Err(DeviceError::Unsupported)
     }
     fn set_host_mode(&mut self, _on: bool) -> Res<()> {
+        Err(DeviceError::Unsupported)
+    }
+    /// L'appareil annonce-t-il ses boutons ? Le moteur appelle alors `poll` souvent.
+    fn listens(&self) -> bool {
+        false
+    }
+    /// Ce qui s'est passé depuis la dernière fois, sans attendre.
+    fn poll(&mut self) -> Vec<Heard> {
+        vec![]
+    }
+    fn set_steps(&mut self, _s: &Steps) {}
+    /// Relit la sensibilité : un bouton de la souris a pu la changer.
+    fn look(&mut self) -> Res<()> {
+        Ok(())
+    }
+    /// Enregistre ces paliers de DPI dans la souris.
+    fn write_levels(&mut self, _v: &[u16]) -> Res<()> {
+        Err(DeviceError::Unsupported)
+    }
+    /// Enregistre le comportement des témoins de DPI (valeurs de `SideLights::keep`).
+    fn keep_side(&mut self, _v: u8) -> Res<()> {
         Err(DeviceError::Unsupported)
     }
     /// Affiche une image sur le petit écran (1 bit par pixel, ligne par ligne).

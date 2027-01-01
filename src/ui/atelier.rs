@@ -48,14 +48,12 @@ pub(super) fn zone_editor(ui: &mut Ui, devs: &[DevView], z: &mut Zone, iso: bool
     let n = v.desc.leds.len();
     // Le même clavier, mais avec la zone en couleur.
     let shown = DevView { frame: (0..n).map(|i| if list.is_empty() || list.contains(&i) { Rgb::new(0x8A, 0x5C, 0xFF) } else { Rgb::BLACK }).collect(), ..v.clone() };
-    let w = ui.available_width().min(760.0);
-    let (r, resp) = ui.allocate_exact_size(vec2(w, w / draw::view_aspect(v, b)), Sense::click_and_drag());
-    resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Touches de la zone"));
-    let keys = draw::board_view(ui.painter(), r, &shown, b, iso);
-    let id = resp.id.with("ajoute");
-    if let Some((k, kr)) = resp.hover_pos().and_then(|p| keys.iter().find(|k| k.1.contains(p)).copied()) {
-        let led = k.led;
-        ui.painter().rect_stroke(kr, 5, Stroke::new(2.0, TEXT), StrokeKind::Outside);
+    let view = loupe::show(ui, Some(&shown), b, iso, false, 330.0);
+    view.resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Touches de la zone"));
+    let id = view.resp.id.with("ajoute");
+    if let Some(k) = view.hover(ui).filter(|_| !view.moving) {
+        let led = k.key.led;
+        k.outline(&ui.painter().with_clip_rect(view.clip.intersect(ui.clip_rect())), Stroke::new(2.0, TEXT));
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
         if ui.input(|i| i.pointer.primary_pressed()) {
             // Le premier clic sur un clavier entier commence une nouvelle sélection.

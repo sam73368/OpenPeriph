@@ -145,6 +145,12 @@ pub struct Tried {
 pub enum Job {
     ReadOnboard,
     WriteOnboard(Box<Onboard>),
+    /// Relire la sensibilité, qu'un bouton de la souris a pu changer.
+    Look,
+    /// Enregistrer les paliers de DPI dans la souris.
+    Levels(Vec<u16>),
+    /// Enregistrer le comportement des témoins de DPI.
+    KeepSide(u8),
 }
 
 #[derive(Debug, Clone, Default)]

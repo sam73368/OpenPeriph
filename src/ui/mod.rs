@@ -5,6 +5,7 @@ mod draw;
 mod extra;
 #[allow(dead_code)]
 mod icons;
+mod loupe;
 mod alertes;
 mod appareil;
 mod atelier;
@@ -12,6 +13,7 @@ mod atelier;
 mod banc;
 mod barre;
 mod bureau;
+mod carte_usb;
 mod catalogue;
 mod conflits;
 mod maj;
@@ -22,6 +24,7 @@ mod pilotes;
 mod recherche;
 mod reseau;
 mod sante;
+mod souris;
 mod touches;
 mod widgets;
 
@@ -114,6 +117,17 @@ pub struct App {
     restore: Option<crate::copie::Backup>,
     soft_read: bool,
     screens_read: bool,
+    /// Dernière relecture des DPI, écriture des paliers à confirmer, et bouton attendu (appuis déjà entendus).
+    looked: Instant,
+    /// Ctrl + F : placer le curseur dans le filtre de la page.
+    find_here: bool,
+    /// Prises USB : la liste plutôt que la carte, et l'appareil choisi sur la carte.
+    usb_list: bool,
+    usb_pick: Option<String>,
+    /// Taille de fenêtre vue, et depuis quand elle ne bouge plus.
+    sized: ((f32, f32, bool), Instant),
+    levels_ask: bool,
+    step_wait: Option<u32>,
     clean_read: bool,
     /// Catégories dont l'interrupteur n'est pas à sa place habituelle.
     junk_flip: Vec<crate::menage::Kind>,
@@ -234,6 +248,13 @@ impl App {
             soft_read: false,
             screens_read: false,
             clean_read: false,
+            looked: Instant::now(),
+            find_here: false,
+            usb_list: false,
+            usb_pick: None,
+            sized: ((0.0, 0.0, false), Instant::now()),
+            levels_ask: false,
+            step_wait: None,
             junk_flip: vec![],
             clean_ask: false,
             brand_ask: None,
@@ -320,7 +341,7 @@ impl App {
         }
         let max = (ctx.content_rect().width() - 160.0).min(640.0);
         let mut back = false;
-        Area::new(Id::unique("toast")).anchor(Align2::CENTER_TOP, [0.0, 74.0]).order(Order::Tooltip).show(ctx, |ui| {
+        let area = Area::new(Id::unique("toast")).anchor(Align2::CENTER_TOP, [0.0, 74.0]).order(Order::Tooltip).show(ctx, |ui| {
             Frame::new().fill(RAISED).stroke(Stroke::new(1.0, LINE)).corner_radius(12).inner_margin(Margin::symmetric(18, 11)).show(ui, |ui| {
                 let g = ui.painter().layout(t.clone(), FontId::proportional(14.5), TEXT, max);
                 ui.horizontal(|ui| {
@@ -331,6 +352,46 @@ impl App {
         });
         if back {
             self.step_back(s, true);
+        } else if ctx.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| area.response.rect.contains(p))) {
+            self.toast = None;
+        }
+    }
+
+    /// Page haut, Page bas, Début, Fin et flèches, quand aucun champ ne les attend.
+    fn scroll_keys(&self, ui: &mut Ui) {
+        let ctx = ui.ctx();
+        if self.page == Page::Keys || self.search.is_some() || ctx.memory(|m| m.focused().is_some()) || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        let view = ui.clip_rect().height();
+        let by = ui.input(|i| {
+            let on = |k| i.key_pressed(k) && i.modifiers.is_none();
+            view * 0.88 * (on(Key::PageUp) as i8 - on(Key::PageDown) as i8) as f32 + 90.0 * (on(Key::ArrowUp) as i8 - on(Key::ArrowDown) as i8) as f32 + 1e5 * (on(Key::Home) as i8 - on(Key::End) as i8) as f32
+        });
+        if by != 0.0 {
+            ui.scroll_with_delta(vec2(0.0, by));
+        }
+    }
+
+    /// Retient la taille de la fenêtre, une fois le geste fini.
+    fn keep_size(&mut self, ctx: &egui::Context, s: &mut State) {
+        let Some(now) = ctx.input(|i| {
+            let v = i.viewport();
+            let r = v.inner_rect?.size().round();
+            Some((r.x, r.y, v.maximized?))
+        }) else {
+            return;
+        };
+        if now != self.sized.0 {
+            self.sized = (now, Instant::now());
+            return;
+        }
+        let old = s.cfg.settings.window;
+        // En plein écran, on garde la taille d'avant pour quand elle sera réduite.
+        let keep = if now.2 { old.map_or((1200.0, 800.0, true), |o| (o.0, o.1, true)) } else { now };
+        if old != Some(keep) && self.sized.1.elapsed() > Duration::from_millis(800) {
+            s.cfg.settings.window = Some(keep);
+            s.touch();
         }
     }
 
@@ -348,6 +409,11 @@ impl App {
         self.new_app.clear();
         if let Some(d) = &mut self.draft {
             d.capture = None;
+        }
+        (self.step_wait, self.levels_ask) = (None, false);
+        // Les deux pages du clavier partagent la loupe.
+        if !matches!(self.page, Page::Keyboard | Page::Keys) {
+            loupe::reset(&self.ctx);
         }
         if self.page != Page::Lights {
             self.alone = None;
@@ -441,9 +507,12 @@ impl eframe::App for App {
         s.keys_test &= s.keys_watch;
         self.testing = s.keys_test || s.capture;
         draw::remember_oled(ui.ctx(), s.oled_frame.as_ref());
+        let ctx = ui.ctx().clone();
+        if shown {
+            self.keep_size(&ctx, s);
+        }
         let before = s.cfg.clone();
 
-        let ctx = ui.ctx().clone();
         self.shortcuts(&ctx, s);
         let cur = s.current();
         let look = if s.cfg.settings.live_accent && s.lights_on { crate::ambiances::tint(&s.cfg.profiles[cur].lighting) } else { None };
@@ -472,7 +541,14 @@ impl eframe::App for App {
             CentralPanel::default().frame(Frame::new()).show(ui, |ui| self.home(ui, s, rail));
         } else {
             CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 26, right: 12, top: 6, bottom: 0 })).show(ui, |ui| {
-                ScrollArea::vertical().id_salt((self.page as u8, self.compose)).auto_shrink([false, false]).show(ui, |ui| {
+                // On arrive en haut d'une page ; un retour la retrouve où on l'avait laissée.
+                let device = if self.in_device() { self.selected.clone() } else { String::new() };
+                let mut area = ScrollArea::vertical().id_salt((self.page as u8, self.compose, device)).auto_shrink([false, false]);
+                if self.moved() && !self.travelled {
+                    area = area.vertical_scroll_offset(0.0);
+                }
+                area.show(ui, |ui| {
+                    self.scroll_keys(ui);
                     let full = ui.available_width() - 14.0;
                     let w = full.min(1120.0);
                     ui.horizontal_top(|ui| {

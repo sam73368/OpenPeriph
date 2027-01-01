@@ -345,22 +345,17 @@ impl App {
             return;
         };
         let iso = s.cfg.settings.iso_keyboard;
-        let (r, resp) = ui.allocate_exact_size(vec2(w, ((w - 32.0) / draw::view_aspect(v, b) + 32.0).min(430.0)), Sense::click_and_drag());
-        resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Clavier à peindre"));
-        draw::table(ui.painter(), r);
-        let keys = draw::board_view(ui.painter(), r.shrink(16.0), v, b, iso);
-        let hover = resp.hover_pos().and_then(|p| keys.iter().find(|k| k.1.contains(p)).copied());
+        let view = loupe::show(ui, Some(v), b, iso, false, 430.0);
+        view.resp.widget_info(|| WidgetInfo::labeled(Role::Canvas, true, "Clavier à peindre"));
         let painted = &mut s.cfg.profiles[cur].device(&key).painted;
-        if let Some((k, kr)) = hover {
-            let led = k.led;
+        if let Some(k) = view.hover(ui).filter(|_| !view.moving) {
             let c = if self.eraser { TEXT } else { c32(self.brush) };
-            ui.painter().rect_stroke(kr, 5, Stroke::new(2.5, c), StrokeKind::Outside);
+            k.outline(&ui.painter().with_clip_rect(view.clip.intersect(ui.clip_rect())), Stroke::new(2.5, c));
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-            if ui.input(|i| i.pointer.primary_down()) || resp.clicked() {
-                paint(painted, [led], (!self.eraser).then_some(self.brush));
+            if ui.input(|i| i.pointer.primary_down()) || view.resp.clicked() {
+                paint(painted, [k.key.led], (!self.eraser).then_some(self.brush));
             }
         }
-        ui.add_space(6.0);
         dim(ui, "Clique sur une touche, ou glisse sur plusieurs, pour les peindre par-dessus l'ambiance.");
         ui.add_space(6.0);
 
@@ -431,6 +426,7 @@ impl App {
             });
             ui.add_space(6.0);
         }
+        let v = &v.clone();
         let desc = v.desc.clone();
         let w = ui.available_width();
         ui.horizontal_top(|ui| {
@@ -440,47 +436,7 @@ impl App {
             let g = fitted(ui.painter(), &desc.name, FontId::proportional(13.0), DIM, r.width() - 24.0);
             ui.painter().galley(pos2(r.center().x - g.size().x / 2.0, r.bottom() - 24.0 - g.size().y / 2.0), g, DIM);
             ui.allocate_ui_with_layout(vec2(w - 280.0, 0.0), egui::Layout::top_down(Align::Min), |ui| {
-                card(ui, |ui| {
-                    title(ui, "Sensibilité (DPI)");
-                    let Some(d) = &desc.dpi else {
-                        dim(ui, "OpenPeriph ne peut pas régler les DPI de cette souris.");
-                        return;
-                    };
-                    let cfg = s.cfg.profiles[cur].device(&desc.key);
-                    let mut dpi = cfg.dpi.unwrap_or(d.current);
-                    ui.label(RichText::new(format!("{dpi}")).font(display(38.0)));
-                    ui.spacing_mut().slider_width = ui.available_width() - 10.0;
-                    let max = if dpi > 6400 { d.max } else { d.max.min(6400) };
-                    let r = ui.add(Slider::new(&mut dpi, d.min..=max).step_by(d.step as f64).show_value(false));
-                    r.widget_info(|| WidgetInfo::slider(true, dpi as f64, "DPI"));
-                    let mut changed = r.changed();
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        for v in [400, 800, 1200, 1600, 2400, 3200, 6400, 12800].into_iter().filter(|v| (d.min..=d.max).contains(v)) {
-                            if pill(ui, dpi == v, v.to_string()).clicked() {
-                                dpi = v;
-                                changed = true;
-                            }
-                        }
-                    });
-                    if changed {
-                        cfg.dpi = Some(dpi);
-                    }
-                    ui.add_space(2.0);
-                    if cfg.dpi.is_some() {
-                        ui.horizontal(|ui| {
-                            dim(ui, format!("La souris indique {} DPI.", d.current));
-                            if ui.button("Laisser la souris décider").clicked() {
-                                cfg.dpi = None;
-                            }
-                        });
-                    } else {
-                        dim(ui, "Valeur lue dans la souris. OpenPeriph n'y touche pas tant que tu ne la changes pas.");
-                    }
-                    if desc.vendor == "Razer" {
-                        dim(ui, "Une souris Razer garde ce réglage, même sans OpenPeriph. Il est envoyé une seule fois, quand tu lâches le curseur.");
-                    }
-                });
+                self.dpi_cards(ui, s, &desc);
                 if !desc.rates.is_empty() {
                     card(ui, |ui| {
                         title(ui, "Fréquence d'interrogation");
@@ -498,13 +454,13 @@ impl App {
                         }
                     });
                 }
-                if desc.host_mode.is_some() {
+                if desc.host_mode.is_some() && !desc.mouse.paused {
                     card(ui, |ui| {
                         switch(
                             ui,
                             &mut s.cfg.settings.host_mode,
                             "Contrôle logiciel",
-                            "À activer seulement si la souris ignore tes réglages. Ses boutons de DPI et ses profils internes sont en pause pendant ce temps, et reviennent quand tu fermes OpenPeriph.",
+                            "À activer seulement si la souris ignore tes réglages. Ses profils et ses raccourcis internes sont en pause pendant ce temps, et reviennent quand tu fermes OpenPeriph.",
                         );
                     });
                 }

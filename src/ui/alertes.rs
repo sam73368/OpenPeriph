@@ -49,7 +49,7 @@ impl App {
         for i in 0..s.cfg.alerts.len() {
             let a = &mut s.cfg.alerts[i];
             card(ui, |ui| {
-                ui.horizontal(|ui| {
+                let row = open_row(ui, |ui| {
                     toggle(ui, &mut a.on, a.when.label());
                     let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                     ui.painter().circle_filled(r.center(), 7.0, c32(a.color));
@@ -67,6 +67,9 @@ impl App {
                         }
                     });
                 });
+                if row.clicked() {
+                    self.open_alert = if self.open_alert == Some(i) { None } else { Some(i) };
+                }
                 let what = match a.when {
                     When::Appli if a.apps.is_empty() => "N'importe quelle application. ".to_string(),
                     When::Appli => format!("{}. ", a.apps.join(", ")),

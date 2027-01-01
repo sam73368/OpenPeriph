@@ -36,7 +36,10 @@ impl App {
             return;
         };
         ui.horizontal_wrapped(|ui| {
-            ui.add(TextEdit::singleline(&mut self.cat_find).hint_text("Chercher un modèle").desired_width(220.0).margin(Margin::symmetric(12, 8)));
+            let f = ui.add(TextEdit::singleline(&mut self.cat_find).hint_text("Chercher un modèle").desired_width(220.0).margin(Margin::symmetric(12, 8)));
+            if std::mem::take(&mut self.find_here) {
+                f.request_focus();
+            }
             for (k, name) in KINDS {
                 if pill(ui, self.cat_kind == k, name).clicked() {
                     self.cat_kind = k;

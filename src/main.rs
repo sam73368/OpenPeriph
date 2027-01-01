@@ -110,11 +110,14 @@ fn main() {
         media::MediaHandle::start(&cfg, shared.clone())
     };
 
+    // La fenêtre revient comme elle était.
+    let (wide, high, full) = shared.lock().cfg.settings.window.unwrap_or((1200.0, 800.0, false));
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
+            .with_maximized(full)
             .with_title("OpenPeriph")
             .with_app_id("openperiph")
-            .with_inner_size([1200.0, 800.0])
+            .with_inner_size([wide.max(960.0), high.max(620.0)])
             .with_min_inner_size([960.0, 620.0])
             .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/openperiph-256.png")).expect("icône intégrée")),
         centered: true,

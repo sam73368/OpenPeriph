@@ -320,7 +320,7 @@ impl App {
             card(ui, |ui| {
                 let open = self.open_routine == Some(i);
                 let r = &mut s.cfg.routines[i];
-                ui.horizontal(|ui| {
+                let row = open_row(ui, |ui| {
                     toggle(ui, &mut r.on, &r.when.text());
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width() - 290.0);
@@ -340,6 +340,9 @@ impl App {
                         }
                     });
                 });
+                if row.clicked() {
+                    self.open_routine = if open { None } else { Some(i) };
+                }
                 if open {
                     ui.separator();
                     self.edit_routine(ui, s, i, &outputs);

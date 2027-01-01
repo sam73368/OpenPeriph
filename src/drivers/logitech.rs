@@ -7,7 +7,9 @@
 //! Chaque fonctionnalité a un identifiant fixe, mais son *index* change d'une
 //! souris à l'autre : on le demande à la fonctionnalité racine (index 0).
 //!
-//! Références : OpenRGB (GPL-2.0-or-later) et libratbag (MIT).
+//! Références : OpenRGB (GPL-2.0-or-later) et libratbag (MIT). Boutons (0x8110) et témoins de
+//! DPI (0x1300) : libhidpp et Ghub4Linux (GPL-3.0-or-later), relevés de logirgb sur une vraie
+//! G502 HERO (MIT).
 
 use super::{key, steelseries as ss, Ctx, Entry};
 use crate::color::Rgb;
@@ -32,10 +34,21 @@ const F_PROFILES: u16 = 0x8101;
 const F_DPI: u16 = 0x2201;
 const F_RATE: u16 = 0x8060;
 const F_ONBOARD: u16 = 0x8100;
+/// Annonce des boutons, quel que soit leur rôle.
+const F_SPY: u16 = 0x8110;
+/// Témoins sans couleur propre (DPI, profil, pile) : allumés ou éteints.
+const F_LED: u16 = 0x1300;
+const LED_DPI: u8 = 2;
+const LED_OFF: u8 = 1;
+const LED_ON: u8 = 2;
+const REFUSED: [u8; 3] = [0; 3];
 
 const MODE_ONBOARD: u8 = 1;
 const MODE_HOST: u8 = 2;
 const FX_FIXED: u16 = 0x0001;
+
+/// Zone qui donne sa couleur aux témoins de DPI.
+pub const SIDE: &str = "Molette et DPI";
 
 pub struct MouseSpec {
     pub pid: u16,
@@ -120,9 +133,35 @@ struct Hidpp {
     t: Box<dyn Transport>,
     index: u8,
     cache: HashMap<u16, Option<u8>>,
+    /// État des boutons, annoncé pendant qu'on attendait peut-être autre chose.
+    heard: Vec<u16>,
 }
 
 impl Hidpp {
+    /// Un message que personne n'a demandé : les boutons de la souris.
+    fn note(&mut self, b: &[u8]) -> bool {
+        let spy = self.cache.get(&F_SPY).copied().flatten();
+        let ours = b.len() >= 6 && matches!(b[0], 0x10 | 0x11) && b[1] == self.index && Some(b[2]) == spy && b[3] == 0;
+        if ours && self.heard.len() < 64 {
+            self.heard.push(be(b, 4));
+        }
+        ours
+    }
+
+    /// Vide ce qui est arrivé, sans attendre.
+    fn listen(&mut self) -> Vec<u16> {
+        let mut b = [0u8; 20];
+        for _ in 0..64 {
+            match self.t.read(&mut b, 0) {
+                Ok(n) if n > 0 => {
+                    self.note(&b[..n]);
+                }
+                _ => break,
+            }
+        }
+        std::mem::take(&mut self.heard)
+    }
+
     fn request(&mut self, index: u8, function: u8, params: &[u8]) -> Res<Params> {
         let mut pkt = [0u8; 20];
         pkt[..4].copy_from_slice(&[0x11, self.index, index, (function << 4) | SW_ID]);
@@ -138,7 +177,7 @@ impl Hidpp {
                 misses += 1;
                 continue;
             }
-            if b[1] != self.index {
+            if self.note(&b[..n]) || b[1] != self.index {
                 continue;
             }
             if (b[2] == 0xFF || b[2] == 0x8F) && b[3] == index && b[4] == pkt[3] {
@@ -243,7 +282,7 @@ fn be(p: &[u8], i: usize) -> u16 {
 
 const OFF_DPI: usize = 3;
 const OFF_BUTTONS: usize = 32;
-const ROM: u16 = 0x0101;
+const ROM: u16 = 0x0100;
 
 fn crc(data: &[u8]) -> u16 {
     data.iter().fold(0xFFFF, |c: u16, b| {
@@ -359,6 +398,17 @@ fn patch(p: &Onboard) -> Vec<u8> {
     d
 }
 
+/// Le même profil avec d'autres paliers de DPI (cinq au plus).
+pub fn with_levels(mut p: Onboard, v: &[u16]) -> Onboard {
+    let start = p.dpi.get(p.default_dpi as usize).copied().unwrap_or(0);
+    let shift = p.dpi.get(p.shift_dpi as usize).copied().unwrap_or(0);
+    let v = &v[..v.len().min(5)];
+    p.dpi = std::array::from_fn(|i| v.get(i).copied().unwrap_or(0));
+    let near = |x: u16| (0..v.len()).min_by_key(|i| v[*i].abs_diff(x)).unwrap_or(0) as u8;
+    (p.default_dpi, p.shift_dpi) = (near(start), near(shift));
+    p
+}
+
 /// Relit une copie de sécurité (numéro de secteur, puis contenu exact).
 pub fn from_backup(b: &[u8], buttons: usize) -> Option<Onboard> {
     let raw = b.get(2..)?;
@@ -391,6 +441,21 @@ pub struct Logi {
     desc: DeviceDesc,
     lights: Lights,
     changed_mode: bool,
+    /// L'éclairage de ce modèle ne marche qu'en mode logiciel.
+    needs_host: bool,
+    /// Rôle interne de chaque bouton, et palier du mode précision.
+    roles: Vec<Action>,
+    shift: u16,
+    held: u16,
+    steps: Steps,
+    /// Témoins de DPI : numéro, et ce qu'ils montrent (`None` : la souris décide).
+    led: Option<u8>,
+    shown: Option<[u8; 3]>,
+    /// Façon de dire « toutes » acceptée par la souris.
+    all: Option<[u8; 2]>,
+    /// Le palier reste affiché jusque-là.
+    until: Option<Instant>,
+    checked: Instant,
     /// Prise de contrôle à compléter après la première image (modèles récents).
     first: bool,
     /// Canal des messages de 64 octets (claviers anciens).
@@ -416,7 +481,7 @@ fn key_map(ids: &[u8]) -> Vec<(u8, usize)> {
 
 impl Logi {
     pub fn open(t: Box<dyn Transport>, index: u8, key: String, name: Option<&str>) -> Res<Self> {
-        let mut h = Hidpp { t, index, cache: HashMap::new() };
+        let mut h = Hidpp { t, index, cache: HashMap::new(), heard: vec![] };
         // Une première requête sans réponse = mauvaise interface ou appareil endormi.
         h.feature(F_COLOR)?;
         let (own, sort) = match name {
@@ -459,7 +524,7 @@ impl Logi {
                     continue;
                 }
                 let (name, x, y) = match (place, kind) {
-                    (1, DeviceKind::Mouse) => ("Molette et DPI", 0.45, 0.25),
+                    (1, DeviceKind::Mouse) => (SIDE, 0.45, 0.25),
                     (1, _) => ("Principale", 0.3, 0.5),
                     (2, _) => ("Logo", 0.5, 0.75),
                     (3, _) => ("Côté gauche", 0.1, 0.5),
@@ -484,6 +549,16 @@ impl Logi {
             h,
             lights,
             changed_mode: false,
+            needs_host: false,
+            roles: vec![],
+            shift: 0,
+            held: 0,
+            steps: Steps::default(),
+            led: None,
+            shown: None,
+            all: None,
+            until: None,
+            checked: Instant::now(),
             first: false,
             long: None,
             desc: DeviceDesc {
@@ -497,13 +572,198 @@ impl Logi {
                 rates,
                 rate,
                 host_mode,
+                mouse: Default::default(),
                 screen: false,
                 sound: false,
                 fps: 20,
             },
         };
+        // Un autre logiciel a pu laisser la souris en mode logiciel en se fermant : ses boutons
+        // de DPI et ses raccourcis ne font alors plus rien. On lui rend son mode normal.
+        if kind == DeviceKind::Mouse && host_mode == Some(true) && d.mode(MODE_ONBOARD).is_ok() {
+            d.desc.host_mode = Some(false);
+        }
         d.claim()?;
+        if kind == DeviceKind::Mouse {
+            d.meet();
+        }
         Ok(d)
+    }
+
+    fn mode(&mut self, m: u8) -> Res<()> {
+        self.h.call(F_ONBOARD, 1, &[m]).map(|_| ())
+    }
+
+    /// Les fonctions internes de la souris sont-elles en pause ?
+    fn host(&self) -> bool {
+        self.needs_host || self.desc.host_mode == Some(true)
+    }
+
+    /// Boutons et témoins de la souris. Ce qu'un modèle n'a pas reste simplement absent.
+    fn meet(&mut self) {
+        self.desc.mouse.paused = self.needs_host;
+        self.learn();
+        if let Ok(n) = self.h.call(F_SPY, 0, &[]) {
+            if n[0] > 0 && self.h.call(F_SPY, 1, &[]).is_ok() {
+                self.desc.mouse.buttons = n[0].min(16);
+            }
+        }
+        let n = self.h.call(F_LED, 0, &[]).map_or(0, |p| p[0]);
+        for i in 0..n.min(8) {
+            let Ok(p) = self.h.call(F_LED, 1, &[i]) else { continue };
+            if p[1] == LED_DPI && p[4] & LED_ON != 0 {
+                let keep = self.h.call(F_LED, 6, &[i]).ok().map(|p| p[1]).filter(|v| matches!(v, 1 | 2 | 4));
+                self.led = Some(i);
+                self.desc.mouse.side = Some(SideLights { keep, can_keep: p[5] & 2 != 0, lit: None });
+                break;
+            }
+        }
+    }
+
+    /// Relit le rôle des boutons et les paliers du profil en cours.
+    fn learn(&mut self) {
+        let Ok(p) = self.read_onboard() else { return };
+        self.shift = p.dpi.get(p.shift_dpi as usize).copied().unwrap_or(0);
+        let m = &mut self.desc.mouse;
+        m.levels = p.dpi.iter().copied().filter(|v| !matches!(v, 0 | 0xFFFF)).collect();
+        m.store = true;
+        m.dpi_buttons = (0..p.buttons.len() as u8).filter(|i| matches!(p.buttons[*i as usize], Action::Special(3..=5))).collect();
+        self.roles = p.buttons;
+    }
+
+    /// Numéro du palier en cours, de 1 à 5.
+    fn level(&self) -> u8 {
+        let mut l = if self.steps.list.is_empty() { self.desc.mouse.levels.clone() } else { self.steps.list.clone() };
+        l.sort_unstable();
+        let now = self.desc.dpi.as_ref().map_or(0, |d| d.current);
+        (0..l.len()).min_by_key(|i| l[*i].abs_diff(now)).map_or(1, |i| i as u8 + 1).clamp(1, 5)
+    }
+
+    /// Allume les témoins de DPI. Rien n'est gardé par la souris.
+    fn show_side(&mut self, black: bool) {
+        let Some(led) = self.led else { return };
+        if self.steps.side == Side::Souris {
+            if self.shown.take().is_some() {
+                let _ = self.h.call(F_LED, 3, &[0]);
+                if let Some(s) = &mut self.desc.mouse.side {
+                    s.lit = None;
+                }
+            }
+            return;
+        }
+        let level = self.steps.side == Side::Palier || self.until.is_some();
+        let all = [[0xFF, 0xFF], [0, 0xFF], [0, 5], [0, 3]];
+        let tries: Vec<[u8; 3]> = if black {
+            vec![[LED_OFF, 0, 0], [LED_OFF, 0, 1]]
+        } else if level {
+            vec![[LED_ON, 0, self.level()]]
+        } else {
+            all.into_iter().filter(|a| self.all.is_none_or(|x| x == *a)).map(|[a, b]| [LED_ON, a, b]).collect()
+        };
+        // Contrôle périodique : un profil rechargé a pu reprendre les témoins. Un refus attend aussi.
+        let late = self.checked.elapsed() > Duration::from_secs(10);
+        if self.shown.is_some_and(|s| s == REFUSED || tries.contains(&s)) && !late {
+            return;
+        }
+        self.checked = Instant::now();
+        // La souris refuse tout ordre tant qu'on n'a pas pris la main.
+        if self.h.call(F_LED, 3, &[1]).is_err() {
+            return;
+        }
+        self.shown = Some(REFUSED);
+        for t in tries {
+            if self.h.call(F_LED, 5, &[led, 0, t[0], t[1], t[2]]).is_ok() {
+                self.shown = Some(t);
+                if !black && !level {
+                    self.all = Some([t[1], t[2]]);
+                }
+                break;
+            }
+        }
+        if let (false, Ok(p), Some(s)) = (black, self.h.call(F_LED, 4, &[led]), &mut self.desc.mouse.side) {
+            s.lit = Some(p[1] == LED_ON || p[2] == LED_ON);
+        }
+    }
+
+    /// Passe à cette sensibilité, après que la souris a réagi à son propre bouton.
+    fn jump(&mut self, v: u16) -> Option<u16> {
+        let host = self.host();
+        if !host {
+            std::thread::sleep(Duration::from_millis(12));
+        }
+        let mut now = self.set_dpi(v).ok()?;
+        if !host {
+            std::thread::sleep(Duration::from_millis(12));
+            self.look().ok()?;
+            if self.desc.dpi.as_ref().is_some_and(|d| d.current != now) {
+                now = self.set_dpi(v).ok()?;
+            }
+        }
+        Some(now)
+    }
+
+    fn press(&mut self, b: u8, out: &mut Vec<Heard>) {
+        let m = &mut self.desc.mouse;
+        m.last = Some(b);
+        m.heard = m.heard.wrapping_add(1);
+        out.push(Heard::Button(b));
+        let role = self.roles.get(b as usize).copied();
+        let chosen = self.steps.button == Some(b);
+        let up = match role {
+            _ if chosen => true,
+            Some(Action::Special(3 | 5)) => true,
+            Some(Action::Special(4)) => false,
+            Some(Action::Special(7)) if self.host() && self.shift != 0 => {
+                let back = self.desc.dpi.as_ref().map(|d| d.current);
+                if self.set_dpi(self.shift).is_ok() {
+                    if let (Some(d), Some(v)) = (&mut self.desc.dpi, back) {
+                        d.current = v;
+                    }
+                }
+                return;
+            }
+            Some(Action::Special(8..=10)) if !self.host() => {
+                std::thread::sleep(Duration::from_millis(60));
+                self.learn();
+                let _ = self.look();
+                out.push(Heard::Reload);
+                return;
+            }
+            _ => return,
+        };
+        let own = chosen || self.host() || !self.steps.list.is_empty();
+        let now = self.desc.dpi.as_ref().map_or(0, |d| d.current);
+        if own {
+            let list = match (&self.steps.list, &self.desc.mouse.levels) {
+                (l, _) | (_, l) if !l.is_empty() => l.clone(),
+                _ => vec![800, 1600, 3200],
+            };
+            if let Some(now) = next_step(&list, now, up).and_then(|v| self.jump(v)) {
+                out.push(Heard::Dpi { now, ours: true });
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(25));
+            if self.look().is_ok() {
+                let now = self.desc.dpi.as_ref().map_or(now, |d| d.current);
+                out.push(Heard::Dpi { now, ours: false });
+            }
+        }
+        if self.led.is_some() && self.steps.side == Side::Toutes {
+            self.until = Some(Instant::now() + Duration::from_millis(1500));
+        }
+        if self.steps.side != Side::Souris && self.shown.is_some_and(|s| s[0] != LED_OFF) {
+            self.show_side(false);
+        }
+    }
+
+    /// Après le mode précision, la souris revient à son palier à elle : on remet le nôtre.
+    fn let_go(&mut self, b: u8) {
+        let sniper = self.roles.get(b as usize) == Some(&Action::Special(7));
+        if sniper && (self.host() || !self.steps.list.is_empty()) {
+            if let Some(v) = self.desc.dpi.as_ref().map(|d| d.current) {
+                let _ = self.jump(v);
+            }
+        }
     }
 
     /// Comme OpenRGB : l'appareil arrête ses propres animations tant qu'OpenPeriph est
@@ -518,8 +778,8 @@ impl Logi {
             if self.h.feature(F_PROFILES)?.is_some() {
                 self.h.call(F_PROFILES, 6, &[5])?;
             } else if self.h.feature(F_ONBOARD)?.is_some() {
-                self.h.call(F_ONBOARD, 1, &[MODE_HOST])?;
-                self.changed_mode = true;
+                self.mode(MODE_HOST)?;
+                (self.changed_mode, self.needs_host) = (true, true);
             }
             self.first = true;
             // Touche par touche : les zones s'éteignent pour ne pas recouvrir les touches.
@@ -577,8 +837,8 @@ impl Logi {
         if !dpi_ok || p.default_dpi > 4 || p.dpi[p.default_dpi as usize] == 0 {
             return bad("DPI hors des limites de la souris");
         }
-        if self.desc.host_mode == Some(true) {
-            self.set_host_mode(false)?;
+        if self.host() {
+            self.mode(MODE_ONBOARD)?;
         }
         let before = self.h.read_sector(p.sector, m.size)?;
         let new = patch(p);
@@ -664,6 +924,10 @@ impl Device for Logi {
         if std::mem::take(&mut self.first) {
             let _ = self.h.call(F_COLOR2, 5, &[1, 3, 5]);
         }
+        if self.led.is_some() {
+            let at = self.desc.leds.iter().position(|l| l.name == SIDE).unwrap_or(0);
+            self.show_side(colors.get(at).is_none_or(|c| *c == Rgb::BLACK));
+        }
         Ok(())
     }
 
@@ -684,8 +948,85 @@ impl Device for Logi {
         Ok(now)
     }
 
+    fn trace(&self) -> Option<String> {
+        if self.desc.kind != DeviceKind::Mouse {
+            return None;
+        }
+        let m = &self.desc.mouse;
+        let side = m.side.as_ref().map_or("absents".into(), |s| format!("témoin {:?}, gardé {:?}, montré {:02X?}, allumé {:?}", self.led, s.keep, self.shown, s.lit));
+        Some(format!(
+            "mode interne {:?} (forcé : {}) ; boutons annoncés {}, appuis entendus {}, dernier {:?} ; rôles {:?} ; paliers {:?} ; témoins de DPI : {side}",
+            self.desc.host_mode.map(|h| if h { "logiciel" } else { "normal" }), self.needs_host, m.buttons, m.heard, m.last, self.roles, m.levels
+        ))
+    }
+
+    fn listens(&self) -> bool {
+        self.desc.mouse.buttons > 0 || self.until.is_some()
+    }
+
+    fn poll(&mut self) -> Vec<Heard> {
+        let mut out = vec![];
+        if self.desc.mouse.buttons > 0 {
+            for now in self.h.listen() {
+                let (down, up) = (now & !self.held, self.held & !now);
+                self.held = now;
+                for b in 0..16u8 {
+                    if down & 1 << b != 0 {
+                        self.press(b, &mut out);
+                    } else if up & 1 << b != 0 {
+                        self.let_go(b);
+                    }
+                }
+            }
+        }
+        if self.until.is_some_and(|t| t <= Instant::now()) {
+            self.until = None;
+            if self.shown.is_some_and(|s| s[0] == LED_ON) {
+                self.show_side(false);
+            }
+        }
+        out
+    }
+
+    fn set_steps(&mut self, s: &Steps) {
+        let side = self.steps.side != s.side;
+        self.steps = s.clone();
+        if side && self.shown.is_some_and(|s| s[0] != LED_OFF) || (side && s.side == Side::Souris) {
+            self.show_side(false);
+        }
+    }
+
+    fn look(&mut self) -> Res<()> {
+        let now = be(&self.h.call(F_DPI, 2, &[0])?, 1);
+        if let Some(d) = &mut self.desc.dpi {
+            d.current = now;
+        }
+        Ok(())
+    }
+
+    fn write_levels(&mut self, v: &[u16]) -> Res<()> {
+        let p = with_levels(self.read_onboard()?, v);
+        self.write_onboard(&p).map(|_| ())
+    }
+
+    fn keep_side(&mut self, v: u8) -> Res<()> {
+        let led = self.led.ok_or(DeviceError::Unsupported)?;
+        self.h.t.unlock(true);
+        let r = self.h.call(F_LED, 7, &[led, v]);
+        self.h.t.unlock(false);
+        r?;
+        let now = self.h.call(F_LED, 6, &[led])?[1];
+        if let Some(s) = &mut self.desc.mouse.side {
+            s.keep = Some(now);
+        }
+        if now == v { Ok(()) } else { Err(DeviceError::Protocol("la souris n'a pas gardé ce réglage".into())) }
+    }
+
     fn set_host_mode(&mut self, on: bool) -> Res<()> {
-        self.h.call(F_ONBOARD, 1, &[if on { MODE_HOST } else { MODE_ONBOARD }])?;
+        if self.needs_host {
+            return Ok(());
+        }
+        self.mode(if on { MODE_HOST } else { MODE_ONBOARD })?;
         self.changed_mode = on;
         self.desc.host_mode = Some(on);
         Ok(())
@@ -695,13 +1036,16 @@ impl Device for Logi {
         let m = self.h.memory()?;
         // La G502 HERO compte ses profils à partir de 1.
         let cur = self.h.call(F_ONBOARD, 4, &[])?;
-        let user = if cur[0] == 0 && (1..=m.profiles).contains(&cur[1]) { cur[1] as u16 } else { 1 };
-        let d = self.h.read_sector(user, m.size)?;
-        if crc_ok(&d) {
-            return Ok(parse(d, user, m.buttons));
+        let page = if (1..=m.profiles).contains(&cur[1]) { cur[1] as u16 } else { 1 };
+        // Un profil d'usine est actif (premier octet à 1) : c'est lui qui dit le rôle des boutons.
+        if cur[0] == 0 {
+            let d = self.h.read_sector(page, m.size)?;
+            if crc_ok(&d) {
+                return Ok(parse(d, page, m.buttons));
+            }
         }
-        // Aucun profil enregistré : on part de celui d'usine.
-        let d = self.h.read_sector(ROM, m.size)?;
+        let user = page;
+        let d = self.h.read_sector(ROM | page, m.size)?;
         if d.iter().all(|b| *b == d[0]) {
             return Err(DeviceError::Protocol("aucun profil lisible dans la souris".into()));
         }
@@ -712,10 +1056,22 @@ impl Device for Logi {
         self.h.t.unlock(true);
         let r = self.save(p);
         self.h.t.unlock(false);
+        if self.host() {
+            let _ = self.mode(MODE_HOST);
+        }
+        if r.is_ok() && self.desc.kind == DeviceKind::Mouse {
+            self.learn();
+        }
         r
     }
 
     fn release(&mut self) {
+        if self.shown.is_some() {
+            let _ = self.h.call(F_LED, 3, &[0]);
+        }
+        if self.desc.mouse.buttons > 0 {
+            let _ = self.h.call(F_SPY, 2, &[]);
+        }
         if !matches!(self.lights, Lights::None) {
             if self.h.has(F_COLOR2) {
                 let _ = self.h.call(F_COLOR2, 5, &[1, 0, 0]);
@@ -727,7 +1083,7 @@ impl Device for Logi {
             }
         }
         if self.changed_mode {
-            let _ = self.set_host_mode(false);
+            let _ = self.mode(MODE_ONBOARD);
         }
     }
 }
@@ -751,7 +1107,7 @@ pub fn simulated_with(saved: bool) -> Sim {
         factory[32 + i * 4..36 + i * 4].copy_from_slice(&encode(*a));
     }
     seal(&mut factory);
-    let mut mem: HashMap<u16, Vec<u8>> = HashMap::from([(ROM, factory.clone())]);
+    let mut mem: HashMap<u16, Vec<u8>> = HashMap::from([(ROM | 1, factory.clone())]);
     if saved {
         mem.insert(1, factory);
         let mut t = vec![0xFFu8; SIZE];
@@ -760,6 +1116,8 @@ pub fn simulated_with(saved: bool) -> Sim {
         mem.insert(0, t);
     }
     let (mut at, mut buf, mut cur) = (0u16, Vec::new(), 1u8);
+    // Témoins : main prise, et (état, rang haut, rang bas) ; réglage gardé.
+    let (mut led_sw, mut led, mut keep) = (0u8, [LED_OFF, 0, 0], 4u8);
     Sim::new(move |q| {
         let mut r = vec![0u8; 20];
         r[..4].copy_from_slice(&q[..4]);
@@ -771,9 +1129,23 @@ pub fn simulated_with(saved: bool) -> Sim {
                     F_DPI => 3,
                     F_RATE => 4,
                     F_ONBOARD => 5,
+                    F_SPY => 6,
+                    F_LED => 7,
                     _ => 0,
                 }
             }
+            (6, 0) => r[4] = 11,
+            // Comme les vraies : trois témoins logiques, seulement éteints ou allumés, et tout
+            // ordre est refusé tant que le logiciel n'a pas pris la main (relevés de la G502).
+            (7, 0) => r[4] = 3,
+            (7, 1) => r[4..10].copy_from_slice(&[p[0], p[0] + 1, 3, 0, 3, 7]),
+            (7, 2) => r[4] = led_sw,
+            (7, 3) => led_sw = p[0],
+            (7, 4) => r[4..7].copy_from_slice(&[p[0], led[0], 0]),
+            (7, 5) if led_sw == 1 && p[1] == 0 && matches!(p[2], 1 | 2) && (matches!((p[3], p[4]), (0, 1..=5 | 0xFF))) => led = [p[2], p[3], p[4]],
+            (7, 5) => r[2..6].copy_from_slice(&[0xFF, q[2], q[3], 2]),
+            (7, 6) => r[4..6].copy_from_slice(&[p[0], keep]),
+            (7, 7) => keep = p[1],
             (2, 0) => r[4] = 2,
             (2, 1) => r[4..8].copy_from_slice(&[p[0], 0, p[0] + 1, 4]),
             (2, 2) => r[4..8].copy_from_slice(&[p[0], p[1], 0, p[1]]),
@@ -872,7 +1244,7 @@ mod tests {
         let mut m = ouvre(Box::new(s)).unwrap();
         log.lock().unwrap().clear();
         m.write_leds(&[Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)]).unwrap();
-        let l = log.lock().unwrap();
+        let l: Vec<_> = log.lock().unwrap().iter().filter(|p| p[2] == 2).cloned().collect();
         assert_eq!(l.len(), 2);
         assert_eq!(&l[0][..9], &[0x11, 0xFF, 2, 0x3B, 0, 1, 1, 2, 3]);
         assert_eq!(&l[1][..9], &[0x11, 0xFF, 2, 0x3B, 1, 1, 4, 5, 6]);
@@ -889,8 +1261,101 @@ mod tests {
         log.lock().unwrap().clear();
         m.release();
         let l = log.lock().unwrap();
+        assert_eq!((l[0][2], l[0][3] >> 4), (6, 2), "on arrête d'écouter les boutons");
+        let l = &l[1..];
         assert_eq!(&l[0][..6], &[0x11, 0xFF, 2, 0x8B, 0, 0]);
         assert_eq!(&l[1][..5], &[0x11, 0xFF, 5, 0x1B, MODE_ONBOARD]);
+    }
+
+    /// Ce que la vraie souris envoie quand l'état de ses boutons change.
+    fn boutons(m: &mut Logi, mask: u16) -> Vec<Heard> {
+        let [a, b] = mask.to_be_bytes();
+        let mut e = [0u8; 20];
+        e[..6].copy_from_slice(&[0x11, 0xFF, 6, 0, a, b]);
+        assert!(m.h.note(&e));
+        m.poll()
+    }
+
+    fn dpi(v: &[Heard]) -> Option<(u16, bool)> {
+        v.iter().find_map(|h| if let Heard::Dpi { now, ours } = h { Some((*now, *ours)) } else { None })
+    }
+
+    #[test]
+    fn bouton_de_dpi() {
+        let mut m = ouvre(Box::new(simulated())).unwrap();
+        assert_eq!((m.desc.mouse.buttons, m.desc.mouse.dpi_buttons.clone()), (11, vec![6, 7]));
+        assert_eq!(m.desc.mouse.levels, vec![800, 1600, 3200, 6400, 12800]);
+        // Sans paliers à nous, la souris fait son travail : on relit seulement.
+        assert_eq!(dpi(&boutons(&mut m, 1 << 7)), Some((1600, false)));
+        assert_eq!(dpi(&boutons(&mut m, 0)), None);
+        // Avec nos paliers : dans les deux sens, en boucle.
+        m.set_steps(&Steps { list: vec![400, 1600, 2400], button: Some(4), side: Side::Toutes });
+        let tour = |m: &mut Logi, b: u8| {
+            let v = dpi(&boutons(m, 1 << b)).unwrap().0;
+            boutons(m, 0);
+            v
+        };
+        assert_eq!([7, 7, 7, 6, 4].map(|b| tour(&mut m, b)), [2400, 400, 1600, 400, 1600]);
+        // Un clic gauche ne change rien ; un bouton tenu ne compte qu'une fois.
+        assert_eq!(dpi(&boutons(&mut m, 1)), None);
+        assert!(dpi(&boutons(&mut m, 1 | 1 << 7)).is_some());
+        assert_eq!(dpi(&boutons(&mut m, 1 | 1 << 7 | 2)), None);
+    }
+
+    /// G HUB (ou un autre) s'est fermé en laissant la souris en mode logiciel.
+    #[test]
+    fn rend_ses_boutons_a_la_souris() {
+        let mut s = simulated();
+        let mut q = vec![0u8; 20];
+        q[..5].copy_from_slice(&[0x11, 0xFF, 5, 0x1B, MODE_HOST]);
+        s.write(&q).unwrap();
+        s.read(&mut q, 0).unwrap();
+        let mut m = ouvre(Box::new(s)).unwrap();
+        assert_eq!(m.desc.host_mode, Some(false));
+        assert_eq!(m.h.call(F_ONBOARD, 2, &[]).unwrap()[0], MODE_ONBOARD);
+        // En mode logiciel voulu, c'est OpenPeriph qui suit les paliers de la souris.
+        m.set_host_mode(true).unwrap();
+        assert_eq!(dpi(&boutons(&mut m, 1 << 7)), Some((3200, true)));
+        assert_eq!(dpi(&boutons(&mut m, 0)), None);
+        // Mode précision : 800 tant que le bouton est tenu, puis retour.
+        boutons(&mut m, 1 << 5);
+        assert_eq!(be(&m.h.call(F_DPI, 2, &[0]).unwrap(), 1), 800);
+        boutons(&mut m, 0);
+        assert_eq!(be(&m.h.call(F_DPI, 2, &[0]).unwrap(), 1), 3200);
+    }
+
+    #[test]
+    fn lumieres_du_cote() {
+        use crate::guard::{Guard, Rules};
+        let (s, log) = simulated().logged();
+        let mut m = ouvre(Box::new(Guard::new(Box::new(s), Rules::Hidpp(WIRED)))).unwrap();
+        let side = m.desc.mouse.side.clone().unwrap();
+        assert_eq!((side.keep, side.can_keep, side.lit), (Some(4), true, None));
+        log.lock().unwrap().clear();
+        let sent = |f: u8| log.lock().unwrap().iter().filter(|p| p[2] == 7 && p[3] >> 4 == f).map(|p| p[4..9].to_vec()).collect::<Vec<_>>();
+        let rouge = [Rgb::new(255, 0, 0); 2];
+        m.write_leds(&rouge).unwrap();
+        // D'abord prendre la main, puis « toutes » : la première façon est refusée, la seconde acceptée.
+        assert_eq!(sent(3), vec![vec![1, 0, 0, 0, 0]]);
+        assert_eq!(sent(5), vec![vec![1, 0, 2, 0xFF, 0xFF], vec![1, 0, 2, 0, 0xFF]]);
+        assert_eq!(m.desc.mouse.side.as_ref().unwrap().lit, Some(true));
+        // Rien de plus à chaque image.
+        m.write_leds(&rouge).unwrap();
+        assert_eq!(sent(5).len(), 2);
+        // Éteindre éteint vraiment, et rallumer rallume.
+        m.write_leds(&[Rgb::BLACK, Rgb::BLACK]).unwrap();
+        assert_eq!(sent(5).last().unwrap()[2], LED_OFF);
+        m.write_leds(&rouge).unwrap();
+        assert_eq!(sent(5).last().unwrap(), &vec![1, 0, 2, 0, 0xFF]);
+        // Le palier, puis rendre la main.
+        m.set_steps(&Steps { side: Side::Palier, ..Default::default() });
+        assert_eq!(sent(5).last().unwrap(), &vec![1, 0, 2, 0, 2]);
+        m.set_steps(&Steps { side: Side::Souris, ..Default::default() });
+        assert_eq!(sent(3).last().unwrap()[0], 0);
+        // Rien n'a été gardé par la souris sans qu'on le demande.
+        assert!(sent(7).is_empty());
+        m.keep_side(2).unwrap();
+        assert_eq!((sent(7).len(), m.desc.mouse.side.as_ref().unwrap().keep), (1, Some(2)));
     }
 
     #[test]
@@ -975,7 +1440,7 @@ mod tests {
             let mut d = Logi::open(Box::new(Guard::new(Box::new(sim), Rules::Hidpp(index))), index, "x".into(), None).unwrap();
             assert_eq!(d.desc.name, "Logitech TEST");
             // Les questions (fonction 0) n'ont aucun effet.
-            let mut start: Vec<_> = take().into_iter().filter(|m| m[3] != 0 && !(m[3] == 2 && m[4] == 0)).collect();
+            let mut start: Vec<_> = take().into_iter().filter(|m| m[3] != 0 && !(matches!(m[3], 2 | 5) && m[4] == 0)).collect();
             if kind == 3 {
                 let mut long = Sim::silent();
                 long.trace = Some(log.clone());

@@ -271,6 +271,8 @@ fn sample() -> Vec<Hub> {
                 d(1, 0x1038, 0x161c, "SteelSeries Apex 5", "Clavier", Pleine, Pleine, 500, ""),
                 d(2, 0x1532, 0x0c04, "Razer Firefly V2", "Tapis", Pleine, Pleine, 500, ""),
                 d(4, 0x05e3, 0x0610, "Concentrateur USB", "Concentrateur", Haute, Haute, 100, "h2"),
+                d(5, 0x046d, 0x082d, "Logitech C920", "Caméra", Haute, Haute, 500, ""),
+                d(6, 0x04e8, 0x4001, "Samsung T7", "Disque", SuperPlus, SuperPlus, 896, ""),
                 d(7, 0x0781, 0x5581, "SanDisk Ultra USB 3.0", "Disque", Haute, Super, 224, ""),
             ],
         },

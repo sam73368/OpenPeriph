@@ -333,9 +333,111 @@ impl App {
     }
 
     // ---------------------------------------------------------------------- USB
+    /// Ce qu'on sait de l'appareil choisi sur la carte.
+    fn usb_detail(&mut self, ui: &mut Ui, s: &State) {
+        let Some((h, d)) = self.usb_pick.as_ref().and_then(|id| s.usb.hubs.iter().find_map(|h| h.devices.iter().find(|d| *id == format!("{}/{}", h.key, d.port)).map(|d| (h, d)))) else { return };
+        let mut open = None;
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(d.title()).font(semi(17.0)));
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("Fermer").clicked() {
+                        self.usb_pick = None;
+                    }
+                    if let Some(v) = s.devices.iter().find(|v| crate::drivers::base(&v.desc.key) == d.id()) {
+                        if ui.button("Ouvrir ses réglages").clicked() {
+                            open = Some(v.desc.clone());
+                        }
+                    }
+                });
+            });
+            ui.spacing_mut().item_spacing.y = 4.0;
+            let mut line = |name: &str, t: String, bad: bool| {
+                ui.horizontal(|ui| {
+                    ui.set_height(24.0);
+                    let (r, _) = ui.allocate_exact_size(vec2(140.0, 24.0), Sense::hover());
+                    ui.painter().text(r.left_center(), Align2::LEFT_CENTER, name, FontId::proportional(14.5), DIM);
+                    ui.add(Label::new(RichText::new(t).color(if bad { WARN } else { TEXT })).wrap());
+                });
+            };
+            if !d.class.is_empty() {
+                line("Type", d.class.clone(), false);
+            }
+            line("Vitesse", if d.can > d.speed { format!("{}, mais il sait faire {}", d.speed.text(), d.can.text()) } else { d.speed.text().into() }, d.slow());
+            line("Branché", format!("port {} de {}", d.port, if h.bus_powered { "ce concentrateur, alimenté par le PC" } else if s.usb.hubs.iter().any(|p| p.devices.iter().any(|x| x.hub && !x.key.is_empty() && x.key == h.key)) { "ce concentrateur, avec sa propre alimentation" } else { "ton PC" }), false);
+            if d.ma > 0 {
+                line("Courant demandé", format!("jusqu'à {} mA", d.ma), false);
+            }
+            if let Some(x) = usb::drops(&s.usb.history, sante::now().saturating_sub(7 * 86_400)).iter().find(|x| x.0 == d.id()) {
+                line("Coupures", format!("{} en 7 jours, la dernière {}", x.2, sante::when_text(x.3)), x.2 > 1);
+            }
+            if d.problem != 0 {
+                line("Problème", crate::pilotes::problem_text(d.problem).to_string(), true);
+            }
+            line("Identifiant", d.id(), false);
+        });
+        if let Some(d) = open {
+            self.open_device(&d, None);
+        }
+    }
+
     pub(super) fn usb(&mut self, ui: &mut Ui, s: &mut State) {
         if !s.usb.read && !s.usb.busy {
             self.later.push(Box::new(|sh| usb::read(&sh)));
+        }
+        if !s.usb.hubs.is_empty() {
+            ui.horizontal(|ui| {
+                for (v, t) in [(false, "Carte"), (true, "Liste")] {
+                    if pill(ui, self.usb_list == v, t).clicked() {
+                        self.usb_list = v;
+                    }
+                }
+            });
+        }
+        if !self.usb_list && !s.usb.hubs.is_empty() {
+            card(ui, |ui| {
+                if let Some(x) = carte_usb::show(ui, &s.usb, &s.devices, s.cfg.settings.iso_keyboard, &self.usb_pick) {
+                    self.usb_pick = x;
+                }
+            });
+            self.usb_detail(ui, s);
+        }
+        for h in s.usb.hubs.iter().filter(|h| self.usb_list && !h.devices.is_empty()) {
+            card(ui, |ui| {
+                // Un concentrateur porte le nom qu'il a dans la liste de son parent.
+                let up = s.usb.hubs.iter().find_map(|p| p.devices.iter().find(|d| d.hub && !d.key.is_empty() && d.key == h.key).map(|d| (p, d)));
+                ui.horizontal(|ui| {
+                    ui.label(icon(icons::USB, 18.0).color(accent()));
+                    ui.label(RichText::new(if up.is_some() { "Concentrateur" } else { "Prises du PC" }).font(semi(16.0)));
+                    let free = h.ports.saturating_sub(h.devices.len() as u32);
+                    dim(ui, match up {
+                        Some((_, d)) if h.bus_powered => format!("sur le port {}, alimenté par le PC", d.port),
+                        Some((_, d)) => format!("sur le port {}, avec sa propre alimentation", d.port),
+                        None => format!("{} sur {}", many(free as usize, "libre", "libres"), h.ports),
+                    });
+                });
+                for d in &h.devices {
+                    ui.separator();
+                    let bad = d.problem != 0 || d.slow();
+                    ui.horizontal(|ui| {
+                        ui.set_min_height(34.0);
+                        ui.add_sized([34.0, 20.0], Label::new(RichText::new(d.port.to_string()).color(DIM)));
+                        ui.vertical(|ui| {
+                            ui.set_width(ui.available_width() - 190.0);
+                            ui.label(RichText::new(d.title()).font(semi(14.5)));
+                            let mut t = vec![d.class.clone(), d.id()];
+                            if d.ma > 0 {
+                                t.push(format!("jusqu'à {} mA", d.ma));
+                            }
+                            t.retain(|x| !x.is_empty());
+                            dim(ui, t.join("   "));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(RichText::new(d.speed.text()).color(if bad { WARN } else { DIM }));
+                        });
+                    });
+                }
+            });
         }
         let list = usb::findings(&s.usb, sante::now());
         card(ui, |ui| {
@@ -377,43 +479,6 @@ impl App {
                         Ok(()) => s.usb.eco = Some(v),
                         Err(e) => self.say(format!("Windows a refusé : {e}")),
                     }
-                }
-            });
-        }
-        for h in s.usb.hubs.iter().filter(|h| !h.devices.is_empty()) {
-            card(ui, |ui| {
-                // Un concentrateur porte le nom qu'il a dans la liste de son parent.
-                let up = s.usb.hubs.iter().find_map(|p| p.devices.iter().find(|d| d.hub && !d.key.is_empty() && d.key == h.key).map(|d| (p, d)));
-                ui.horizontal(|ui| {
-                    ui.label(icon(icons::USB, 18.0).color(accent()));
-                    ui.label(RichText::new(if up.is_some() { "Concentrateur" } else { "Prises du PC" }).font(semi(16.0)));
-                    let free = h.ports.saturating_sub(h.devices.len() as u32);
-                    dim(ui, match up {
-                        Some((_, d)) if h.bus_powered => format!("sur le port {}, alimenté par le PC", d.port),
-                        Some((_, d)) => format!("sur le port {}, avec sa propre alimentation", d.port),
-                        None => format!("{} sur {}", many(free as usize, "libre", "libres"), h.ports),
-                    });
-                });
-                for d in &h.devices {
-                    ui.separator();
-                    let bad = d.problem != 0 || d.slow();
-                    ui.horizontal(|ui| {
-                        ui.set_min_height(34.0);
-                        ui.add_sized([34.0, 20.0], Label::new(RichText::new(d.port.to_string()).color(DIM)));
-                        ui.vertical(|ui| {
-                            ui.set_width(ui.available_width() - 190.0);
-                            ui.label(RichText::new(d.title()).font(semi(14.5)));
-                            let mut t = vec![d.class.clone(), d.id()];
-                            if d.ma > 0 {
-                                t.push(format!("jusqu'à {} mA", d.ma));
-                            }
-                            t.retain(|x| !x.is_empty());
-                            dim(ui, t.join("   "));
-                        });
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(RichText::new(d.speed.text()).color(if bad { WARN } else { DIM }));
-                        });
-                    });
                 }
             });
         }

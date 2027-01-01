@@ -243,6 +243,8 @@ fn glyph(t: &str) -> Option<&'static str> {
         "Pinceau" => icons::SPARKLES,
         "Peindre un groupe" | "Raccourcis d'OpenPeriph" => icons::COMMAND,
         "Sensibilité (DPI)" => icons::MOUSE,
+        "Bouton de DPI" => icons::REFRESH_CW,
+        "Lumières du côté" => icons::LIGHTBULB,
         "Fréquence d'interrogation" => icons::ZAP,
         "Minuteur" => icons::TIMER,
         "Nouvelles versions" => icons::DOWNLOAD,
@@ -340,6 +342,12 @@ pub fn pill(ui: &mut Ui, selected: bool, text: impl Into<WidgetText>) -> Respons
     let b = Button::new(text).corner_radius(16).min_size(vec2(0.0, 32.0));
     let b = if selected { b.fill(accent()) } else { b };
     ui.add(b).on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Une ligne de liste qu'un clic n'importe où ouvre ou referme, comme son bouton.
+pub fn open_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> Response {
+    let r = ui.scope_builder(UiBuilder::new().sense(Sense::click()), |ui| ui.horizontal(add)).response;
+    r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 pub fn primary(ui: &mut Ui, text: &str) -> Response {

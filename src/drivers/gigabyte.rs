@@ -50,6 +50,7 @@ impl Board {
                 rates: vec![],
                 rate: 0,
                 host_mode: None,
+                mouse: Default::default(),
                 screen: false,
                 sound: false,
                 fps: 10,

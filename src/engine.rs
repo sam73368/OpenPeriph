@@ -5,7 +5,7 @@ use crate::color::Rgb;
 use crate::config::Config;
 use crate::conflits;
 use crate::config::{HotAction, OledPage};
-use crate::device::{Device, DeviceDesc, DeviceKind, Onboard, ScreenBits, Sound, Tune};
+use crate::device::{Device, DeviceDesc, DeviceKind, Heard, Onboard, ScreenBits, Sound, Steps, Tune};
 use crate::drivers::steelseries as ss;
 use crate::alerts::{self, When};
 use crate::macros;
@@ -40,6 +40,7 @@ struct Want {
     /// Un autre logiciel peut repeindre l'appareil : renvoyer plus souvent.
     contested: bool,
     tune: Tune,
+    steps: Steps,
 }
 
 /// Délai avant de renvoyer une image qui n'a pas changé. `same` : renvois déjà faits.
@@ -83,6 +84,44 @@ impl Drop for Worker {
     }
 }
 
+/// Une souris annonce ses boutons : on l'écoute au moins à ce rythme.
+const LISTEN: Duration = Duration::from_millis(12);
+
+/// Transmet ce que l'appareil annonce : boutons, nouvelle sensibilité, profil rechargé.
+fn hear(dev: &mut dyn Device, want: &(Mutex<Want>, Condvar), shared: &Shared, dpi: &mut Option<u16>, sent: &mut Vec<Rgb>) {
+    let heard = dev.poll();
+    if heard.is_empty() {
+        return;
+    }
+    let desc = dev.desc().clone();
+    let mut s = shared.lock();
+    for h in heard {
+        match h {
+            Heard::Button(_) => {}
+            Heard::Reload => {
+                *dpi = None;
+                sent.clear();
+            }
+            Heard::Dpi { now, ours } => {
+                let cur = s.current();
+                let c = s.cfg.profiles[cur].device(&desc.key);
+                // La souris choisit seule : OpenPeriph suit, sans s'en mêler la prochaine fois.
+                if (ours || c.dpi.is_some()) && c.dpi != Some(now) {
+                    c.dpi = Some(now);
+                    s.touch();
+                }
+                if ours || dpi.is_some() {
+                    *dpi = Some(now);
+                    want.0.lock().unwrap().dpi = Some(now);
+                }
+            }
+        }
+    }
+    if let Some(v) = s.devices.iter_mut().find(|v| v.desc.key == desc.key) {
+        v.desc = desc;
+    }
+}
+
 fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, shared: Shared) {
     let key = dev.desc().key.clone();
     let period = Duration::from_secs_f32(1.0 / dev.desc().fps.max(1) as f32);
@@ -93,6 +132,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
     let mut tune = Tune::default();
     let mut dark = false;
     let (mut dpi, mut rate, mut host) = (None, None, false);
+    let mut steps = Steps::default();
     let mut screen: Option<ScreenBits> = None;
     let mut sound: Option<Sound> = None;
     let mut failures = 0u32;
@@ -117,17 +157,18 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
 
     loop {
         let t0 = Instant::now();
-        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, w_tune, every) = {
+        let (frame, w_dpi, w_rate, w_host, w_screen, w_sound, job, stop, hold, w_tune, w_steps, every) = {
             let g = want.0.lock().unwrap();
             let every = resend(headset, g.hold, g.contested, same).min(dev.keep().unwrap_or(Duration::MAX));
+            let nap = every.saturating_sub(sent_at.elapsed()).max(Duration::from_millis(5));
             // Rien de neuf : on dort jusqu'au prochain changement ou au rappel périodique.
             let (mut g, _) = want
                 .1
-                .wait_timeout_while(g, every.saturating_sub(sent_at.elapsed()).max(Duration::from_millis(5)), |w| {
-                    !w.stop && w.job.is_none() && w.screen == screen && w.sound == sound && w.frame == sent && w.dpi == dpi && w.rate == rate && w.host == host
+                .wait_timeout_while(g, if dev.listens() { nap.min(LISTEN) } else { nap }, |w| {
+                    !w.stop && w.job.is_none() && w.screen == screen && w.sound == sound && w.frame == sent && w.dpi == dpi && w.rate == rate && w.host == host && w.steps == steps
                 })
                 .unwrap();
-            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, g.tune, every)
+            (g.frame.clone(), g.dpi, g.rate, g.host, g.screen, g.sound, g.job.take(), g.stop, g.hold, g.tune, g.steps.clone(), every)
         };
         if w_tune != tune {
             tune = w_tune;
@@ -137,11 +178,49 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
             dev.release();
             return;
         }
+        if w_steps != steps {
+            steps = w_steps;
+            dev.set_steps(&steps);
+            report(Some(dev.desc().clone()), None);
+        }
+        if dev.listens() {
+            hear(&mut *dev, &want, &shared, &mut dpi, &mut sent);
+        }
 
         if let Some(j) = job {
             let r = match j {
                 Job::ReadOnboard => dev.read_onboard(),
                 Job::WriteOnboard(p) => backup(&key, &*p, &mut *dev).and_then(|_| dev.write_onboard(&p)),
+                Job::Look => {
+                    let before = dev.desc().dpi.clone();
+                    if dev.look().is_ok() && dev.desc().dpi != before {
+                        report(Some(dev.desc().clone()), None);
+                    }
+                    continue;
+                }
+                Job::Levels(v) => {
+                    let r = if dev.desc().host_mode.is_some() {
+                        dev.read_onboard().and_then(|p| backup(&key, &drivers::logitech::with_levels(p, &v), &mut *dev)).and_then(|_| dev.write_levels(&v))
+                    } else {
+                        dev.write_levels(&v)
+                    };
+                    let e = r.err().map(|e| format!("Paliers de DPI : {e}"));
+                    report(Some(dev.desc().clone()), Some(e));
+                    if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
+                        (v.onboard, v.busy) = (None, false);
+                    }
+                    (dpi, rate) = (None, None);
+                    sent.clear();
+                    continue;
+                }
+                Job::KeepSide(v) => {
+                    let e = dev.keep_side(v).err().map(|e| format!("Lumières du côté : {e}"));
+                    report(Some(dev.desc().clone()), Some(e));
+                    if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
+                        v.busy = false;
+                    }
+                    continue;
+                }
             };
             let desc = dev.desc().clone();
             let mut s = shared.lock();
@@ -200,7 +279,7 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
         } else if settle.is_none_or(|x| x.0 != w_dpi) {
             settle = Some((w_dpi, Instant::now()));
         }
-        if settle.is_some_and(|x| x.1.elapsed() > Duration::from_millis(500)) {
+        if settle.is_some_and(|x| x.1.elapsed() > Duration::from_millis(if dev.desc().vendor == "Logitech" { 80 } else { 500 })) {
             settle = None;
             dpi = w_dpi;
             if let Some(v) = dpi {
@@ -286,13 +365,20 @@ fn run_device(mut dev: Box<dyn Device>, want: Arc<(Mutex<Want>, Condvar)>, share
                 dark = now_dark;
                 if let Some(v) = shared.lock().devices.iter_mut().find(|v| v.desc.key == key) {
                     v.dark = dark;
+                    v.desc.mouse.side.clone_from(&dev.desc().mouse.side);
                 }
             }
             sent = frame;
             sent_at = Instant::now();
         }
-        std::thread::sleep(period.saturating_sub(t0.elapsed()).max(rest));
+        let end = Instant::now() + period.saturating_sub(t0.elapsed()).max(rest);
         rest = Duration::ZERO;
+        // Entre deux images, un bouton de souris n'attend pas.
+        while dev.listens() && end.saturating_duration_since(Instant::now()) > LISTEN {
+            std::thread::sleep(LISTEN);
+            hear(&mut *dev, &want, &shared, &mut dpi, &mut sent);
+        }
+        std::thread::sleep(end.saturating_duration_since(Instant::now()));
     }
 }
 
@@ -666,7 +752,12 @@ fn render_loop(shared: Shared) {
             s.scanning = scan;
             for (k, j) in std::mem::take(&mut s.jobs) {
                 if let Some(w) = workers.get(&k) {
-                    w.update(|w| w.job = Some(j));
+                    w.update(|w| {
+                        // Une simple relecture ne remplace jamais un vrai travail.
+                        if !matches!(j, Job::Look) || w.job.is_none() {
+                            w.job = Some(j);
+                        }
+                    });
                 }
             }
             (scan, s.demo)
@@ -830,6 +921,11 @@ fn render_loop(shared: Shared) {
                     w.dpi = d.and_then(|d| d.dpi).filter(|_| !trial);
                     w.rate = d.and_then(|d| d.rate).filter(|_| !trial);
                     w.host = s.cfg.settings.host_mode && !trial;
+                    if let Some(d) = d.filter(|_| !trial) {
+                        if (&w.steps.list, w.steps.button, w.steps.side) != (&d.steps, d.step_button, d.side) {
+                            w.steps = Steps { list: d.steps.clone(), button: d.step_button, side: d.side };
+                        }
+                    }
                     w.screen = screen.filter(|_| v.desc.screen && !trial);
                     w.sound = v.desc.sound.then_some(profile.sound).filter(|_| !trial);
                 });
@@ -941,11 +1037,11 @@ pub fn act(shared: &Shared, a: HotAction) {
             *b = ((*b + d) * 10.0).round().clamp(0.0, 10.0) / 10.0;
         }
         HotAction::DpiSuivant => {
-            let m = s.devices.iter().find(|d| d.desc.dpi.is_some()).map(|d| (d.desc.key.clone(), d.desc.dpi.as_ref().map_or(0, |d| d.current)));
-            if let Some((k, now)) = m {
+            let m = s.devices.iter().find(|d| d.desc.dpi.is_some()).map(|d| (d.desc.key.clone(), d.desc.dpi.as_ref().map_or(0, |d| d.current), d.desc.mouse.levels.clone()));
+            if let Some((k, now, own)) = m {
                 let c = s.cfg.profiles[cur].device(&k);
-                let v = c.dpi.unwrap_or(now);
-                c.dpi = Some([800, 1600, 3200].into_iter().find(|x| *x > v).unwrap_or(800));
+                let list = if !c.steps.is_empty() { c.steps.clone() } else if own.len() > 1 { own } else { vec![800, 1600, 3200] };
+                c.dpi = crate::device::next_step(&list, c.dpi.unwrap_or(now), true).or(c.dpi);
             }
         }
         HotAction::MicroCoupe => media::post(media::Cmd::ToggleMic),
@@ -1698,6 +1794,41 @@ mod tests {
             let t = shared.lock().trial.clone().unwrap();
             assert_eq!((t.sent > 5, t.refused > 5, t.error.is_some()), (!refuse, refuse, refuse));
         }
+    }
+
+    /// Le bouton de DPI d'une souris change le profil, et rien d'autre ne le renvoie en arrière.
+    #[test]
+    fn suit_le_bouton_de_dpi() {
+        struct Souris(DeviceDesc, Vec<Heard>);
+        impl Device for Souris {
+            fn desc(&self) -> &DeviceDesc {
+                &self.0
+            }
+            fn write_leds(&mut self, _: &[Rgb]) -> crate::device::Res<()> {
+                Ok(())
+            }
+            fn poll(&mut self) -> Vec<Heard> {
+                std::mem::take(&mut self.1)
+            }
+        }
+        let shared = Shared::new(Config::default());
+        *shared.lock() = bureau();
+        let desc = shared.lock().devices.iter().find(|d| d.desc.key == SOURIS).unwrap().desc.clone();
+        let want: (Mutex<Want>, Condvar) = Default::default();
+        let (mut dpi, mut sent) = (None, vec![Rgb::WHITE]);
+        let mut go = |h: Vec<Heard>| {
+            hear(&mut Souris(desc.clone(), h), &want, &shared, &mut dpi, &mut sent);
+            let cfg = shared.lock().cfg.profiles[0].device(SOURIS).dpi;
+            (dpi, cfg, sent.len())
+        };
+        // La souris change toute seule : OpenPeriph ne s'en mêle pas.
+        assert_eq!(go(vec![Heard::Button(7), Heard::Dpi { now: 3200, ours: false }]), (None, None, 1));
+        // Un de nos paliers : réglage, profil et fil de l'appareil disent la même chose.
+        assert_eq!(go(vec![Heard::Dpi { now: 2400, ours: true }]), (Some(2400), Some(2400), 1));
+        assert_eq!(want.0.lock().unwrap().dpi, Some(2400));
+        assert_eq!(go(vec![Heard::Dpi { now: 800, ours: false }]), (Some(800), Some(800), 1));
+        // Profil interne rechargé : tout est à renvoyer.
+        assert_eq!(go(vec![Heard::Reload]), (None, Some(800), 0));
     }
 
     /// Un bureau de démonstration, sans moteur : seulement les images calculées.

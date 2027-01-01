@@ -203,6 +203,7 @@ impl Backup {
         }
         let mut c = self.cfg.clone();
         c.settings.autostart = now.settings.autostart;
+        c.settings.window = now.settings.window;
         c.games.token = now.games.token.clone();
         c.remote = now.remote.clone();
         if !self.same_pc {

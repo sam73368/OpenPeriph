@@ -455,21 +455,62 @@ fn model(p: &Painter, rect: Rect, v: &DevView, pack: &Pack, i: usize, iso: bool)
     r
 }
 
-/// Le clavier à peindre : sa photo si elle est prise d'aplomb, sinon le dessin.
-pub fn board_view(p: &Painter, rect: Rect, v: &DevView, b: &'static Board, iso: bool) -> Vec<(&'static Key, Rect)> {
-    if let Some((pack, i)) = model_of(v) {
-        if let (Some(_), Some(spot)) = (pack.photos[i].flat(), pack.photos[i].spot()) {
-            let r = model(p, rect, v, &pack, i, iso);
-            let at = |x: f32, y: f32| r.lerp_inside(Vec2::from(spot(x / b.w, y / b.h)));
-            return b.keys(iso).iter().map(|k| (k, Rect::from_min_max(at(k.x, k.y), at(k.x + k.w, k.y + k.h)))).collect();
-        }
-    }
-    keyboard(p, rect, v, b, iso)
+/// L'image d'un clavier : ses proportions, et la partie qui contient les touches.
+pub struct Plan {
+    pub aspect: f32,
+    pub frame: Rect,
 }
 
-/// Proportions de `board_view`.
-pub fn view_aspect(v: &DevView, b: &Board) -> f32 {
-    model_of(v).filter(|(p, i)| p.photos[*i].flat().is_some()).map_or(board_aspect(b), |(p, i)| p.photos[i].w as f32 / p.photos[i].h as f32)
+pub fn plan(v: Option<&DevView>, b: &'static Board, iso: bool) -> Plan {
+    let all = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+    if let Some((pack, i)) = v.and_then(model_of) {
+        let e = &pack.photos[i];
+        if let Some(spot) = e.spot().filter(|_| e.clear((b.w, b.h))) {
+            // Sans le repose-poignets ni l'écran d'un portable, les touches sont plus grandes.
+            let mut r = Rect::NOTHING;
+            for k in b.keys(iso) {
+                for (x, y) in [(k.x, k.y), (k.x + k.w, k.y), (k.x, k.y + k.h), (k.x + k.w, k.y + k.h)] {
+                    r.extend_with(Pos2::from(spot(x / b.w, y / b.h)));
+                }
+            }
+            let m = r.width() * 0.6 / b.w;
+            let aspect = e.w as f32 / e.h as f32;
+            return Plan { aspect, frame: r.expand2(vec2(m, m * aspect)).intersect(all) };
+        }
+    }
+    Plan { aspect: board_aspect(b), frame: all }
+}
+
+type Where = Box<dyn Fn(f32, f32) -> Pos2>;
+
+/// Dessine le clavier entier dans `r` : sa photo, sinon le dessin, sinon un clavier neutre.
+/// Rend la place de chaque touche, et de quoi situer un point du plan.
+pub fn board_in(p: &Painter, r: Rect, v: Option<&DevView>, b: &'static Board, iso: bool) -> (Vec<super::loupe::Placed>, Where) {
+    let photo = v.and_then(|v| Some((v, model_of(v)?))).filter(|(_, (pack, i))| pack.photos[*i].clear((b.w, b.h)));
+    let (at, gap): (Where, f32) = match (photo, v) {
+        (Some((v, (pack, i))), _) => {
+            let r = model(p, r, v, &pack, i, iso);
+            let (w, h) = (b.w, b.h);
+            (Box::new(move |x, y| pack.photos[i].spot().map_or(r.center(), |s| r.lerp_inside(Vec2::from(s(x / w, y / h))))), 0.03)
+        }
+        (None, v) => {
+            match v {
+                Some(v) => {
+                    keyboard(p, r, v, b, iso);
+                }
+                None => {
+                    p.rect(r, 16, CARD, Stroke::new(1.0, LINE), StrokeKind::Inside);
+                }
+            }
+            let (r, u) = (fit(r, board_aspect(b)), fit(r, board_aspect(b)).width() / (b.w + 0.7));
+            (Box::new(move |x, y| r.min + vec2(x + 0.35, y + 0.35) * u), 0.035)
+        }
+    };
+    let place = |k: &'static Key| {
+        let (x0, y0, x1, y1) = (k.x + gap, k.y + gap, k.x + k.w - gap, k.y + k.h - gap);
+        super::loupe::Placed { key: k, quad: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)] }
+    };
+    (b.keys(iso).iter().map(place).collect(), at)
 }
 
 pub fn device(ui: &Ui, rect: Rect, v: &DevView, iso: bool) {

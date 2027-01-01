@@ -324,7 +324,10 @@ impl App {
         let mut open_url = None;
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.add(TextEdit::singleline(&mut self.drv_find).hint_text("Filtrer : réseau, Realtek, casque…").background_color(RAISED).desired_width(320.0).margin(Margin::symmetric(12, 9)));
+            let f = ui.add(TextEdit::singleline(&mut self.drv_find).hint_text("Filtrer : réseau, Realtek, casque…").background_color(RAISED).desired_width(320.0).margin(Margin::symmetric(12, 9)));
+            if std::mem::take(&mut self.find_here) {
+                f.request_focus();
+            }
             let (maker, model) = &s.hub.board;
             if let Some(v) = hub::vendor_named(maker) {
                 if ui.button(format!("Carte mère : {} {model}", v.name)).on_hover_text("BIOS et pilotes adaptés à cette carte, sur le site officiel").clicked() {
@@ -352,7 +355,7 @@ impl App {
                 title(ui, g.map_or("À régler", Group::name));
                 for (i, d) in list {
                     let open = self.drv_open == Some(i);
-                    ui.horizontal(|ui| {
+                    let row = open_row(ui, |ui| {
                         let name = Label::new(RichText::new(&d.name).font(semi(15.0))).truncate();
                         let w = ui.available_width() - 330.0;
                         if d.problem == 0 {
@@ -380,6 +383,9 @@ impl App {
                             dim(ui, t);
                         });
                     });
+                    if row.clicked() {
+                        self.drv_open = if open { None } else { Some(i) };
+                    }
                     if open {
                         ui.add_space(2.0);
                         let line = |a: &str, b: &str| if b.is_empty() { String::new() } else { format!("{a} : {b}\n") };

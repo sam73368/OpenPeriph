@@ -145,6 +145,7 @@ impl Razer {
                 rates: vec![],
                 rate: 0,
                 host_mode: None,
+                mouse: Default::default(),
                 screen: false,
                 sound: false,
                 fps: if s.rows > 2 { 20 } else { 30 },
@@ -163,6 +164,10 @@ impl Razer {
         if let Some(m) = d.mouse {
             if let Ok(current) = d.read_dpi(m) {
                 d.desc.dpi = Some(DpiInfo { min: 100, max: m.dpi_max, step: 50, current });
+                // Les anciens modèles refusent : leur bouton garde ses paliers d'usine.
+                if let Ok((v, _)) = d.read_levels(m) {
+                    (d.desc.mouse.levels, d.desc.mouse.store) = (v, true);
+                }
                 if m.rate_max > 0 {
                     if let Ok(hz) = d.read_rate(m) {
                         d.desc.rate = hz;
@@ -212,6 +217,16 @@ impl Razer {
             d if (50..=50_000).contains(&d) => Ok(d),
             d => Err(DeviceError::Protocol(format!("DPI illisible ({d})"))),
         }
+    }
+
+    /// Paliers du bouton de DPI, et numéro de celui en cours (à partir de 1).
+    fn read_levels(&mut self, m: &MouseSpec) -> Res<(Vec<u16>, u8)> {
+        let r = self.ask(m.txid, 0x04, 0x86, 0x26, &[1])?;
+        let v: Vec<u16> = (0..r[2].min(5) as usize).map(|i| u16::from_be_bytes([r[4 + i * 7], r[5 + i * 7]])).collect();
+        if v.is_empty() || v.iter().any(|d| !(50..=50_000).contains(d)) {
+            return Err(DeviceError::Protocol("paliers de DPI illisibles".into()));
+        }
+        Ok((v, r[1]))
     }
 
     fn read_rate(&mut self, m: &MouseSpec) -> Res<u16> {
@@ -285,6 +300,35 @@ impl Device for Razer {
         Ok(now)
     }
 
+    fn look(&mut self) -> Res<()> {
+        let now = self.read_dpi(self.mouse.ok_or(DeviceError::Unsupported)?)?;
+        if let Some(d) = &mut self.desc.dpi {
+            d.current = now;
+        }
+        Ok(())
+    }
+
+    fn write_levels(&mut self, v: &[u16]) -> Res<()> {
+        let m = self.mouse.filter(|_| self.desc.mouse.store).ok_or(DeviceError::Unsupported)?;
+        let v: Vec<u16> = v.iter().take(5).map(|d| (*d).clamp(100, m.dpi_max)).collect();
+        if v.is_empty() {
+            return Err(DeviceError::Protocol("garde au moins un palier".into()));
+        }
+        let now = self.read_dpi(m)?;
+        let at = (0..v.len()).min_by_key(|i| v[*i].abs_diff(now)).unwrap_or(0) as u8 + 1;
+        // Comme OpenRazer : mémoire, palier en cours, nombre, puis numéro, X, Y et deux zéros.
+        let mut args = vec![1, at, v.len() as u8];
+        for (i, d) in v.iter().enumerate() {
+            let [a, b] = d.to_be_bytes();
+            args.extend([i as u8, a, b, a, b, 0, 0]);
+        }
+        self.set(m.txid, 0x04, 0x06, 0x26, &args)?;
+        let got = self.read_levels(m)?.0;
+        self.desc.mouse.levels = got.clone();
+        self.look()?;
+        if got == v { Ok(()) } else { Err(DeviceError::Protocol("la souris n'a pas gardé ces paliers".into())) }
+    }
+
     fn set_rate(&mut self, hz: u16) -> Res<u16> {
         let m = self.mouse.filter(|m| m.rate_max >= hz).ok_or(DeviceError::Unsupported)?;
         let x = RATES.iter().find(|x| x.0 == hz && (m.rate_new || x.1 != 0)).ok_or(DeviceError::Unsupported)?;
@@ -313,12 +357,15 @@ impl Device for Razer {
 #[cfg(test)]
 pub fn simulated_mouse() -> crate::transport::Sim {
     let (mut dpi, mut rate, mut rate2) = ([6u8, 0x40], 2u8, 0x10u8);
+    let mut levels = vec![1u8, 2, 2, 0, 3, 0x20, 3, 0x20, 0, 0, 1, 6, 0x40, 6, 0x40, 0, 0];
     crate::transport::Sim::new(move |q| {
         let mut r = q.to_vec();
         r[1] = 2;
         match (q[7], q[8]) {
             (4, 0x85) => r[10..12].copy_from_slice(&dpi),
             (4, 5) => dpi = [q[10], q[11]],
+            (4, 0x86) => r[9..9 + levels.len()].copy_from_slice(&levels),
+            (4, 6) => levels = q[9..9 + 38].to_vec(),
             (0, 0x85) => r[9] = rate,
             (0, 5) => rate = q[9],
             (0, 0xC0) => r[10] = rate2,
@@ -350,6 +397,12 @@ mod tests {
             let q = &sets(&log)[0];
             assert_eq!(&q[..16], &[0, 0, m.txid, 0, 0, 0, 7, 4, 5, 1, 0x0C, 0x80, 0x0C, 0x80, 0, 0]);
             assert_eq!(q[89], 7 ^ 4 ^ 5 ^ 1);
+            // Paliers du bouton : razer_chroma_misc_set_dpi_stages(VARSTORE, 3, 2, …)
+            assert_eq!(d.desc.mouse.levels, vec![800, 1600]);
+            d.write_levels(&[400, 3200, 6400]).unwrap();
+            assert_eq!(d.desc.mouse.levels, vec![400, 3200, 6400]);
+            let q = log.lock().unwrap().iter().rfind(|q| (q[7], q[8]) == (4, 6)).cloned().unwrap();
+            assert_eq!(&q[6..26], &[0x26, 4, 6, 1, 2, 3, 0, 1, 0x90, 1, 0x90, 0, 0, 1, 0x0C, 0x80, 0x0C, 0x80, 0, 0]);
             if m.rate_max > 0 {
                 assert_eq!(d.set_rate(1000), Ok(1000));
                 let n = if m.rate_again != 0 { 3 } else { 2 };
@@ -360,6 +413,7 @@ mod tests {
         // Le garde-fou refuse le même message en dehors d'un réglage demandé.
         let mut g = Guard::new(Box::new(Sim::silent()), Rules::Vendor(VID));
         assert!(crate::transport::Transport::feature(&mut g, &report(0x1F, 4, 5, 7, &[1, 3, 0x20, 3, 0x20])).is_err());
+        assert!(crate::transport::Transport::feature(&mut g, &report(0x1F, 4, 6, 0x26, &[1, 1, 1, 0, 3, 0x20, 3, 0x20])).is_err());
     }
 
     #[test]

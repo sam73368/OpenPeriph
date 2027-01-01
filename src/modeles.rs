@@ -76,11 +76,15 @@ pub fn path() -> PathBuf {
 }
 
 impl Entry {
-    /// Une photo prise bien d'aplomb : chaque touche y est un rectangle droit.
-    pub fn flat(&self) -> Option<[f32; 4]> {
-        let [a, b, c, d] = self.quad?;
-        let near = |x: f32, y: f32| (x - y).abs() < 0.004;
-        (near(a[1], b[1]) && near(c[1], d[1]) && near(a[0], d[0]) && near(b[0], c[0])).then_some([a[0], a[1], c[0], c[1]])
+    /// Peut-on viser une touche sur cette photo ? Prise trop de côté, ses touches sont écrasées.
+    pub fn clear(&self, units: (f32, f32)) -> bool {
+        let Some(at) = self.spot() else { return false };
+        let (w, h) = (self.w as f32, self.h as f32);
+        let go = |x: f32, y: f32| at(0.5 + x / units.0, 0.5 + y / units.1);
+        let ((ax, ay), (bx, by), (_, cy)) = (go(-0.5, 0.0), go(0.5, 0.0), go(0.0, 1.0));
+        let (across, down) = (((bx - ax) * w).hypot((by - ay) * h), (cy - at(0.5, 0.5).1) * h);
+        // Hauteur d'une touche à l'écran, face à sa largeur, et finesse de la photo.
+        down > across * 0.5 && ((by - ay) * h).abs() < across * 0.2 && across > 18.0
     }
 
     /// D'un point du plan des touches, de 0 à 1, à la photo.
@@ -260,7 +264,7 @@ pub mod tests {
         sample(&f, &[("Souris A", r#""spots":[[0,0.5,0.2],[1,0.5,0.8]],"halo":[[0.5,0.9]],"#), ("Clavier B", r#""quad":[[0.1,0.1],[0.9,0.1],[0.9,0.8],[0.1,0.8]],"#)]);
         let p = Pack::open(&f).unwrap();
         assert_eq!((p.models(), p.find("Souris A"), p.find("Clavier B"), p.find("Autre")), (2, Some(0), Some(1), None));
-        assert_eq!(p.photos[1].flat(), Some([0.1, 0.1, 0.9, 0.8]));
+        assert!(p.photos[1].quad.is_some());
         let (a, b) = p.read(1).unwrap();
         assert_eq!((a.dimensions(), b.get_pixel(3, 3).0[0]), ((40, 20), 200));
     }
