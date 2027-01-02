@@ -74,7 +74,7 @@ pub fn run(shared: Shared) {
         let f = shared.flags.clone();
         Arc::new(move || f.quit.load(Relaxed))
     };
-    for (n, f) in [("son de la manette", ecouter as fn(&dyn Fn() -> bool)), ("mods DSX", serveur), ("carte son de la manette", cable)] {
+    for (n, f) in [("son de la manette", ecouter as fn(&dyn Fn() -> bool)), ("mods DSX", serveur), ("carte son de la manette", cable), ("manette virtuelle", super::virtuel::run)] {
         let q = quit.clone();
         let _ = std::thread::Builder::new().name(n.into()).spawn(move || f(&*q));
     }
@@ -100,6 +100,7 @@ pub fn run(shared: Shared) {
             DSX.store(s.cfg.dsx, Relaxed);
             (s.trial.as_ref().filter(|t| t.until.is_some()).map(|t| t.key.clone()), s.mic_muted)
         };
+        super::virtuel::vouloir(if essai.is_some() { super::virtuel::Mode::Non } else { reglages.virtuelle });
         for m in &list {
             m.regler(&reglages, essai.as_deref() != Some(crate::drivers::base(&m.key)), muet);
         }
@@ -110,6 +111,8 @@ pub fn run(shared: Shared) {
                 jeu = crate::platform::foreground_pid();
             } else if jeu != 0 && !crate::platform::pid_alive(jeu) {
                 jeu = 0;
+                // Le jeu est fermé : la lumière et les gâchettes reviennent aux réglages.
+                list.iter().for_each(|m| m.rendre_jeu());
             }
             // Un mod qui s'arrête avec son jeu rend les gâchettes.
             let vu = DSX_ETAT.lock().unwrap().vu;

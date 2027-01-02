@@ -10,6 +10,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -152,8 +153,8 @@ pub fn listen_stereo(pid: Option<u32>, run: &dyn Fn() -> bool, samples: &mut dyn
     }
 }
 
-/// Numéro commun à toutes les parties d'un même appareil (boutons, carte son…).
-fn container(path: &str) -> Option<GUID> {
+/// Nom Windows d'un appareil, d'après son chemin.
+fn instance_of(path: &str) -> Option<String> {
     unsafe {
         let p = HSTRING::from(path);
         let mut kind = DEVPROPTYPE(0);
@@ -163,10 +164,21 @@ fn container(path: &str) -> Option<GUID> {
         if r != CR_SUCCESS {
             return None;
         }
-        let mut node = 0;
-        if CM_Locate_DevNodeW(&mut node, PCWSTR(b.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS {
-            return None;
-        }
+        Some(String::from_utf16_lossy(&b).trim_end_matches('\0').to_string())
+    }
+}
+
+fn node_of(path: &str) -> Option<u32> {
+    let id = HSTRING::from(instance_of(path)?);
+    let mut node = 0;
+    unsafe { CM_Locate_DevNodeW(&mut node, PCWSTR(id.as_ptr()), CM_LOCATE_DEVNODE_NORMAL) == CR_SUCCESS }.then_some(node)
+}
+
+/// Numéro commun à toutes les parties d'un même appareil (boutons, carte son…).
+fn container(path: &str) -> Option<GUID> {
+    let node = node_of(path)?;
+    unsafe {
+        let mut kind = DEVPROPTYPE(0);
         let mut g = GUID::zeroed();
         let mut n = size_of::<GUID>() as u32;
         let r = CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_ContainerId, &mut kind, Some(&mut g as *mut _ as *mut u8), &mut n, 0);
@@ -255,6 +267,184 @@ pub fn bluetooth_off(adresse: u64) -> Rep<()> {
     }
 }
 
+// ——— Manette virtuelle ———
+
+/// Lance un outil sans fenêtre. Code de fin et texte ; code -1 s'il ne répond pas.
+fn outil(exe: &std::path::Path, args: &[&str]) -> (i32, String) {
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let c = Command::new(exe).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(0x0800_0000).spawn();
+    let mut c = match c {
+        Ok(c) => c,
+        Err(e) => return (-1, e.to_string()),
+    };
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let code = loop {
+        match c.try_wait() {
+            Ok(Some(s)) => break s.code().unwrap_or(-1),
+            Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => {
+                let _ = c.kill();
+                return (-1, "l'outil ne répond pas".into());
+            }
+        }
+    };
+    let mut b = vec![];
+    if let Some(mut o) = c.stdout.take() {
+        let _ = o.read_to_end(&mut b);
+    }
+    if let Some(mut o) = c.stderr.take() {
+        let _ = o.read_to_end(&mut b);
+    }
+    (code, String::from_utf8_lossy(&b).trim().to_string())
+}
+
+fn program_files() -> std::path::PathBuf {
+    std::env::var_os("ProgramFiles").unwrap_or(r"C:\Program Files".into()).into()
+}
+
+/// Dossier d'installation noté par Windows pour un programme.
+fn installed_in(ok: &dyn Fn(&str) -> bool) -> Option<std::path::PathBuf> {
+    for root in [r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"] {
+        for k in super::materiel::reg_keys(HKEY_LOCAL_MACHINE, root) {
+            let l = super::materiel::reg_values(HKEY_LOCAL_MACHINE, &format!(r"{root}\{k}"));
+            let get = |n: &str| l.iter().find(|x| x.0.eq_ignore_ascii_case(n)).map(|x| x.1.trim().to_string()).filter(|x| !x.is_empty());
+            if get("DisplayName").is_some_and(|n| ok(&n)) {
+                return get("InstallLocation").or(get("Inno Setup: App Path")).map(Into::into);
+            }
+        }
+    }
+    None
+}
+
+pub fn usbip_exe() -> Option<std::path::PathBuf> {
+    [Some(program_files().join("USBip")), installed_in(&|n| n.starts_with("USBip "))].into_iter().flatten().map(|d| d.join("usbip.exe")).find(|p| p.is_file())
+}
+
+fn attach(exe: &std::path::Path, port: u16) -> (i32, String) {
+    let p = port.to_string();
+    let base = ["--tcp-port", &p, "attach", "-r", "127.0.0.1", "-b", crate::manette::virtuel::usbip::PRISE];
+    // Un ancien essai resté en attente prendrait la place.
+    let _ = outil(exe, &[&base[..], &["--stop"]].concat());
+    let r = outil(exe, &[&base[..], &["--once"]].concat());
+    // Les versions d'avant 0.9.7.5 ne connaissent pas « --once ».
+    if r.0 != 0 && r.1.contains("--once") { outil(exe, &base) } else { r }
+}
+
+fn refused(t: &str) -> bool {
+    let e = std::io::Error::from_raw_os_error(ERROR_ACCESS_DENIED.0 as i32).to_string();
+    let e = e.split(" (os").next().unwrap_or("?").trim_end_matches('.').to_lowercase();
+    let t = t.to_lowercase();
+    t.contains(&e) || t.contains("access is denied")
+}
+
+/// Demande au pilote usbip-win2 de se brancher sur la prise d'OpenPeriph. Rend son numéro de port.
+pub fn usbip_attach(exe: &std::path::Path, port: u16, admin: bool) -> std::result::Result<Option<u32>, crate::manette::virtuel::Statut> {
+    use crate::manette::virtuel::Statut;
+    let (code, t) = attach(exe, port);
+    if code == 0 {
+        let low = t.to_lowercase();
+        let n = low.split("port").nth(1).and_then(|r| r.trim().split(|c: char| !c.is_ascii_digit()).next()?.parse().ok());
+        return Ok(n);
+    }
+    if refused(&t) {
+        if !admin {
+            return Err(Statut::Accord);
+        }
+        return match super::win::run_as_admin_for(&format!("--brancher {port}"), 45_000) {
+            Ok(Some(0)) => Ok(None),
+            Ok(_) => Err(Statut::Erreur("Windows n'a pas branché la manette virtuelle".into())),
+            Err(e) => Err(Statut::Erreur(e)),
+        };
+    }
+    Err(Statut::Erreur(if code == -1 || t.to_lowercase().contains("driver") || t.contains("vhci") {
+        "Le pilote usbip-win2 ne répond pas. S'il vient d'être installé, redémarre Windows.".into()
+    } else {
+        format!("usbip-win2 a refusé : {}", t.lines().next().unwrap_or("sans explication").chars().take(200).collect::<String>())
+    }))
+}
+
+/// Partie lancée en administrateur, si Windows l'exige.
+pub fn usbip_admin(port: &str) -> bool {
+    port.parse::<u16>().ok().zip(usbip_exe()).is_some_and(|(p, exe)| attach(&exe, p).0 == 0)
+}
+
+pub fn usbip_detach(n: u32) {
+    if let Some(exe) = usbip_exe() {
+        outil(&exe, &["detach", "-p", &n.to_string()]);
+    }
+}
+
+fn hidhide_cli() -> Option<std::path::PathBuf> {
+    let d = [
+        super::materiel::reg_values(HKEY_LOCAL_MACHINE, r"SOFTWARE\Nefarius Software Solutions e.U.\HidHide").into_iter().find(|x| x.0.eq_ignore_ascii_case("Path")).map(|x| x.1.trim().into()),
+        installed_in(&|n| n == "HidHide"),
+        Some(program_files().join(r"Nefarius Software Solutions\HidHide")),
+    ];
+    d.into_iter().flatten().flat_map(|d: std::path::PathBuf| [d.join(r"x64\HidHideCLI.exe"), d.join("HidHideCLI.exe")]).find(|p| p.is_file())
+}
+
+pub fn hidhide_ready() -> bool {
+    hidhide_cli().is_some()
+}
+
+/// Nom Windows de l'appareil, tiré de son chemin.
+pub fn instance(path: &str) -> Option<String> {
+    instance_of(path).filter(|s| good_instance(s))
+}
+
+/// Seulement une manette Sony, et rien qui puisse passer pour une autre commande.
+fn good_instance(s: &str) -> bool {
+    s.to_uppercase().starts_with(r"HID\") && s.to_uppercase().contains("054C") && s.len() < 300 && s.chars().all(|c| c.is_ascii_alphanumeric() || r"\&{}_-.".contains(c))
+}
+
+/// Cache la vraie manette aux jeux, ou la remontre. Windows demande l'accord.
+pub fn hide_pad(instance: &str, hide: bool) -> std::result::Result<(), String> {
+    if !good_instance(instance) {
+        return Err("Le nom de la manette est inattendu".into());
+    }
+    match super::win::run_as_admin_for(&format!("{} {instance}", if hide { "--cacher" } else { "--montrer" }), 45_000)? {
+        Some(0) => Ok(()),
+        _ => Err("HidHide n'a pas accepté. S'il vient d'être installé, redémarre Windows.".into()),
+    }
+}
+
+/// Partie lancée en administrateur.
+pub fn hide_pad_admin(instance: &str, hide: bool) -> bool {
+    let (Some(cli), true, Ok(me)) = (hidhide_cli(), good_instance(instance), std::env::current_exe()) else { return false };
+    if !hide {
+        return outil(&cli, &["--dev-unhide", instance]).0 == 0;
+    }
+    outil(&cli, &["--app-reg", &me.to_string_lossy()]).0 == 0 && outil(&cli, &["--dev-hide", instance]).0 == 0 && outil(&cli, &["--cloak-on"]).0 == 0
+}
+
+/// L'appareil est-il une manette virtuelle, et non une vraie ? OpenPeriph ne doit pas se commander lui-même.
+pub fn virtual_device(path: &str) -> bool {
+    let Some(mut node) = node_of(path) else { return false };
+    unsafe {
+        for _ in 0..8 {
+            let mut up = 0;
+            if CM_Get_Parent(&mut up, node, 0) != CR_SUCCESS {
+                return false;
+            }
+            node = up;
+            let mut b = [0u16; 300];
+            if CM_Get_Device_IDW(node, &mut b, 0) != CR_SUCCESS {
+                return false;
+            }
+            let id = String::from_utf16_lossy(&b).trim_end_matches('\0').to_uppercase();
+            if id.contains("USBIP") {
+                return true;
+            }
+            if !id.starts_with(r"USB\") && !id.starts_with(r"HID\") {
+                return id.starts_with(r"ROOT\");
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,7 +455,13 @@ mod tests {
     fn appels_de_windows() {
         pad_send(&[]);
         assert!(pid_alive(std::process::id()) && !pid_alive(u32::MAX - 3));
-        assert!(container("n'importe quoi").is_none());
+        assert!(container("n'importe quoi").is_none() && !virtual_device("n'importe quoi") && instance("n'importe quoi").is_none());
+        for bad in ["", r"HID\VID_046D", "HID\\VID_054C\" --dev-list", r"USB\VID_054C\1", "HID\\054C a"] {
+            assert!(!good_instance(bad), "{bad}");
+        }
+        assert!(good_instance(r"HID\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6\8&1f2b3c&0&0000"));
+        assert!(refused("error: Access is denied.") && !refused("error: device not found"));
+        println!("usbip : {:?}, hidhide : {}", usbip_exe(), hidhide_ready());
         assert!(pad_speaker("n'importe quoi", &|| false, &mut |_, _| false).is_err());
         println!("bluetooth : {:?}", bluetooth_off(0));
         for p in [Some(std::process::id()), None] {

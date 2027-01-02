@@ -25,13 +25,23 @@ impl std::fmt::Debug for Etat {
 }
 
 impl Etat {
-    fn flag(mut self, byte: usize, bit: u8) -> Self {
+    pub(super) fn flag(mut self, byte: usize, bit: u8) -> Self {
         self.0[byte] |= 1 << bit;
         self
     }
-    fn put(mut self, byte: usize, v: u8) -> Self {
+    pub(super) fn put(mut self, byte: usize, v: u8) -> Self {
         self.0[byte] = v;
         self
+    }
+    pub(super) fn has(&self, byte: usize, bit: u8) -> bool {
+        self.0[byte] >> bit & 1 != 0
+    }
+    pub(super) fn drop(&mut self, byte: usize, bit: u8) {
+        self.0[byte] &= !(1 << bit);
+    }
+    /// Ne demande aucun changement.
+    pub fn silent(&self) -> bool {
+        self.0[0] == 0 && self.0[1] == 0 && self.0[38] == 0
     }
     pub fn empty(&self) -> bool {
         self.0.iter().all(|b| *b == 0)
@@ -79,14 +89,35 @@ impl Etat {
 }
 
 /// Une trame de vibrations haute définition, en Bluetooth : 32 ou 64 échantillons par côté, à 3 kHz.
-pub fn haptics(samples: &[u8], counter: &mut u8, buffer: u8) -> Vec<u8> {
+pub fn haptics(samples: &[u8], counter: &mut u8, buffer: u8, micro: bool) -> Vec<u8> {
     let double = samples.len() == 128;
     let mut p = vec![0u8; 142];
-    (p[0], p[2], p[3], p[4]) = (0x32, 0x91, 4, 0b0110_0110);
+    (p[0], p[2], p[3], p[4]) = (0x32, 0x91, 4, 0b0110_0110 | micro as u8);
     (p[5], p[6], p[7]) = (buffer, buffer, *counter);
     *counter = counter.wrapping_add(1 + double as u8);
     (p[8], p[9]) = (0x92 | (double as u8) << 6, 64);
     p[10..10 + samples.len()].copy_from_slice(samples);
+    p
+}
+
+/// Deux trames de vibrations et deux trames de son pour le haut-parleur ou le casque.
+pub fn sound(samples: &[u8; 128], speaker: &[[u8; 200]; 2], counter: &mut u8, buffer: u8, casque: bool, micro: bool) -> Vec<u8> {
+    let mut p = vec![0u8; 547];
+    (p[0], p[2], p[3], p[4]) = (0x39, 0x91, 6, 0b0111_1110 | micro as u8);
+    p[5..9].fill(buffer);
+    *counter = counter.wrapping_add(2);
+    (p[9], p[10], p[11]) = (*counter, 0xD2, 64);
+    p[12..140].copy_from_slice(samples);
+    (p[140], p[141]) = (if casque { 0xD6 } else { 0xD3 }, 200);
+    p[142..342].copy_from_slice(&speaker[0]);
+    p[342..542].copy_from_slice(&speaker[1]);
+    p
+}
+
+/// Ouvre ou ferme le micro de la manette.
+pub fn micro(ouvert: bool) -> Vec<u8> {
+    let mut p = vec![0u8; 142];
+    (p[0], p[2], p[3], p[4]) = (0x32, 0x91, 1, 2 | ouvert as u8);
     p
 }
 

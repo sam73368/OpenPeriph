@@ -47,7 +47,7 @@ fn messages_bluetooth() {
     }
     let mut n = 0;
     for l in lignes("v") {
-        let mut p = etat::haptics(&hex(l[1]), &mut n, 48);
+        let mut p = etat::haptics(&hex(l[1]), &mut n, 48, false);
         etat::seal(&mut p, &mut seq);
         assert_eq!(p, hex(l[2]));
     }

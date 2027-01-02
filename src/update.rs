@@ -60,10 +60,14 @@ fn read(v: &Value, now: &str) -> Result<Option<Release>, String> {
         return Ok(None);
     }
     let a = v["assets"].as_array().and_then(|a| a.iter().find(|a| a["name"] == ASSET)).ok_or(format!("la version {tag} ne contient pas {ASSET}"))?;
+    let notes = v["body"].as_str().unwrap_or("").chars().filter(|c| *c == '\n' || !c.is_control()).take(1500).collect();
+    asset(a, tag.trim_start_matches('v').into(), notes).map(Some)
+}
+
+fn asset(a: &Value, version: String, notes: String) -> Result<Release, String> {
     let sha256 = a["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).filter(|d| d.len() == 64 && d.chars().all(|c| c.is_ascii_hexdigit())).ok_or("GitHub n'a pas donné l'empreinte du fichier")?;
     let url = a["browser_download_url"].as_str().filter(|u| trusted(u).is_some()).ok_or("adresse de téléchargement inattendue")?;
-    let notes = v["body"].as_str().unwrap_or("").chars().filter(|c| *c == '\n' || !c.is_control()).take(1500).collect();
-    Ok(Some(Release { version: tag.trim_start_matches('v').into(), notes, url: url.into(), sha256: sha256.to_lowercase() }))
+    Ok(Release { version, notes, url: url.into(), sha256: sha256.to_lowercase() })
 }
 
 /// Découpe une adresse en (hôte, chemin), si elle appartient à GitHub.
@@ -113,6 +117,25 @@ fn download_with(r: &Release, progress: &dyn Fn(f32), connect: Connect) -> Resul
         }
     }
     Err("trop de redirections".into())
+}
+
+/// Le fichier d'une dernière version choisi par son nom, vérifié avec l'empreinte donnée par GitHub.
+pub fn tool(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32)) -> Result<(String, Vec<u8>), String> {
+    tool_with(repo, ok, progress, &github)
+}
+
+fn tool_with(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32), connect: Connect) -> Result<(String, Vec<u8>), String> {
+    // Certains projets publient tout en préversion : la plus récente qui contient le fichier convient.
+    let r = connect("api.github.com")?.request("GET", &format!("/repos/{repo}/releases?per_page=10"), "application/vnd.github+json", None, 8 << 20, &|_, _| {})?;
+    if r.status != 200 {
+        return Err(if matches!(r.status, 403 | 429) { "GitHub demande d'attendre un peu. Réessaie dans une heure".into() } else { format!("GitHub a répondu {}", r.status) });
+    }
+    let v: Value = serde_json::from_slice(&r.body).map_err(|_| "réponse de GitHub illisible")?;
+    let l: Vec<&Value> = v.as_array().map(|a| a.iter().filter(|r| r["draft"] != true).collect()).unwrap_or_default();
+    let find = |pre: bool| l.iter().filter(|r| pre || r["prerelease"] != true).flat_map(|r| r["assets"].as_array().into_iter().flatten()).find(|a| a["name"].as_str().is_some_and(ok));
+    let a = find(false).or(find(true)).ok_or("installateur introuvable sur la page officielle")?;
+    let r = asset(a, String::new(), String::new())?;
+    Ok((a["name"].as_str().unwrap_or("outil.exe").into(), download_with(&r, progress, connect)?))
 }
 
 pub fn check(repo: &str) -> Result<Option<Release>, String> {

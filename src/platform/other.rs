@@ -465,3 +465,28 @@ pub fn pad_speaker(_path: &str, run: &dyn Fn() -> bool, fill: &mut dyn FnMut(&mu
 pub fn bluetooth_off(_adresse: u64) -> Result<(), String> {
     Err("non disponible sur ce système".into())
 }
+pub fn usbip_exe() -> Option<std::path::PathBuf> {
+    None
+}
+pub fn usbip_attach(_exe: &std::path::Path, _port: u16, _admin: bool) -> Result<Option<u32>, crate::manette::virtuel::Statut> {
+    Ok(None)
+}
+pub fn usbip_admin(_port: &str) -> bool {
+    false
+}
+pub fn usbip_detach(_n: u32) {}
+pub fn hidhide_ready() -> bool {
+    false
+}
+pub fn instance(_path: &str) -> Option<String> {
+    None
+}
+pub fn hide_pad(_instance: &str, _hide: bool) -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn hide_pad_admin(_instance: &str, _hide: bool) -> bool {
+    false
+}
+pub fn virtual_device(_path: &str) -> bool {
+    false
+}

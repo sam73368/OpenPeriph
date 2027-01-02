@@ -5,7 +5,8 @@ use super::etat::{self, Etat};
 use super::gachettes::{self, LIBRE};
 use super::touches::{Mapper, Sortie};
 use super::vibrations::{self, Moteurs, RATE};
-use super::{Barre, Reglages, Voyant};
+use super::virtuel::{self, son, Vraie};
+use super::{Barre, Recul, Reglages, Voyant};
 use crate::color::Rgb;
 use crate::device::{DeviceError, Res};
 use crate::transport::Transport;
@@ -36,6 +37,44 @@ pub struct Vue {
     /// Un mod DSX commande les gâchettes.
     pub gachettes_mod: [Option<&'static str>; 2],
     pub voyants: u8,
+    /// Ce que le jeu commande par la manette virtuelle : lumière, gâchettes, vibrations.
+    pub au_jeu: [bool; 3],
+}
+
+/// Une lecture demandée au fil d'envoi, le seul à parler à la manette.
+type Question = (u8, std::sync::mpsc::Sender<Option<Vec<u8>>>);
+
+/// Ce que le jeu demande par la manette virtuelle.
+#[derive(Default)]
+struct Jeu {
+    couleur: Option<Rgb>,
+    gachettes: [Option<gachettes::Brut>; 2],
+    joueurs: Option<u8>,
+    micro: Option<u8>,
+    moteurs: [u8; 2],
+    /// Tremblement des gâchettes, de 0 à 8, et s'il vient du moteur léger.
+    recul: (u8, bool),
+    /// Le jeu joue ses propres vibrations : celles tirées du son se taisent.
+    haptique: bool,
+}
+
+/// Son entre la manette virtuelle et la vraie, en Bluetooth.
+struct Son {
+    ouvert: bool,
+    parle: bool,
+    opus: Option<son::Encodeur>,
+    hp: son::Cadence,
+    poignees: son::Cadence,
+    trame: Vec<[f32; 2]>,
+    trames: VecDeque<[u8; son::TRAME]>,
+    dec: Option<son::Decodeur>,
+    micro: VecDeque<i16>,
+}
+
+impl Default for Son {
+    fn default() -> Self {
+        Self { ouvert: false, parle: false, opus: None, hp: son::Cadence::new(16, 15), poignees: son::Cadence::new(16, 1), trame: vec![], trames: VecDeque::new(), dec: None, micro: VecDeque::new() }
+    }
 }
 
 struct Recu {
@@ -55,6 +94,7 @@ struct File {
     sons: VecDeque<Vec<u8>>,
     /// Redit une fois un peu plus tard : le Bluetooth perd parfois un message.
     redire: Vec<(Instant, Etat)>,
+    questions: Vec<Question>,
     busy: bool,
 }
 
@@ -102,6 +142,11 @@ pub struct Manette {
     /// Vers la carte son de la manette, par câble.
     vers_cable: Mutex<VecDeque<[f32; 2]>>,
     pub sorties: Mutex<Vec<Sortie>>,
+    jeu: Mutex<Jeu>,
+    son: Mutex<Son>,
+    memoire: Mutex<std::collections::HashMap<u8, Vec<u8>>>,
+    micro_pc: AtomicBool,
+    pub virtuelle: Mutex<Option<Arc<virtuel::Pont>>>,
 }
 
 /// Durée d'un essai de vibration.
@@ -113,7 +158,9 @@ impl Manette {
     pub fn open(key: String, edge: bool, cable: bool, chemin: String, lit: Box<dyn Transport>, mut ecrit: Box<dyn Transport>) -> Arc<Self> {
         // Cette lecture fait aussi passer le Bluetooth en mode complet.
         let calib = feature(&mut *ecrit, 0x05, 41);
-        let adresse = feature(&mut *ecrit, 0x09, 20).filter(|b| b.len() >= 6).map(|b| b[..6].iter().rev().fold(0u64, |a, x| a << 8 | *x as u64));
+        let paire = feature(&mut *ecrit, 0x09, 20);
+        let memoire = [(5, calib.clone()), (9, paire.clone())].into_iter().filter_map(|(i, v)| Some((i, v?))).collect();
+        let adresse = paire.filter(|b| b.len() >= 6).map(|b| b[..6].iter().rev().fold(0u64, |a, x| a << 8 | *x as u64));
         let m = Arc::new(Self {
             key,
             edge,
@@ -138,6 +185,11 @@ impl Manette {
             voyants: AtomicU16::new(0),
             vers_cable: Mutex::default(),
             sorties: Mutex::default(),
+            jeu: Mutex::default(),
+            son: Mutex::default(),
+            memoire: Mutex::new(memoire),
+            micro_pc: AtomicBool::new(false),
+            virtuelle: Mutex::default(),
         });
         let spawn = |n: &str, f: Box<dyn FnOnce() + Send>| {
             let _ = std::thread::Builder::new().name(format!("manette, {n}")).spawn(f);
@@ -210,10 +262,10 @@ impl Manette {
     }
 
     fn couleur_voulue(&self, c: Rgb) -> Rgb {
-        if let Some(m) = lock(&self.mods).couleur {
+        let r = lock(&self.reglages).clone();
+        if let Some(m) = lock(&self.mods).couleur.or(lock(&self.jeu).couleur.filter(|_| r.au_jeu || r.laisser)) {
             return m;
         }
-        let r = lock(&self.reglages).clone();
         let s = lock(&self.recu).sante;
         match (r.barre, s) {
             (Barre::Batterie, Some(s)) if c != Rgb::BLACK => {
@@ -230,7 +282,9 @@ impl Manette {
     /// Applique les réglages. Appelé souvent : n'envoie que ce qui change.
     pub fn regler(&self, r: &Arc<Reglages>, active: bool, micro_coupe: bool) {
         *lock(&self.reglages) = r.clone();
-        let active = active && !r.laisser;
+        self.micro_pc.store(micro_coupe, Relaxed);
+        // « Laisser faire le jeu » passe par ici quand le jeu parle à la manette virtuelle.
+        let active = active && (!r.laisser || lock(&self.virtuelle).is_some());
         let was = self.active.swap(active, Relaxed);
         if !active {
             if was {
@@ -240,25 +294,42 @@ impl Manette {
             }
             return;
         }
-        let m = lock(&self.mods).clone();
-        let now = Instant::now();
-        let trying = *lock(&self.essai);
+        self.poser();
+    }
+
+    /// Envoie ce qui a changé. Priorité : essai, mod, jeu, réglage.
+    fn poser(&self) {
+        let r = lock(&self.reglages).clone();
+        let r = if r.laisser { Arc::new(Reglages { laisser: true, ..Default::default() }) } else { r };
         let batterie = lock(&self.recu).sante.map_or(100, |s| s.batterie);
-        let players = m.joueurs.unwrap_or(r.joueurs.pattern(batterie));
+        let trying = *lock(&self.essai);
+        let mut p = lock(&self.pose);
+        let m = lock(&self.mods).clone();
+        let j = lock(&self.jeu);
+        let now = Instant::now();
+        let players = m.joueurs.or(j.joueurs).unwrap_or(r.joueurs.pattern(batterie));
         self.voyants.store(players as u16, Relaxed);
-        let mic = m.micro.unwrap_or(match r.voyant {
+        let mic = m.micro.or(j.micro).unwrap_or(match r.voyant {
             Voyant::Eteint => 0,
             Voyant::Allume => 1,
             Voyant::Clignote => 2,
-            Voyant::MicroPc => micro_coupe as u8,
+            Voyant::MicroPc => self.micro_pc.load(Relaxed) as u8,
         });
         let mut e = Etat::default().players(players).mic_light(mic).reduce(r.adoucir);
         for (i, f) in [&r.gauche, &r.droite].into_iter().enumerate() {
             // Un essai en cours garde son effet.
-            let b = if trying[i].is_some_and(|t| t > now) { let a = Etat::trigger_at(i); lock(&self.pose).0[a..a + 11].try_into().unwrap() } else { m.gachettes[i].unwrap_or(f.encode()) };
+            let b = if trying[i].is_some_and(|t| t > now) {
+                let a = Etat::trigger_at(i);
+                p.0[a..a + 11].try_into().unwrap()
+            } else {
+                let (n, leger) = j.recul;
+                let secousse = (n > 0 && (r.recul == Recul::Deux || r.recul == Recul::Droite && i == 1))
+                    .then(|| gachettes::Effet { genre: gachettes::Genre::Vibration, debut: 0, force: n + 1, frequence: if leger { 60 } else { 30 }, ..Default::default() }.encode());
+                m.gachettes[i].or(secousse).or(j.gachettes[i].filter(|_| r.au_jeu)).unwrap_or(f.encode())
+            };
             e = e.trigger(i, &b);
         }
-        let mut p = lock(&self.pose);
+        drop(j);
         if *p != e {
             *p = e.clone();
             drop(p);
@@ -284,9 +355,13 @@ impl Manette {
 
     /// Ajoute des vibrations tirées du son.
     pub fn nourrir(&self, v: &[[f32; 2]]) {
-        if !self.active.load(Relaxed) {
+        if !self.active.load(Relaxed) || lock(&self.jeu).haptique || lock(&self.reglages).laisser {
             return;
         }
+        self.ronde(v);
+    }
+
+    fn ronde(&self, v: &[[f32; 2]]) {
         let mut r = lock(&self.ronde);
         r.buf.extend(v);
         // Jamais plus de 60 ms de retard sur le son.
@@ -300,7 +375,9 @@ impl Manette {
     pub fn vue(&self) -> Vue {
         let r = lock(&self.recu);
         let m = lock(&self.mods);
+        let j = lock(&self.jeu);
         Vue {
+            au_jeu: [j.couleur.is_some(), j.gachettes.iter().any(Option::is_some), j.haptique || j.moteurs != [0, 0]],
             key: self.key.clone(),
             edge: self.edge,
             cable: self.cable,
@@ -329,22 +406,29 @@ impl Manette {
                     break;
                 }
             };
+            if n >= 3 + son::MICRO && buf[0] == 0x31 && buf[1] & 2 != 0 {
+                self.entend(&buf[3..3 + son::MICRO]);
+                continue;
+            }
             let Some(mut s) = decoder(&buf[..n]) else {
                 if n == 0 && lock(&self.recu).last.is_some_and(|l| l.elapsed() > Duration::from_millis(400)) {
                     map.release(&mut out);
                     self.rendre(&mut out);
+                    // Muette : aucun bouton ne reste enfoncé dans le jeu.
+                    self.montrer(&entree::repos());
                 }
                 continue;
             };
             let brut = s;
             let active = self.active.load(Relaxed) && !super::service::en_pause();
-            if active {
-                let r = lock(&self.reglages).clone();
+            let r = lock(&self.reglages).clone();
+            if active && !r.laisser {
                 map.step(&mut s, t0.elapsed().as_secs_f64() * 1000.0, &r, &mut out);
             } else {
                 map.release(&mut out);
             }
-            let pave = active && map.pave_actif(&lock(&self.reglages).clone());
+            self.montrer(&s);
+            let pave = active && !r.laisser && map.pave_actif(&r);
             let mut x = lock(&self.recu);
             (x.etat, x.sante, x.last) = (brut, Some(entree::sante(&brut)), Some(Instant::now()));
             (x.visee, x.pave) = (active && map.gyro.engaged, pave);
@@ -358,6 +442,41 @@ impl Manette {
         }
         map.release(&mut out);
         self.rendre(&mut out);
+        self.montrer(&entree::repos());
+    }
+
+    fn montrer(&self, s: &Brut) {
+        let v = lock(&self.virtuelle).clone();
+        if let Some(v) = v {
+            v.etat(s);
+        }
+    }
+
+    /// Un paquet du micro de la manette.
+    fn entend(&self, b: &[u8]) {
+        let mut s = lock(&self.son);
+        if !s.parle {
+            return;
+        }
+        if s.dec.is_none() {
+            s.dec = son::Decodeur::new();
+        }
+        let v = s.dec.as_mut().map(|d| d.decode(b)).unwrap_or_default();
+        s.micro.extend(v);
+        // Jamais plus de 80 ms de retard.
+        let n = s.micro.len().saturating_sub(son::N * 8);
+        s.micro.drain(..n);
+    }
+
+    /// Le jeu est fermé ou la manette virtuelle débranchée : tout revient aux réglages.
+    pub fn rendre_jeu(&self) {
+        let had = std::mem::take(&mut *lock(&self.jeu)).couleur.is_some();
+        if self.active.load(Relaxed) {
+            self.poser();
+            if had {
+                self.push(Etat::default().color(*lock(&self.couleur)));
+            }
+        }
     }
 
     /// Les touches et la souris partent tout de suite ; le reste est traité par le service.
@@ -378,6 +497,11 @@ impl Manette {
         let mut rep = etat::Repeats::default();
         while !self.fini() {
             let mut f = lock(&self.file);
+            if let Some((id, rep)) = f.questions.pop() {
+                drop(f);
+                let _ = rep.send(feature(&mut *t, id, 64));
+                continue;
+            }
             f.busy = false;
             let now = Instant::now();
             let etat = if let Some(e) = f.etats.pop_front() {
@@ -428,6 +552,7 @@ impl Manette {
         let mut compteur = 0u8;
         // Deux trames muettes à la fin, sinon la dernière continue de résonner.
         let mut muet = 2;
+        let mut joue = false;
         while !self.fini() {
             let r = lock(&self.reglages).clone();
             {
@@ -437,9 +562,20 @@ impl Manette {
                     *lock(&self.moteurs) = [0, 0];
                 }
             }
-            let want = *lock(&self.moteurs);
+            let want = {
+                let (a, b) = (*lock(&self.moteurs), lock(&self.jeu).moteurs);
+                [a[0].max(b[0]), a[1].max(b[1])]
+            };
+            // Haut-parleur ouvert par Windows : le son part dans le même message que les vibrations.
+            let (reste, parle, casque) = {
+                let s = lock(&self.son);
+                let reste = (s.ouvert && !self.cable).then_some(s.trames.len());
+                (reste, s.parle, lock(&self.recu).etat[53] & 1 != 0)
+            };
+            let chante = reste.is_some_and(|n| n >= if joue { 2 } else { 4 });
+            joue = chante;
             let sonne = lock(&self.ronde).buf.len() >= TRAME / 2;
-            if !sonne && !mot.active(want) {
+            if !chante && !sonne && !mot.active(want) {
                 self.niveau.store(0, Relaxed);
                 if muet >= 2 {
                     std::thread::sleep(Duration::from_millis(10));
@@ -467,7 +603,15 @@ impl Manette {
                 let n = q.len().saturating_sub(RATE * 80 / 1000);
                 q.drain(..n);
             } else {
-                let p = etat::haptics(&vibrations::octets(&b), &mut compteur, 48);
+                let o = vibrations::octets(&b);
+                let p = if chante {
+                    let mut s = lock(&self.son);
+                    let f = [0; 2].map(|_| s.trames.pop_front().unwrap_or([0; son::TRAME]));
+                    drop(s);
+                    etat::sound(o[..].try_into().unwrap(), &f, &mut compteur, 48, casque, parle)
+                } else {
+                    etat::haptics(&o, &mut compteur, 48, parle)
+                };
                 let mut f = lock(&self.file);
                 f.sons.push_back(p);
                 while f.sons.len() > 3 {
@@ -476,7 +620,13 @@ impl Manette {
                 drop(f);
                 self.reveil.notify_all();
             }
-            next += Duration::from_secs_f64(TRAME as f64 / RATE as f64);
+            // L'horloge de Windows et celle-ci ne battent pas exactement ensemble.
+            let k = match reste {
+                Some(n) if chante && n > 6 => 0.97,
+                Some(n) if chante && n < 4 => 1.03,
+                _ => 1.0,
+            };
+            next += Duration::from_secs_f64(TRAME as f64 / RATE as f64 * k);
             let now = Instant::now();
             if next > now {
                 std::thread::sleep(next - now);
@@ -513,6 +663,177 @@ impl Manette {
     }
 }
 
+/// Ce que la manette virtuelle fait faire à la vraie.
+impl Vraie for Manette {
+    fn donnees(&self, id: u8) -> Option<Vec<u8>> {
+        // Une Edge est montrée comme une DualSense ordinaire.
+        if id == 0x20 && self.edge {
+            return Some(virtuel::descripteurs::DS_MICROLOGICIEL.to_vec());
+        }
+        if let Some(v) = lock(&self.memoire).get(&id) {
+            return Some(v.clone());
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        lock(&self.file).questions.push((id, tx));
+        self.reveil.notify_all();
+        let v = rx.recv_timeout(Duration::from_secs(2)).ok()??;
+        lock(&self.memoire).insert(id, v.clone());
+        Some(v)
+    }
+
+    fn regle(&self, e: Etat) {
+        let mut e = e;
+        if e.has(1, 0) {
+            lock(&self.jeu).micro = Some(e.0[8]);
+            e.drop(1, 0);
+            self.poser();
+        }
+        if !self.cable && !e.silent() {
+            self.push(e);
+        }
+    }
+
+    fn jeu(&self, mut e: Etat) {
+        if !self.active.load(Relaxed) {
+            return;
+        }
+        let r = lock(&self.reglages).clone();
+        {
+            let mut j = lock(&self.jeu);
+            for side in 0..2 {
+                let (bit, at) = (if side == 0 { 3 } else { 2 }, Etat::trigger_at(side));
+                if e.has(0, bit) {
+                    let b: gachettes::Brut = e.0[at..at + 11].try_into().unwrap();
+                    // Le jeu prend la gâchette à son premier vrai effet.
+                    if j.gachettes[side].is_some() || !matches!(b[0], 0 | 5) {
+                        j.gachettes[side] = Some(b);
+                    }
+                    e.0[at..at + 11].fill(0);
+                    e.drop(0, bit);
+                }
+            }
+            if e.has(1, 4) {
+                j.joueurs = Some(e.0[43] & 0x1F);
+                e.drop(1, 4);
+            }
+            if e.has(1, 0) {
+                j.micro = Some(e.0[8].min(2));
+                e.drop(1, 0);
+            }
+            if e.has(1, 2) {
+                let c = Rgb::new(e.0[44], e.0[45], e.0[46]);
+                j.couleur = Some(c);
+                if r.au_jeu || r.laisser {
+                    *lock(&self.couleur) = c;
+                } else {
+                    e.drop(1, 2);
+                }
+            }
+        }
+        if !r.laisser && r.adoucir > 0 {
+            e.drop(1, 6);
+        }
+        if e.has(0, 0) || e.has(0, 1) {
+            let k = |v: u8| (v as u32 * r.force as u32 / 100).min(255) as u8;
+            (e.0[2], e.0[3]) = (k(e.0[2]), k(e.0[3]));
+        }
+        self.poser();
+        if !e.silent() {
+            self.push(e);
+        }
+    }
+
+    fn moteurs(&self, lourd: u8, leger: u8) {
+        let mut j = lock(&self.jeu);
+        j.moteurs = [lourd, leger];
+        let new = ((lourd.max(leger) as u32 * 8 / 256) as u8, leger > lourd);
+        if j.recul.0 != new.0 {
+            j.recul = new;
+            drop(j);
+            if self.active.load(Relaxed) && lock(&self.reglages).recul != Recul::Non {
+                self.poser();
+            }
+        }
+    }
+
+    fn lumiere(&self, c: Rgb) {
+        let was = lock(&self.jeu).couleur.replace(c);
+        let r = lock(&self.reglages).clone();
+        if was != Some(c) && self.active.load(Relaxed) && (r.au_jeu || r.laisser) {
+            *lock(&self.couleur) = c;
+            self.push(Etat::default().color(c));
+        }
+    }
+
+    fn joueur(&self, n: u8) {
+        lock(&self.jeu).joueurs = [None, Some(0x04), Some(0x0A), Some(0x15), Some(0x1B)].get(n as usize).copied().flatten();
+        if self.active.load(Relaxed) {
+            self.poser();
+        }
+    }
+
+    fn joue(&self, s: &[[f32; 4]]) {
+        let mut x = lock(&self.son);
+        let x = &mut *x;
+        let mut h = vec![];
+        for v in s {
+            x.poignees.push([v[2], v[3]], &mut h);
+            if !self.cable {
+                x.hp.push([v[0], v[1]], &mut x.trame);
+            }
+        }
+        while x.trame.len() >= son::N {
+            let t: [[f32; 2]; son::N] = x.trame[..son::N].try_into().unwrap();
+            x.trame.drain(..son::N);
+            if x.opus.is_none() {
+                x.opus = son::Encodeur::new();
+            }
+            if let Some(o) = &mut x.opus {
+                x.trames.push_back(o.encode(&t));
+                while x.trames.len() > 8 {
+                    x.trames.pop_front();
+                }
+            }
+        }
+        if h.iter().flatten().any(|v| v.abs() > 0.02) {
+            lock(&self.jeu).haptique = true;
+        }
+        if lock(&self.jeu).haptique && self.active.load(Relaxed) {
+            let k = lock(&self.reglages).force as f32 / 100.0;
+            h.iter_mut().flatten().for_each(|v| *v *= k);
+            self.ronde(&h);
+        }
+    }
+
+    fn haut_parleur(&self, ouvert: bool) {
+        let mut s = lock(&self.son);
+        s.ouvert = ouvert;
+        s.trame.clear();
+        s.trames.clear();
+        drop(s);
+        // Choix du micro et réduction de bruit automatiques.
+        if ouvert && !self.cable {
+            self.push(Etat::default().flag(0, 7).put(7, 8));
+        }
+    }
+
+    fn micro(&self, ouvert: bool) {
+        let mut s = lock(&self.son);
+        s.micro.clear();
+        if std::mem::replace(&mut s.parle, ouvert) != ouvert && !self.cable {
+            lock(&self.file).sons.push_back(etat::micro(ouvert));
+            self.reveil.notify_all();
+        }
+    }
+
+    fn parle(&self, out: &mut [i16]) {
+        let mut s = lock(&self.son);
+        for o in out {
+            *o = s.micro.pop_front().unwrap_or(0);
+        }
+    }
+}
+
 fn feature(t: &mut dyn Transport, id: u8, len: usize) -> Option<Vec<u8>> {
     let mut b = vec![0u8; len.max(64)];
     b[0] = id;
@@ -538,11 +859,13 @@ pub struct Fausse {
     depuis: Instant,
     /// État imposé par un test.
     pub force: Option<Arc<Mutex<Brut>>>,
+    /// Réponses aux lectures, pour les essais.
+    pub memoire: std::collections::HashMap<u8, Vec<u8>>,
 }
 
 impl Fausse {
     pub fn new(cable: bool) -> Self {
-        Self { journal: None, cable, depuis: Instant::now(), force: None }
+        Self { journal: None, cable, depuis: Instant::now(), force: None, memoire: Default::default() }
     }
 }
 
@@ -556,8 +879,11 @@ impl Transport for Fausse {
     fn feature(&mut self, _: &[u8]) -> Res<()> {
         Err(DeviceError::Unsupported)
     }
-    fn get_feature(&mut self, _: &mut [u8]) -> Res<usize> {
-        Ok(0)
+    fn get_feature(&mut self, b: &mut [u8]) -> Res<usize> {
+        let Some(v) = self.memoire.get(&b[0]) else { return Ok(0) };
+        let n = v.len().min(b.len() - 1);
+        b[1..1 + n].copy_from_slice(&v[..n]);
+        Ok(1 + n)
     }
     fn read(&mut self, b: &mut [u8], _: i32) -> Res<usize> {
         std::thread::sleep(Duration::from_millis(4));

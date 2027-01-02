@@ -234,6 +234,10 @@ fn detect_usb(catalog: &[Entry], permit: &dyn Fn(u16, u16) -> Permit) -> Found {
         });
         let Some(e) = entry else { continue };
         let p = permit(id.0, id.1);
+        // Notre propre manette virtuelle n'est pas une nouvelle manette.
+        if id.0 == SONY && crate::platform::virtual_device(d.path().to_str().unwrap_or("")) {
+            continue;
+        }
         // Deux manettes du même modèle peuvent servir ensemble.
         if p == Permit::Ignore || opened.contains(&id) && id.0 != SONY {
             continue;

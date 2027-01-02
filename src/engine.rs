@@ -721,6 +721,7 @@ impl Engine {
     /// Rend l'éclairage aux appareils et enregistre les réglages.
     pub fn stop(&mut self) {
         self.shared.flags.quit.store(true, Relaxed);
+        crate::manette::virtuel::attendre();
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
