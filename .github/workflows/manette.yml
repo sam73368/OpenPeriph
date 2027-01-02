@@ -36,7 +36,8 @@ jobs:
       # Un utilisateur ordinaire peut-il parler au pilote, sans la demande d'administrateur ?
       - if: always()
         run: |
-          Set-Content D:\simple.cmd '"C:\Program Files\USBip\usbip.exe" port > D:\simple.txt 2>&1', 'echo code %errorlevel% >> D:\simple.txt', 'whoami /groups | findstr /i "S-1-16 S-1-5-32-544" >> D:\simple.txt'
-          runas /trustlevel:0x20000 D:\simple.cmd
-          Start-Sleep 6
-          Get-Content D:\simple.txt
+          $mdp = ConvertTo-SecureString "Essai-$(Get-Random)aA!" -AsPlainText -Force
+          New-LocalUser simple -Password $mdp | Out-Null
+          $qui = New-Object System.Management.Automation.PSCredential "$env:COMPUTERNAME\simple", $mdp
+          $p = Start-Process "C:\Program Files\USBip\usbip.exe" port -Credential $qui -WorkingDirectory C:\Users\Public -Wait -PassThru -RedirectStandardError erreur.txt -RedirectStandardOutput sortie.txt
+          "code $($p.ExitCode)"; Get-Content erreur.txt, sortie.txt
