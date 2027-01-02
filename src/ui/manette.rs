@@ -83,6 +83,21 @@ fn batterie_icone(ui: &Ui, r: Rect, v: &Vue) {
 impl App {
     /// Le dessin en direct, et la ligne d'état sous lui.
     fn pad_view(&mut self, ui: &mut Ui, s: &mut State, h: f32) -> Option<Vue> {
+        if !s.devices.iter().any(|d| d.desc.kind == DeviceKind::Gamepad) {
+            let wait = s.pending.iter().any(|p| p.key.starts_with("054c"));
+            let (t, h) = if wait {
+                ("Ta manette attend son essai", "Ouvre le Bureau, puis « Appareils à essayer ». L'essai dure 6 secondes et ne change que la lumière.")
+            } else {
+                ("Aucune manette PlayStation 5", "Branche-la par câble, ou jumelle-la dans le Bluetooth de Windows : tiens PS et Create ensemble jusqu'à ce que la barre clignote vite.")
+            };
+            empty(ui, icons::GAMEPAD_2, t, h);
+            ui.vertical_centered(|ui| {
+                if icon_button(ui, icons::REFRESH_CW, "Chercher à nouveau").clicked() {
+                    s.want_rescan = true;
+                }
+            });
+            return None;
+        }
         let Some(v) = service::vue(&self.selected) else {
             card(ui, |ui| dim(ui, "La manette ne répond pas encore. Appuie sur son bouton PS pour la réveiller."));
             return None;
