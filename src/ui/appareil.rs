@@ -63,7 +63,7 @@ pub(super) fn kind_name(k: DeviceKind) -> &'static str {
 pub(super) fn short(v: &DevView) -> &str {
     let (n, m) = (v.desc.name.as_str(), v.desc.vendor.as_str());
     let t = n.strip_prefix(m).or(n.strip_suffix(m)).unwrap_or(n).trim();
-    let t = t.strip_prefix("GeForce ").unwrap_or(t);
+    let t = t.strip_prefix("GeForce ").or(t.strip_prefix("PlayStation ")).unwrap_or(t);
     if t.is_empty() { n } else { t }
 }
 

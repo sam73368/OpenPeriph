@@ -1162,6 +1162,8 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
     }
     let tall = kb.is_some_and(|v| aspect(v) < 2.6);
     let up = if tall { -0.07 } else { 0.0 };
+    // La manette se pose entre le clavier et le tapis, si la place suffit.
+    let mut front = false;
     if let Some(v) = kb {
         // Un clavier avec son repose-poignets est plus haut : il laisse leur place aux autres.
         let area = if tall { sub(0.0, 0.55, 0.67, 0.47) } else { sub(0.0, 0.48, 0.67, 0.52) };
@@ -1170,9 +1172,16 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         p.image(art(p.ctx()).blob.id(), r.expand2(vec2(r.width() * 0.16, r.height() * 0.45)), FULL, add(avg(v), 0.30));
         device(ui, r, v, iso);
         out.push((index(v), r));
+        let free = Rect::from_x_y_ranges(r.right() + 10.0..=sub(0.70, 0.0, 0.0, 0.0).left() - 10.0, r.y_range());
+        if let Some(v) = pad.filter(|_| mt.is_some() && free.width() > 130.0) {
+            let r = fit(free, aspect(v));
+            device(ui, r, v, iso);
+            out.push((index(v), r));
+            front = true;
+        }
     }
     // Avec des enceintes ou un micro, le fond du bureau se partage entre tous.
-    let pad = pad.filter(|_| lone.is_none());
+    let pad = pad.filter(|_| lone.is_none() && !front);
     let back = sp.is_some() || mic.is_some() || card.is_some() || pad.is_some();
     if back {
         let split = sp.filter(|v| !pictured(v) && !formes::soundbar(&v.desc.name));

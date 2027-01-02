@@ -23,6 +23,13 @@ impl Outil {
             Outil::HidHide => "nefarius/HidHide",
         }
     }
+    /// Nom attendu dans la signature de l'installateur, quand on le connaît.
+    fn editeur(self) -> &'static str {
+        match self {
+            Outil::Usbip => "",
+            Outil::HidHide => "Nefarius Software Solutions",
+        }
+    }
     /// Est-ce l'installateur Windows 64 bits ?
     fn fichier(self, n: &str) -> bool {
         let (a, b) = match self {
@@ -69,13 +76,16 @@ pub fn lancer(o: Outil) {
 
 /// Télécharge et vérifie. Rend le chemin du fichier.
 pub fn chercher(o: Outil) -> Result<std::path::PathBuf, String> {
-    let (name, data) = crate::update::tool(o.depot(), &|n| o.fichier(n), &|p| *ETAPE.lock().unwrap() = Etape::Telecharge(o, p))?;
+    let (name, data, sure) = crate::update::tool(o.depot(), &|n| o.fichier(n), &|p| *ETAPE.lock().unwrap() = Etape::Telecharge(o, p))?;
     let dir = crate::config::Config::dir().join("outils");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let f = dir.join(name);
     std::fs::write(&f, data).map_err(|e| format!("impossible d'écrire l'installateur ({e})"))?;
-    // N'importe quel éditeur, mais une signature que Windows reconnaît.
-    crate::platform::signed_by(&f, "").inspect_err(|_| {
+    if !sure && o.editeur().is_empty() {
+        return Err("GitHub n'a pas donné l'empreinte du fichier".into());
+    }
+    // Une signature que Windows reconnaît, et le bon éditeur quand on le connaît.
+    crate::platform::signed_by(&f, o.editeur()).inspect_err(|_| {
         let _ = std::fs::remove_file(&f);
     })?;
     Ok(f)

@@ -104,7 +104,8 @@ fn download_with(r: &Release, progress: &dyn Fn(f32), connect: Connect) -> Resul
         match (p.status, p.location) {
             (200, _) => {
                 let print: String = ring::digest::digest(&ring::digest::SHA256, &p.body).as_ref().iter().map(|b| format!("{b:02x}")).collect();
-                if print != r.sha256 {
+                // Vide : un outil ancien, dont la signature fait foi.
+                if !r.sha256.is_empty() && print != r.sha256 {
                     return Err("le fichier reçu est abîmé ou modifié : rien n'a été installé".into());
                 }
                 if !p.body.starts_with(b"MZ") {
@@ -119,12 +120,13 @@ fn download_with(r: &Release, progress: &dyn Fn(f32), connect: Connect) -> Resul
     Err("trop de redirections".into())
 }
 
-/// Le fichier d'une dernière version choisi par son nom, vérifié avec l'empreinte donnée par GitHub.
-pub fn tool(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32)) -> Result<(String, Vec<u8>), String> {
+/// Le fichier d'une dernière version choisi par son nom, et s'il a été comparé à l'empreinte donnée
+/// par GitHub. Les fichiers publiés avant juin 2025 n'en ont pas : leur signature doit alors porter le bon nom.
+pub fn tool(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32)) -> Result<(String, Vec<u8>, bool), String> {
     tool_with(repo, ok, progress, &github)
 }
 
-fn tool_with(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32), connect: Connect) -> Result<(String, Vec<u8>), String> {
+fn tool_with(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32), connect: Connect) -> Result<(String, Vec<u8>, bool), String> {
     // Certains projets publient tout en préversion : la plus récente qui contient le fichier convient.
     let r = connect("api.github.com")?.request("GET", &format!("/repos/{repo}/releases?per_page=10"), "application/vnd.github+json", None, 8 << 20, &|_, _| {})?;
     if r.status != 200 {
@@ -134,8 +136,16 @@ fn tool_with(repo: &str, ok: &dyn Fn(&str) -> bool, progress: &dyn Fn(f32), conn
     let l: Vec<&Value> = v.as_array().map(|a| a.iter().filter(|r| r["draft"] != true).collect()).unwrap_or_default();
     let find = |pre: bool| l.iter().filter(|r| pre || r["prerelease"] != true).flat_map(|r| r["assets"].as_array().into_iter().flatten()).find(|a| a["name"].as_str().is_some_and(ok));
     let a = find(false).or(find(true)).ok_or("installateur introuvable sur la page officielle")?;
-    let r = asset(a, String::new(), String::new())?;
-    Ok((a["name"].as_str().unwrap_or("outil.exe").into(), download_with(&r, progress, connect)?))
+    let mut a = a.clone();
+    let sure = !a["digest"].is_null();
+    if !sure {
+        a["digest"] = format!("sha256:{}", "0".repeat(64)).into();
+    }
+    let mut r = asset(&a, String::new(), String::new())?;
+    if !sure {
+        r.sha256.clear();
+    }
+    Ok((a["name"].as_str().unwrap_or("outil.exe").into(), download_with(&r, progress, connect)?, sure))
 }
 
 pub fn check(repo: &str) -> Result<Option<Release>, String> {

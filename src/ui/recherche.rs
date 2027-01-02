@@ -297,7 +297,7 @@ impl App {
                 self.step_out(back);
             }
         }
-        for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6].into_iter().enumerate() {
+        for (i, k) in [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7].into_iter().enumerate() {
             if ctx.input_mut(|x| x.consume_key(Modifiers::COMMAND, k)) {
                 self.go(SECTIONS[i].pages[0].0);
             }

@@ -163,7 +163,13 @@ impl App {
             let t = ui.ctx().animate_bool_responsive(resp.id.with(i), hot);
             let bad = v.error.is_some();
             let name = super::appareil::short(v);
-            let text = if bad { format!("{name} : à vérifier") } else { name.to_string() };
+            let text = if bad {
+                format!("{name} : à vérifier")
+            } else if let Some(h) = (v.desc.kind == DeviceKind::Gamepad).then(|| crate::manette::service::vue(&v.desc.key)).flatten().and_then(|v| v.sante) {
+                format!("{name}, {} %", h.batterie)
+            } else {
+                name.to_string()
+            };
             let mut job = egui::text::LayoutJob::simple_singleline(text, semi(13.5), if bad { WARN } else { TEXT });
             // Un nom trop long ne passe pas sur celui du voisin.
             let room = places.iter().filter(|x| x.0 != *i && (x.1.bottom() - r.bottom()).abs() < 24.0).map(|x| (x.1.center().x - r.center().x).abs()).fold(f32::MAX, f32::min);
