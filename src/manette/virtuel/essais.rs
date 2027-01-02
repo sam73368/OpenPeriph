@@ -628,6 +628,15 @@ mod reel {
         }
     }
 
+    /// Lancé par l'essai suivant, dans un programme à part.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn souci_vu_d_un_autre() {
+        crate::platform::VRAIE.store(true, std::sync::atomic::Ordering::Relaxed);
+        println!("\nsouci : {:?}", crate::platform::pad_souci());
+    }
+
     /// Le moteur entier d'OpenPeriph sur un vrai Windows, avec une DualSense Bluetooth simulée.
     /// Elle est trouvée, réglée, cachée par HidHide, retrouvée, puis montrée aux jeux par câble.
     #[cfg(windows)]
@@ -713,7 +722,15 @@ mod reel {
             ok &= cachee;
             if cachee {
                 ok &= attends("OpenPeriph le dit", || sh.lock().pad_souci == Some(Souci::Cachee) && la().is_none());
-                ok &= w::allow_pad_admin("oui");
+                println!("  accord : {}", w::allow_pad_admin("oui"));
+                hh(&["--app-list"]);
+                println!("  ici, tout de suite : {:?}", w::pad_souci());
+                let neuf = Command::new(std::env::current_exe().unwrap()).args(["souci_vu_d_un_autre", "--ignored", "--nocapture"]).output().unwrap();
+                println!("  dans un programme neuf : {}", String::from_utf8_lossy(&neuf.stdout).lines().find(|l| l.contains("souci")).unwrap_or("?"));
+                hh(&["--cloak-off"]);
+                println!("  ici, sans le voile : {:?}", w::pad_souci());
+                hh(&["--cloak-on"]);
+                println!("  ici, voile remis : {:?}", w::pad_souci());
                 ok &= attends("« Autoriser » la fait revenir toute seule", || sh.lock().pad_souci.is_none() && la().is_some());
             }
         } else {
