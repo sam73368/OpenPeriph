@@ -35,6 +35,7 @@ struct Art {
     bureau: TextureHandle,
     carte: Sprite,
     graphique: Sprite,
+    manette: Sprite,
     ergo: Sprite,
     symetrique: Sprite,
     pave: Sprite,
@@ -99,6 +100,7 @@ fn art(ctx: &Context) -> std::sync::Arc<Art> {
         ailee: sprite("ailee", img!("ailee"), &[img!("ailee_lum0")], 2),
         bureau: sprite("bureau", img!("bureau"), &[], 0).base,
         carte: sprite("carte", img!("carte"), &[img!("carte_lum0"), img!("carte_lum1")], 6),
+        manette: sprite("manette", img!("manette"), &[img!("manette_lum0")], 1),
         graphique: sprite("graphique", img!("graphique"), &[img!("graphique_lum0"), img!("graphique_lum1")], 5),
         ergo: sprite("ergo", img!("ergo"), &[img!("ergo_lum0")], 2),
         symetrique: sprite("symetrique", img!("symetrique"), &[img!("symetrique_lum0")], 2),
@@ -539,6 +541,7 @@ fn drawn(p: &Painter, rect: Rect, v: &DevView, iso: bool) {
         (_, DeviceKind::Mousepad) => mat(p, rect, v),
         (_, DeviceKind::Motherboard) => board(p, rect, v),
         (_, DeviceKind::Gpu) => gpu(p, rect, v),
+        (_, DeviceKind::Gamepad) => pad(p, rect, v),
         (_, DeviceKind::Speaker) => speaker(p, rect, v, None),
         (_, DeviceKind::Microphone) => micro(p, rect, v),
         (Layout::Grid { rows, cols }, _) => grid(p, rect, v, rows, cols),
@@ -562,6 +565,7 @@ pub fn aspect(v: &DevView) -> f32 {
         (_, DeviceKind::Mousepad) => formes::mat(&v.desc.name),
         (_, DeviceKind::Motherboard) => BOARD_ASPECT,
         (_, DeviceKind::Gpu) => GPU_ASPECT,
+        (_, DeviceKind::Gamepad) => PAD_ASPECT,
         (_, DeviceKind::Speaker) if formes::soundbar(&v.desc.name) => BAR_ASPECT,
         (_, DeviceKind::Speaker) => PAIR_ASPECT,
         (_, DeviceKind::Microphone) => MIC_ASPECT,
@@ -826,6 +830,105 @@ fn board(p: &Painter, rect: Rect, v: &DevView) {
     sprite(p, fit(rect, BOARD_ASPECT), &art(p.ctx()).carte, &colors);
 }
 
+/// Couleur vraiment montrée par la barre : un mod ou la batterie peut la changer.
+fn pad(p: &Painter, rect: Rect, v: &DevView) {
+    let (r, live) = (fit(rect, PAD_ASPECT), crate::manette::service::vue(&v.desc.key));
+    let dark = at(v, 0) == Rgb::BLACK;
+    let c = live.as_ref().filter(|_| !dark).map_or(at(v, 0), |l| l.couleur);
+    pad_body(p, r, c, live.map_or(0, |l| l.voyants));
+}
+
+fn pad_body(p: &Painter, r: Rect, c: Rgb, players: u8) {
+    let a = art(p.ctx());
+    let k = r.width() / 1120.0;
+    // La barre éclaire aussi la table, de chaque côté du pavé.
+    p.image(a.blob.id(), Rect::from_center_size(r.min + vec2(560.0, 190.0) * k, vec2(760.0, 420.0) * k), FULL, add(c, 0.16));
+    sprite(p, r, &a.manette, &[c]);
+    for i in (0..5).filter(|i| players >> i & 1 != 0) {
+        let o = r.min + vec2(523.5 + i as f32 * 18.2, 314.0) * k;
+        p.image(a.blob.id(), Rect::from_center_size(o, Vec2::splat(44.0 * k)), FULL, Color32::from_white_alpha(70));
+        p.circle_filled(o, 4.2 * k, Color32::WHITE);
+    }
+}
+
+/// La manette en direct : boutons enfoncés, sticks, doigts et gâchettes.
+pub fn pad_live(p: &Painter, r: Rect, v: &crate::manette::lien::Vue, effets: &[crate::manette::gachettes::Effet; 2]) {
+    use crate::manette::entree::{self, Bouton::*};
+    pad_body(p, r, v.couleur, v.voyants);
+    let k = r.width() / 1120.0;
+    let o = |x: f32, y: f32| r.min + vec2(x, y) * k;
+    let held = entree::lire(&v.etat);
+    let on = |b: entree::Bouton| held & b.mask() != 0;
+    let hot = accent();
+    // Symboles des quatre boutons, puis leur lueur.
+    for (b, x, y) in [(Triangle, 865.5, 183.0), (Rond, 926.0, 242.0), (Croix, 865.5, 302.0), (Carre, 806.0, 242.0)] {
+        let c = o(x, y);
+        if on(b) {
+            p.circle_filled(c, 27.0 * k, hot);
+        }
+        let s = Stroke::new((2.6 * k).max(1.0), if on(b) { on_accent() } else { Color32::from_gray(150) });
+        let q = 10.5 * k;
+        match b {
+            Croix => {
+                p.line_segment([c + vec2(-q, -q) * 0.85, c + vec2(q, q) * 0.85], s);
+                p.line_segment([c + vec2(-q, q) * 0.85, c + vec2(q, -q) * 0.85], s);
+            }
+            Rond => {
+                p.circle_stroke(c, q, s);
+            }
+            Carre => {
+                p.rect_stroke(Rect::from_center_size(c, Vec2::splat(q * 1.8)), 1, s, StrokeKind::Middle);
+            }
+            _ => {
+                p.add(Shape::closed_line(vec![c + vec2(0.0, -q * 1.05), c + vec2(q, q * 0.72), c + vec2(-q, q * 0.72)], s));
+            }
+        }
+    }
+    for (b, x, y, w, h) in [
+        (Haut, 253.5, 204.0, 32.0, 32.0), (Bas, 253.5, 281.0, 32.0, 32.0), (Gauche, 215.0, 243.0, 32.0, 32.0), (Droite, 292.0, 243.0, 32.0, 32.0),
+        (Create, 367.5, 156.0, 14.0, 28.0), (Options, 752.5, 156.0, 14.0, 28.0), (Ps, 560.0, 407.0, 34.0, 34.0), (Micro, 560.0, 442.0, 32.0, 10.0),
+        (L1, 270.0, 112.0, 150.0, 34.0), (R1, 850.0, 112.0, 150.0, 34.0),
+    ] {
+        if on(b) {
+            p.rect_filled(Rect::from_center_size(o(x, y), vec2(w, h) * k), (w.min(h) * 0.45 * k) as u8, hot);
+        }
+    }
+    // Sticks : le rond suit le pouce.
+    for (i, x, b) in [(0usize, 403.5, L3), (2, 716.5, R3)] {
+        let c = o(x, 386.0);
+        let d = vec2(v.etat[i] as f32 - 128.0, v.etat[i + 1] as f32 - 128.0) / 128.0;
+        let moved = d.length() > 0.08;
+        if moved || on(b) {
+            p.circle_stroke(c, 62.0 * k, Stroke::new(2.0, hot.gamma_multiply(0.5)));
+        }
+        p.circle_filled(c + d * 34.0 * k, 13.0 * k, if on(b) { Color32::WHITE } else if moved { hot } else { Color32::from_gray(90) });
+    }
+    // Pavé : chaque doigt.
+    let t = Rect::from_min_max(o(408.0, 130.0), o(722.0, 292.0));
+    if held & (PaveClicGauche.mask() | PaveClicCentre.mask() | PaveClicDroite.mask() | DeuxDoigtsClic.mask()) != 0 {
+        p.rect_stroke(t, 6, Stroke::new(2.0, hot), StrokeKind::Inside);
+    }
+    for (_, x, y) in (0..2).filter_map(|i| entree::doigt(&v.etat, i)) {
+        let c = t.min + vec2(x as f32 / entree::TOUCH_W as f32, y as f32 / entree::TOUCH_H as f32).clamp(Vec2::ZERO, Vec2::splat(1.0)) * t.size();
+        p.circle_filled(c, 16.0 * k, hot.gamma_multiply(0.35));
+        p.circle_filled(c, 7.0 * k, hot);
+    }
+    // Gâchettes : une barre de chaque côté, avec la zone dure en clair.
+    for (i, x) in [(0usize, 40.0), (1, 1080.0)] {
+        let b = Rect::from_center_size(o(x, 250.0), vec2(16.0, 300.0) * k);
+        p.rect_filled(b, 6, Color32::from_black_alpha(120));
+        for (n, f) in effets[i].curve().iter().enumerate().filter(|f| *f.1 > 0) {
+            let y = b.top() + b.height() * n as f32 / 10.0;
+            p.rect_filled(Rect::from_min_size(pos2(b.left(), y), vec2(b.width(), b.height() / 10.0 - 1.0)), 2, hot.gamma_multiply(0.10 + *f as f32 * 0.04));
+        }
+        let pull = v.etat[4 + i] as f32 / 255.0;
+        if pull > 0.0 {
+            p.rect_filled(Rect::from_min_size(b.min, vec2(b.width(), b.height() * pull)), 6, hot);
+        }
+        p.text(pos2(b.center().x, b.bottom() + 16.0 * k), Align2::CENTER_CENTER, ["L2", "R2"][i], semi((18.0 * k).max(11.0)), DIM);
+    }
+}
+
 /// Carte graphique : trois segments sur la tranche et deux traits. Une seule lumière les allume tous.
 fn gpu(p: &Painter, rect: Rect, v: &DevView) {
     let n = v.desc.leds.len().max(1);
@@ -836,6 +939,7 @@ const MOUSE_ASPECT: f32 = 0.72;
 const HEADSET_ASPECT: f32 = 0.98;
 const BOARD_ASPECT: f32 = 400.0 / 474.0;
 const GPU_ASPECT: f32 = 1160.0 / 540.0;
+pub const PAD_ASPECT: f32 = 1120.0 / 777.0;
 const MIC_ASPECT: f32 = 560.0 / 860.0;
 const PAIR_ASPECT: f32 = 1080.0 / 782.0;
 const BAR_ASPECT: f32 = 1200.0 / 280.0;
@@ -1038,8 +1142,13 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
     }
     // Seulement des appareils sans dessin à eux : on montre le premier.
     let (sp, mic) = (find(DeviceKind::Speaker), find(DeviceKind::Microphone));
-    let card = find(DeviceKind::Gpu);
-    if [kb, ms, hs, mt, sp, mic, card, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
+    let (card, pad) = (find(DeviceKind::Gpu), find(DeviceKind::Gamepad));
+    let lone = pad.filter(|_| devs.iter().all(|d| matches!(d.desc.kind, DeviceKind::Gamepad | DeviceKind::Lamp | DeviceKind::Other)));
+    if let Some(v) = lone {
+        let r = fit(rect.shrink(36.0), aspect(v));
+        device(ui, r, v, iso);
+        out.push((index(v), r));
+    } else if [kb, ms, hs, mt, sp, mic, card, pad, find(DeviceKind::Motherboard)].iter().all(Option::is_none) {
         if let Some(v) = find(DeviceKind::Other) {
             let r = fit(rect.shrink(36.0), aspect(v));
             device(ui, r, v, iso);
@@ -1063,7 +1172,8 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         out.push((index(v), r));
     }
     // Avec des enceintes ou un micro, le fond du bureau se partage entre tous.
-    let back = sp.is_some() || mic.is_some() || card.is_some();
+    let pad = pad.filter(|_| lone.is_none());
+    let back = sp.is_some() || mic.is_some() || card.is_some() || pad.is_some();
     if back {
         let split = sp.filter(|v| !pictured(v) && !formes::soundbar(&v.desc.name));
         let mut row: Vec<(&DevView, Option<bool>, f32)> = vec![];
@@ -1072,6 +1182,7 @@ fn place(ui: &Ui, p: &Painter, area: Rect, devs: &[DevView], iso: bool) -> Vec<(
         row.extend(hs.map(|v| (v, None, aspect(v) * 0.95)));
         row.extend(find(DeviceKind::Motherboard).map(|v| (v, None, aspect(v) * 0.86)));
         row.extend(card.map(|v| (v, None, aspect(v) * 0.6)));
+        row.extend(pad.map(|v| (v, None, aspect(v) * 0.66)));
         row.extend(mic.map(|v| (v, None, aspect(v) * 0.92)));
         row.extend(split.map(|v| (v, Some(true), PAIR_ASPECT / 2.0 * 0.86)));
         // Les boutons en haut à gauche gardent leur place.

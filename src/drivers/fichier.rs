@@ -529,7 +529,7 @@ mod tests {
 
     fn ouvre(e: &Entry, s: Sim) -> Res<Box<dyn Device>> {
         let s = RefCell::new(Some(s));
-        let c = Ctx {
+        let c = Ctx { path: "", nth: 0,
             vid: e.vid,
             pid: e.pid.unwrap(),
             product: "",

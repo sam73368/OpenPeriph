@@ -41,6 +41,9 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Clavier :** couleur de chaque touche, voyants Verr. Maj et micro coupé.
 - **Écran OLED (Apex) :** heure, état du PC, musique en cours, spectre, profil, texte ou image.
 - **Souris :** DPI, tes propres paliers sur le bouton de DPI, petites lumières du côté, fréquence, et boutons enregistrés dans la mémoire de la souris (avec copie de sécurité).
+- **Manette PlayStation 5 (DualSense et Edge), par câble ou en Bluetooth :** barre lumineuse synchronisée avec tout le bureau, voyants de joueur et du micro,
+  gâchettes adaptatives (8 effets réglables), vibrations tirées du son du jeu, boutons changés en touches, clics ou commandes, pavé tactile en souris,
+  visée au gyroscope, batterie, mods DSX, et réglages différents par jeu. Pas encore essayé sur une vraie manette.
 - **Loupe :** Ctrl + molette agrandit la photo du clavier pour peindre une touche ou changer son rôle.
 - **Carte mère Gigabyte :** reconnue par son modèle exact, avec ses vraies zones RGB Fusion 2 (361 modèles).
 - **Carte graphique NVIDIA :** lumières de 339 modèles ASUS, Colorful, EVGA, Gainward, Gigabyte, MSI, Palit, PNY et ZOTAC, reconnues par leurs identifiants exacts. Pas encore essayé sur une vraie carte.
@@ -87,6 +90,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 | SteelSeries Arctis 5 | gauche et droite | égaliseur 5 bandes, retour de voix |
 | SteelSeries QcK Prism | 2 zones | |
 | Logitech G : 11 souris vérifiées, plus tout modèle qui suit le protocole HID++ 2.0, par câble ou récepteur | par zone ou par touche | DPI, fréquence, boutons |
+| Manettes PlayStation DualSense et DualSense Edge | barre lumineuse et voyants | gâchettes, vibrations, boutons, pavé, gyroscope |
 | Cartes mères Gigabyte (puces 048D:8297 et 048D:5702) | zones de chaque modèle | |
 | Cartes graphiques NVIDIA, 339 modèles de 9 marques | 1 ou 5 zones | |
 | Razer Chroma (177 modèles, dont Goliathus et Firefly) | par lumière | DPI de 52 souris, fréquence de la plupart |
@@ -161,7 +165,7 @@ lumières des écrans et des portables d'autres marques.
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.20.0 && git push origin v1.20.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.21.0 && git push origin v1.21.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -227,7 +231,8 @@ src/
   tray.rs            icône près de l'horloge
   drivers/           logitech.rs, steelseries.rs, gigabyte.rs, gpu/, razer/, lamparray.rs (norme),
                      fichier.rs (pilotes par fichier), reseau.rs (WLED, Hue, Govee)
-  platform/          win.rs, materiel.rs et lire.rs (Windows), other.rs (développement sous Linux)
+  manette/           DualSense : messages, gâchettes, vibrations, boutons, gyroscope, mods DSX
+  platform/          win.rs, materiel.rs, manette.rs et lire.rs (Windows), other.rs (développement sous Linux)
   ui/                mod.rs, barre.rs (navigation), bureau.rs (accueil et ambiances), appareil.rs (page d'un appareil), catalogue.rs, recherche.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
                      reseau.rs, draw.rs, widgets.rs
 pilotes/             un fichier par marque, et exemple.txt
@@ -252,5 +257,7 @@ qui s'appuie sur [OpenRazer](https://openrazer.github.io), et de
 [Linux-Arctis-Manager](https://github.com/elegos/Linux-Arctis-Manager) (GPL-3.0) et openSteel (MIT).
 Images des appareils : rendus 3D originaux (`assets/rendu`).
 Webcams : [cameractrls](https://github.com/soyersoyer/cameractrls) (GPL-3.0), lente, open-360-link et meet4k. Son par application : [EarTrumpet](https://github.com/File-New-Project/EarTrumpet) (MIT).
+Manette : port en Rust de [ZerkSense5](https://github.com/florinp93/ZerkSense5) (florinp93, MIT, texte dans `assets/ZerkSense5-LICENCE.txt`),
+qui s'appuie sur [DS5Dongle](https://github.com/awalol/DS5Dongle) (awalol).
 Carte mère : pilote OpenRGB de jackun et megadjc. Cartes graphiques : pilotes et accès NVAPI d'OpenRGB. Écran OLED : protocole documenté par apex-tux.
 Polices : Bricolage Grotesque, Inter et JetBrains Mono (OFL 1.1). Icônes : Lucide (ISC).

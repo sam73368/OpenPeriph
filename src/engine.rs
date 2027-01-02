@@ -427,6 +427,7 @@ pub fn desk(kind: DeviceKind) -> [f32; 4] {
         DeviceKind::Headset => [0.12, 0.2, 0.22, 0.25],
         DeviceKind::Motherboard => [0.45, 0.0, 0.17, 0.48],
         DeviceKind::Gpu => [0.36, 0.05, 0.28, 0.35],
+        DeviceKind::Gamepad => [0.42, 0.70, 0.2, 0.28],
         DeviceKind::Speaker => [0.0, 0.0, 0.67, 0.45],
         DeviceKind::Microphone => [0.48, 0.05, 0.08, 0.4],
         DeviceKind::Lamp | DeviceKind::Other => [0.0, 0.0, 1.0, 1.0],
@@ -702,6 +703,7 @@ impl Engine {
         go("raccourcis", hotkey_loop);
         go("morceau", playing_loop);
         go("touches", keys_loop);
+        go("manette", crate::manette::service::run);
         go("signaux", signal_loop);
         go("alertes", flash_loop);
         go("veille", power_loop);

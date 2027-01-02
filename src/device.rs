@@ -15,6 +15,8 @@ pub enum DeviceKind {
     Motherboard,
     /// Carte graphique.
     Gpu,
+    /// Manette de jeu.
+    Gamepad,
     /// Enceintes ou barre de son.
     Speaker,
     Microphone,

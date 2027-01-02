@@ -247,7 +247,7 @@ const GREEN: Rgb = Rgb::new(20, 255, 60);
 const AMBER: Rgb = Rgb::new(255, 150, 0);
 const BLUE: Rgb = Rgb::new(30, 110, 255);
 const GOLD: Rgb = Rgb::new(255, 190, 40);
-const AROUND: [DeviceKind; 5] = [DeviceKind::Headset, DeviceKind::Mouse, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Gpu];
+const AROUND: [DeviceKind; 6] = [DeviceKind::Gamepad, DeviceKind::Headset, DeviceKind::Mouse, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Gpu];
 
 /// Ce dont on se souvient d'un message à l'autre, pour repérer ce qui vient de changer.
 #[derive(Default, Debug)]

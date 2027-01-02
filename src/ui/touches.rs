@@ -17,6 +17,8 @@ pub enum Cap {
     Target(usize),
     Step(usize),
     Record(usize),
+    /// Touche envoyée par un bouton de la manette.
+    Pad(usize),
     /// Raccourci d'une commande.
     Hot(HotAction),
 }
@@ -154,7 +156,7 @@ impl App {
     }
 
     /// Bouton qui relève une touche. Retourne vrai s'il vient d'être cliqué.
-    fn key_button(&mut self, ui: &mut Ui, s: &mut State, c: Cap, mods: u32, vk: u16) {
+    pub(super) fn key_button(&mut self, ui: &mut Ui, s: &mut State, c: Cap, mods: u32, vk: u16) {
         let busy = self.cap == Some(c);
         let t = if busy { "Appuie sur la touche…".to_string() } else { key_label(mods, vk) };
         if ui.button(RichText::new(t).color(if busy { WARN } else { TEXT }).font(semi(14.5))).on_hover_text("Cliquer, puis appuyer sur la touche").clicked() {
@@ -162,7 +164,7 @@ impl App {
         }
     }
 
-    fn extra_menu(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, vk: &mut u16) {
+    pub(super) fn extra_menu(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, vk: &mut u16) {
         ComboBox::from_id_salt(id).selected_text("Autres touches").width(150.0).show_ui(ui, |ui| {
             for v in EXTRA {
                 if ui.selectable_label(*vk == v, vk_name(v as u32)).clicked() {
@@ -203,6 +205,7 @@ impl App {
                     return;
                 }
             }
+            Cap::Pad(i) => manette::assign(s, i, mods, vk),
             Cap::Record(_) => {}
         }
         self.stop_capture(s);
@@ -363,7 +366,8 @@ impl App {
         }
     }
 
-    pub(super) fn macros(&mut self, ui: &mut Ui, s: &mut State) {
+    /// Relevé d'une touche : à appeler au début des pages qui en demandent une.
+    pub(super) fn take_capture(&mut self, s: &mut State) {
         if self.cap.is_some() && !s.capture {
             self.cap = None; // la fenêtre a perdu le premier plan
         }
@@ -371,6 +375,10 @@ impl App {
         if let (Some(c), Some((mods, vk))) = (self.cap.filter(|c| !matches!(c, Cap::Record(_))), combo(&s.captured)) {
             self.assign(s, c, mods, vk);
         }
+    }
+
+    pub(super) fn macros(&mut self, ui: &mut Ui, s: &mut State) {
+        self.take_capture(s);
         if !ui.input(|i| i.focused) {
             s.keys_down.clear();
             if s.capture {

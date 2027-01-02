@@ -17,6 +17,7 @@ const KEYBOARD: &[Tab] = &[(Page::Keyboard, "Couleurs"), (Page::Keys, "Touches e
 const KEYBOARD_SCREEN: &[Tab] = &[(Page::Keyboard, "Couleurs"), (Page::Keys, "Touches et macros"), (Page::Oled, "Petit écran"), (Page::Info, "Fiche et photo")];
 const MOUSE: &[Tab] = &[(Page::Mouse, "Sensibilité et boutons"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
 const HEADSET: &[Tab] = &[(Page::Headset, "Son"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
+const PAD: &[Tab] = &[(Page::Pad, "En direct"), (Page::Triggers, "Gâchettes et vibrations"), (Page::PadKeys, "Boutons et gyroscope"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
 const OTHER: &[Tab] = &[(Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
 
 /// Onglets d'un appareil. Le premier est celui qui s'ouvre au clic.
@@ -26,6 +27,7 @@ pub fn tabs_of(kind: DeviceKind, screen: bool) -> &'static [Tab] {
         DeviceKind::Keyboard => KEYBOARD,
         DeviceKind::Mouse => MOUSE,
         DeviceKind::Headset => HEADSET,
+        DeviceKind::Gamepad => PAD,
         DeviceKind::Lamp => NONE,
         _ => OTHER,
     }
@@ -37,6 +39,7 @@ fn kind_of(p: Page) -> Option<DeviceKind> {
         Page::Keyboard | Page::Keys | Page::Oled => Some(DeviceKind::Keyboard),
         Page::Mouse => Some(DeviceKind::Mouse),
         Page::Headset => Some(DeviceKind::Headset),
+        Page::Pad | Page::Triggers | Page::PadKeys => Some(DeviceKind::Gamepad),
         _ => None,
     }
 }
@@ -49,6 +52,7 @@ pub(super) fn kind_name(k: DeviceKind) -> &'static str {
         DeviceKind::Mousepad => "Tapis",
         DeviceKind::Motherboard => "Carte mère",
         DeviceKind::Gpu => "Carte graphique",
+        DeviceKind::Gamepad => "Manette",
         DeviceKind::Speaker => "Enceintes",
         DeviceKind::Microphone => "Micro",
         DeviceKind::Lamp => "Lampe",
@@ -67,7 +71,7 @@ pub(super) fn short(v: &DevView) -> &str {
 impl App {
     /// Pages qui appartiennent toujours à un appareil, et celles qu'on a ouvertes depuis lui.
     pub(super) fn in_device(&self) -> bool {
-        matches!(self.page, Page::Keyboard | Page::Oled | Page::Mouse | Page::Colors | Page::Info | Page::Headset | Page::Camera | Page::Screens | Page::Net) || self.hub && self.page == Page::Keys
+        matches!(self.page, Page::Keyboard | Page::Oled | Page::Mouse | Page::Colors | Page::Info | Page::Headset | Page::Pad | Page::Triggers | Page::PadKeys | Page::Camera | Page::Screens | Page::Net) || self.hub && self.page == Page::Keys
     }
 
     /// Webcam, écrans et maison : sur le bureau, mais sans fiche d'appareil.
@@ -695,7 +699,7 @@ mod tests {
         let has = |k, s, p| tabs_of(k, s).iter().any(|t| t.0 == p);
         assert!(has(DeviceKind::Keyboard, true, Page::Keys) && has(DeviceKind::Keyboard, true, Page::Oled) && !has(DeviceKind::Keyboard, false, Page::Oled));
         assert!(has(DeviceKind::Headset, false, Page::Headset) && has(DeviceKind::Mouse, false, Page::Mouse));
-        for k in [DeviceKind::Mouse, DeviceKind::Headset, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Gpu, DeviceKind::Speaker, DeviceKind::Microphone, DeviceKind::Other] {
+        for k in [DeviceKind::Mouse, DeviceKind::Headset, DeviceKind::Mousepad, DeviceKind::Motherboard, DeviceKind::Gpu, DeviceKind::Gamepad, DeviceKind::Speaker, DeviceKind::Microphone, DeviceKind::Other] {
             assert!(has(k, false, Page::Colors) && has(k, false, Page::Info));
         }
     }

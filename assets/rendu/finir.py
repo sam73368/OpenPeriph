@@ -5,7 +5,7 @@ from PIL import Image
 src, dst = sys.argv[1:3]
 def bord(n, part=.07):
     d = np.clip(np.minimum(np.arange(n), n - 1 - np.arange(n)) / (n * part), 0, 1); return d * d * (3 - 2 * d)
-for n in ['ailee', 'ergo', 'symetrique', 'pave', 'ajouree', 'anneau', 'arceau', 'chat', 'micro', 'enceintes', 'barre', 'graphique']:
+for n in ['ailee', 'ergo', 'symetrique', 'pave', 'ajouree', 'anneau', 'arceau', 'chat', 'micro', 'enceintes', 'barre', 'graphique', 'manette']:
     if not os.path.exists(f'{src}/{n}.png'): continue
     a = np.asarray(Image.open(f'{src}/{n}.png').convert('RGBA')).astype(float)
     w = a.shape[1]

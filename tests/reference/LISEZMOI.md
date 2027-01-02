@@ -15,3 +15,6 @@ Dans `gpu.txt`, chaque ligne est `w adresse registre valeur`, avec `-` quand les
 Format : `= appareil`, `# étape`, puis `w` (écriture) ou `f` (« feature »), taille, octets sans les zéros de fin.
 
 `faux-pont-*.cle` et `.cert` : clés sans valeur, créées pour le faux pont Hue des tests.
+
+`dualsense.txt` vient du vrai code de ZerkSense5 (`outils/banc_dualsense`) : gâchettes (`g`), mods DSX (`d`), messages
+Bluetooth (`b`, `v`), boutons (`l`), vibrations tirées du son (`h`) et gyroscope (`y`).

@@ -12,6 +12,7 @@ pub mod steelseries;
 
 use crate::device::{Device, Res};
 use crate::guard::{self, Guard, Rules, Way};
+use crate::manette::SONY;
 use crate::transport::{Hid, Sim, Transport};
 use std::collections::{HashMap, HashSet};
 
@@ -22,6 +23,10 @@ pub struct Ctx<'a> {
     /// Nom que l'appareil se donne.
     pub product: &'a str,
     pub descriptor: Option<Vec<u8>>,
+    /// Chemin de l'appareil dans le système ; vide pour un faux canal.
+    pub path: &'a str,
+    /// Combien d'appareils du même modèle sont déjà ouverts.
+    pub nth: usize,
     /// Ouvre le canal, toujours derrière le garde-fou.
     pub transport: &'a dyn Fn(Rules) -> Res<Box<dyn Transport>>,
     /// Ouvre l'autre canal du même appareil : celui qui accepte ce message.
@@ -98,6 +103,7 @@ pub fn catalog() -> Vec<Entry> {
     let mut v = steelseries::catalog();
     v.extend(razer::catalog());
     v.extend(gigabyte::catalog());
+    v.extend(crate::manette::pilote::catalog());
     v.extend(fichier::catalog());
     v.extend(logitech::catalog());
     v.extend(lamparray::catalog());
@@ -228,13 +234,14 @@ fn detect_usb(catalog: &[Entry], permit: &dyn Fn(u16, u16) -> Permit) -> Found {
         });
         let Some(e) = entry else { continue };
         let p = permit(id.0, id.1);
-        if p == Permit::Ignore || opened.contains(&id) {
+        // Deux manettes du même modèle peuvent servir ensemble.
+        if p == Permit::Ignore || opened.contains(&id) && id.0 != SONY {
             continue;
         }
         if p == Permit::Look {
             let c = d.open_device(&api).map_err(|x| x.to_string()).and_then(|h| {
                 let r = Hid(h).descriptor();
-                if e.page == lamparray::PAGE { lamparray::check(r) } else { check(&needs(e), r) }
+                if e.page == lamparray::PAGE { lamparray::check(r) } else if e.vid == SONY { crate::manette::pilote::check(r) } else { check(&needs(e), r) }
             });
             // Une norme a reconnu une interface sans rapport : rien à proposer.
             if e.pid.is_none() && c.is_err() {
@@ -248,7 +255,10 @@ fn detect_usb(catalog: &[Entry], permit: &dyn Fn(u16, u16) -> Permit) -> Found {
             }
             continue;
         }
+        let base_key = key(id.0, id.1);
         let ctx = Ctx {
+            path: d.path().to_str().unwrap_or("?"),
+            nth: f.devices.iter().filter(|x| base(&x.desc().key) == base_key).count(),
             vid: id.0,
             pid: id.1,
             product: d.product_string().unwrap_or("").trim(),
@@ -317,7 +327,7 @@ pub fn demo() -> Vec<Box<dyn Device>> {
 fn simulate(e: &Entry) -> Vec<Box<dyn Device>> {
     let Some(pid) = e.pid else { return vec![] };
     let open = |r: Rules| -> Res<Box<dyn Transport>> { Ok(Box::new(Guard::new(Box::new(Sim::silent()), r))) };
-    (e.open)(&Ctx { vid: e.vid, pid, product: &e.name, descriptor: None, transport: &open, second: &|_, _| None }).unwrap_or_default()
+    (e.open)(&Ctx { vid: e.vid, pid, product: &e.name, descriptor: None, path: "", nth: 0, transport: &open, second: &|_, _| None }).unwrap_or_default()
 }
 
 /// Fiche de chaque modèle pris en charge, ouverte sur un faux canal : rien ne touche au matériel.
@@ -352,6 +362,8 @@ pub fn detect_demo(permit: &dyn Fn(u16, u16) -> Permit) -> Found {
         if let Some(m) = gpu::CARDS.iter().find(|m| key(gpu::VID, m.dev) == id && (sub.is_empty() || key(m.sub.0, m.sub.1) == sub)) {
             f.cards.push(gpu::Card { name: m.name.split_once(' ').map_or(m.name, |x| x.1).into(), dev: m.dev, sub: m.sub });
             f.devices.push(gpu::simulated(m));
+        } else if let Some(m) = crate::manette::MODELES.iter().find(|m| key(SONY, m.0) == k) {
+            f.devices.push(crate::manette::pilote::simulated(m.0));
         } else if let Some(e) = catalog().iter().find(|e| e.pid.is_some_and(|p| key(e.vid, p) == k)) {
             f.devices.extend(simulate(e));
         }

@@ -14,3 +14,7 @@ sa déduction sur trois autres images. Un appareil est écarté si :
 `genere_gpu.py` écrit la table des cartes graphiques (`src/drivers/gpu/table.rs`) et `genere_cartes_meres.py` les zones
 des cartes mères Gigabyte (`src/drivers/gigabyte_zones.txt`), à partir d'une copie d'OpenRGB. `banc_gpu.cpp` branche les
 vrais contrôleurs d'OpenRGB sur un faux bus et note ce qu'ils écrivent.
+
+`banc_dualsense/` fait tourner le vrai code de ZerkSense5 avec .NET 8. Y copier, depuis `Core/`, StateData, Crc, Triggers,
+GyroAim, InputMapper, HapticsMixer, AudioHaptics, DsxServer, RumbleEngine et UsbDescriptors, plus un `Bt.cs` avec l'interface
+`IController` et la classe `StateRepeats` de DualSenseBt.cs, puis `dotnet run > tests/reference/dualsense.txt`.

@@ -222,7 +222,7 @@ pub fn simulated(n: u16) -> Sim {
 pub fn demo() -> Vec<Box<dyn Device>> {
     let s = std::cell::RefCell::new(Some(simulated(24)));
     let descriptor = s.borrow().as_ref().and_then(|s| s.descriptor.clone());
-    let c = Ctx {
+    let c = Ctx { path: "", nth: 0,
         vid: 0x1209,
         pid: 0x0059,
         product: "Anneau LampArray",

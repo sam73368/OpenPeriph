@@ -1067,7 +1067,7 @@ impl App {
         card(ui, |ui| {
             title(ui, "Logiciels en conflit");
             let c = &mut s.cfg.settings;
-            switch(ui, &mut c.warn_conflicts, "Avertir des logiciels en conflit", "SteelSeries GG, Razer Synapse, G HUB, RGB Fusion, OpenRGB, SignalRGB et d'autres.");
+            switch(ui, &mut c.warn_conflicts, "Avertir des logiciels en conflit", "SteelSeries GG, Razer Synapse, G HUB, RGB Fusion, OpenRGB, SignalRGB, DS4Windows, DSX et d'autres.");
             switch(ui, &mut c.close_conflicts, "Les fermer tout seul au démarrage", "Seulement dans les trois minutes après l'ouverture d'OpenPeriph, et sans droits d'administrateur. À éviter si tu fais des mises à jour d'appareils avec ces logiciels.");
         });
         card(ui, |ui| {
@@ -1113,7 +1113,7 @@ impl App {
             dim(
                 ui,
                 format!(
-                    "OpenPeriph {}. Logiciel libre sous licence GPL-3.0-or-later : gratuit, sans publicité et sans compte. Les protocoles viennent des projets OpenRGB, OpenRazer, libratbag, apex-tux, Linux-Arctis-Manager, cameractrls et EarTrumpet.",
+                    "OpenPeriph {}. Logiciel libre sous licence GPL-3.0-or-later : gratuit, sans publicité et sans compte. Les protocoles viennent des projets OpenRGB, OpenRazer, libratbag, apex-tux, Linux-Arctis-Manager, cameractrls, EarTrumpet et ZerkSense5 (manette, par florinp93).",
                     env!("CARGO_PKG_VERSION")
                 ),
             );

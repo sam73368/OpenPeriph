@@ -23,7 +23,7 @@ const fn app(name: &'static str, detect: &'static [&'static str], also: &'static
     App { name, detect, also, folder, vendors }
 }
 
-pub const APPS: [App; 13] = [
+pub const APPS: [App; 17] = [
     app("SteelSeries GG", &["steelseriesgg.exe", "steelseriesengine.exe", "steelseriesengine3.exe"], &["steelseriesggclient.exe"], "\\steelseries\\gg\\", &[0x1038]),
     app("Logitech G HUB", &["lghub.exe", "lghub_agent.exe"], &["lghub_system_tray.exe"], "", &[0x046D]),
     app(
@@ -44,6 +44,11 @@ pub const APPS: [App; 13] = [
     app("Roccat Swarm", &["roccat_swarm.exe"], &[], "", &[0x1E7D, 0x10F5]),
     // Même but qu'OpenPeriph, mêmes appareils.
     app("OpenMouse", &["openmouse.exe"], &[], "", &[]),
+    // Ils prennent la manette pour eux.
+    app("DS4Windows", &["ds4windows.exe"], &[], "", &[0x054C]),
+    app("DSX", &["dsx.exe", "dualsensex.exe"], &[], "", &[0x054C]),
+    app("DualSenseY", &["dualsensey.exe"], &[], "", &[0x054C]),
+    app("ZerkSense5", &["zerksense5.exe"], &[], "", &[0x054C]),
 ];
 
 impl App {

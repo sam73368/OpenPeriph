@@ -71,6 +71,15 @@ const FINDS: &[(Page, &str, &str)] = &[
     (Page::Mouse, "Lumières du côté", "dpi témoins led g502 allumées"),
     (Page::Mouse, "Fréquence d'interrogation", "hz polling"),
     (Page::Mouse, "Boutons et DPI enregistrés dans la souris", "mémoire g502"),
+    (Page::Pad, "Lumières de la manette", "ps5 dualsense barre led joueur"),
+    (Page::Pad, "Mods de jeux (DSX)", "dualsensex gâchettes adaptatives"),
+    (Page::Pad, "Laisser la manette au jeu", "ps5 pause"),
+    (Page::Triggers, "Adoucir les gâchettes", "adaptatives ps5 résistance l2 r2"),
+    (Page::Triggers, "Vibrations", "haptique manette ps5 rumble"),
+    (Page::Triggers, "Vibrer avec le son", "haptique basses musique jeu"),
+    (Page::PadKeys, "Boutons de la manette", "remapper reprogrammer ps5 dualsense"),
+    (Page::PadKeys, "Pavé tactile en souris", "touchpad ps5"),
+    (Page::PadKeys, "Viser au gyroscope", "gyro mouvement ps5"),
     (Page::Keyboard, "Pinceau", "peindre couleur touche"),
     (Page::Keyboard, "Peindre un groupe", "wasd flèches"),
     (Page::Keyboard, "Clavier avec une touche à gauche du Z", "iso azerty canadien"),
@@ -170,10 +179,11 @@ impl Snap {
         c.alerts.clone_from(&self.0.alerts);
         c.routines.clone_from(&self.0.routines);
         c.oled.clone_from(&self.0.oled);
+        c.pad.clone_from(&self.0.pad);
     }
 
     fn same(&self, c: &Config) -> bool {
-        self.0.profiles == c.profiles && self.0.active == c.active && self.0.effects == c.effects && self.0.macros == c.macros && self.0.alerts == c.alerts && self.0.routines == c.routines && self.0.oled == c.oled
+        self.0.profiles == c.profiles && self.0.active == c.active && self.0.effects == c.effects && self.0.macros == c.macros && self.0.alerts == c.alerts && self.0.routines == c.routines && self.0.oled == c.oled && self.0.pad == c.pad
     }
 }
 
@@ -324,6 +334,9 @@ impl App {
             Page::Oled => "oled heure image texte",
             Page::Mouse => "dpi sensibilité fréquence boutons g502",
             Page::Camera => "luminosité contraste zoom",
+            Page::Pad => "ps5 dualsense playstation batterie",
+            Page::Triggers => "ps5 adaptatives dualsense haptique",
+            Page::PadKeys => "ps5 remapper gyro touchpad",
             Page::Colors => "lumière tapis casque carte mère éteindre un seul",
             Page::Info => "photo image modèle logo pilote identifiant",
             Page::Net => "wled hue govee lampe",
@@ -527,7 +540,7 @@ mod tests {
     /// Un réglage renommé dans une page doit l'être aussi dans la recherche.
     #[test]
     fn chaque_reglage_cherche_existe() {
-        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs"), include_str!("souris.rs")].concat();
+        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs"), include_str!("souris.rs"), include_str!("manette.rs")].concat();
         for (p, name, _) in FINDS {
             let ok = src.lines().any(|l| l.contains(&format!("\"{name}\"")) && (l.contains("title(") || l.contains("switch(") || l.contains("setting(") || l.contains("for (")));
             assert!(ok, "« {name} » n'est plus dans la page {p:?}");

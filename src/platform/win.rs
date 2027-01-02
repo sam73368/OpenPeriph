@@ -1475,7 +1475,7 @@ fn push(v: &mut Vec<CamControl>, name: &'static str, min: i32, max: i32, step: i
 // ------------------------------------------------- Touches reprogrammées
 
 /// Marque nos propres frappes, pour ne jamais y réagir.
-const MARK: usize = 0x5052_4953;
+pub(super) const MARK: usize = 0x5052_4953;
 
 fn is_extended(vk: u16) -> bool {
     matches!(vk, 0x21..=0x28 | 0x2C | 0x2D | 0x2E | 0x5B..=0x5D | 0x6F | 0x90 | 0xA3 | 0xA5 | 0xA6..=0xB7)
@@ -1485,7 +1485,7 @@ fn send(list: &[INPUT]) {
     unsafe { SendInput(list, size_of::<INPUT>() as i32) };
 }
 
-fn key_input(vk: u16, down: bool) -> INPUT {
+pub(super) fn key_input(vk: u16, down: bool) -> INPUT {
     let mut f = KEYBD_EVENT_FLAGS(0);
     if !down {
         f |= KEYEVENTF_KEYUP;

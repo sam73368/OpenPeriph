@@ -22,6 +22,7 @@ mod keymap;
 mod lire;
 mod logiciels;
 mod macros;
+mod manette;
 mod media;
 mod modeles;
 mod menage;

@@ -59,6 +59,9 @@ pub struct Profile {
     pub devices: BTreeMap<String, DeviceCfg>,
     /// Égaliseur intégré du casque.
     pub sound: crate::device::Sound,
+    /// Réglages de manette propres à ce profil. Absents : ceux de tous les profils.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pad: Option<Box<crate::manette::Reglages>>,
 }
 
 impl Default for Profile {
@@ -71,6 +74,7 @@ impl Default for Profile {
             lighting: Lighting::default(),
             devices: BTreeMap::new(),
             sound: Default::default(),
+            pad: None,
         }
     }
 }
@@ -319,6 +323,10 @@ pub struct Config {
     pub macros: Vec<crate::macros::Macro>,
     /// Effets composés, gardés pour resservir dans n'importe quel profil.
     pub effects: Vec<SavedEffect>,
+    /// Réglages de manette de tous les profils qui n'ont pas les leurs.
+    pub pad: Box<crate::manette::Reglages>,
+    /// Écouter les mods faits pour DSX.
+    pub dsx: bool,
     /// Photos que l'utilisateur a prises de ses appareils.
     pub photos: BTreeMap<String, crate::photos::Photo>,
 }
@@ -352,6 +360,11 @@ impl SavedEffect {
 }
 
 impl Config {
+    /// Réglages de manette du profil `i`.
+    pub fn pad(&self, i: usize) -> &crate::manette::Reglages {
+        self.profiles.get(i).and_then(|p| p.pad.as_deref()).unwrap_or(&self.pad)
+    }
+
     /// Nom de profil libre : les macros et les routines s'y réfèrent, deux profils ne le partagent donc pas.
     pub fn free_name(&self, want: &str, skip: Option<usize>) -> String {
         let taken = |n: &str| self.profiles.iter().enumerate().any(|(i, p)| Some(i) != skip && p.name == n);
@@ -382,7 +395,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], photos: BTreeMap::new() }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], pad: Default::default(), dsx: true, photos: BTreeMap::new() }
     }
 }
 
@@ -434,6 +447,8 @@ impl Profile {
         // Un profil reçu ne doit pas s'activer tout seul ni changer les DPI de la souris.
         p.apps.clear();
         p.sound.on = false;
+        // Ni faire taper des touches à la manette.
+        p.pad.iter_mut().for_each(|r| r.liens.clear());
         p.devices.values_mut().for_each(|d| {
             (d.dpi, d.rate, d.step_button) = (None, None, None);
             d.steps.clear();
@@ -475,6 +490,8 @@ impl Config {
         self.effects.iter_mut().for_each(|e| e.lighting.fix());
         self.routines.iter_mut().for_each(crate::routines::Routine::fix);
         self.photos.values_mut().for_each(crate::photos::Photo::fix);
+        self.pad.fix();
+        self.profiles.iter_mut().filter_map(|p| p.pad.as_mut()).for_each(|p| p.fix());
         self.timer = self.timer.clamp(1, 600);
         self.oled.seconds = self.oled.seconds.clamp(3, 120);
         let n = &mut self.settings;

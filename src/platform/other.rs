@@ -431,3 +431,37 @@ pub fn recycle(_list: &[std::path::PathBuf]) -> Result<(), String> {
 pub fn uninstall(_line: &str) -> Result<(), String> {
     Err("disponible seulement sous Windows".into())
 }
+pub fn pad_send(_l: &[crate::manette::touches::Sortie]) {}
+pub fn foreground_pid() -> u32 {
+    0
+}
+pub fn pid_alive(_pid: u32) -> bool {
+    false
+}
+pub fn dsx_port_file(_port: u16) {}
+/// Un grave qui bat deux fois par seconde.
+pub fn listen_stereo(_pid: Option<u32>, run: &dyn Fn() -> bool, samples: &mut dyn FnMut(&[f32])) -> Result<(), String> {
+    let mut t = 0u32;
+    while run() {
+        let b: Vec<f32> = (0..480)
+            .flat_map(|i| {
+                let x = (t + i) as f32 / 48_000.0;
+                [(x * 377.0).sin() * 0.3 * (-(x * 2.0).fract() * 6.0).exp(); 2]
+            })
+            .collect();
+        t += 480;
+        samples(&b);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    Ok(())
+}
+pub fn pad_speaker(_path: &str, run: &dyn Fn() -> bool, fill: &mut dyn FnMut(&mut [[f32; 2]], f32) -> bool) -> Result<(), String> {
+    let mut b = [[0.0; 2]; 480];
+    while run() && fill(&mut b, 48_000.0) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    Ok(())
+}
+pub fn bluetooth_off(_adresse: u64) -> Result<(), String> {
+    Err("non disponible sur ce système".into())
+}

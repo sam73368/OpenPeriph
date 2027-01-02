@@ -16,6 +16,11 @@ pub use self::materiel::*;
 mod lire;
 #[cfg(windows)]
 pub use self::lire::read_screen;
+#[cfg(windows)]
+#[allow(non_snake_case, non_upper_case_globals)]
+mod manette;
+#[cfg(windows)]
+pub use self::manette::*;
 #[cfg(not(windows))]
 mod other;
 #[cfg(not(windows))]
