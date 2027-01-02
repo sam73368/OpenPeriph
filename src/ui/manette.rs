@@ -640,7 +640,7 @@ impl App {
                 Statut::Accord => (WARN, "Windows demande ton accord pour brancher la manette virtuelle.".into()),
                 Statut::Erreur(e) => (WARN, e),
             };
-            title(ui, "État");
+            title(ui, "Manette virtuelle");
             ui.add(Label::new(RichText::new(t).color(c)).wrap());
             ui.horizontal_wrapped(|ui| {
                 match virtuel::statut() {

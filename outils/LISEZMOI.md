@@ -18,3 +18,7 @@ vrais contrôleurs d'OpenRGB sur un faux bus et note ce qu'ils écrivent.
 `banc_dualsense/` fait tourner le vrai code de ZerkSense5 avec .NET 8. Y copier, depuis `Core/`, StateData, Crc, Triggers,
 GyroAim, InputMapper, HapticsMixer, AudioHaptics, DsxServer, RumbleEngine et UsbDescriptors, plus un `Bt.cs` avec l'interface
 `IController` et la classe `StateRepeats` de DualSenseBt.cs, puis `dotnet run > tests/reference/dualsense.txt`.
+
+`banc_usb/` fait de même avec son serveur USB/IP. Y copier UsbIpServer, UsbDescriptors, VirtualDualSense, VirtualDualShock4,
+VirtualXbox360, StateData et AudioBridge, plus un `Controller.cs` avec l'interface `IController` ; enlever les deux appels à
+`timeBeginPeriod` sous Linux. La première ligne du fichier de référence (`pc nom`) donne le nom de l'ordinateur du banc.

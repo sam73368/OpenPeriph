@@ -27,10 +27,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # Windows Server coupe le micro des programmes : on l'autorise, comme sur un PC.
+      - run: |
+          foreach ($r in "HKLM:", "HKCU:") { foreach ($k in "microphone", "microphone\NonPackaged") {
+            New-Item -Force "$r\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" | Out-Null
+            Set-ItemProperty "$r\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" Value Allow } }
       - run: cargo test --release --locked reel_windows -- --ignored --nocapture
-      # Un utilisateur ordinaire peut-il brancher sans la demande d'administrateur ?
+      # Un utilisateur ordinaire peut-il parler au pilote, sans la demande d'administrateur ?
       - if: always()
         run: |
-          runas /trustlevel:0x20000 "cmd /c `\"`\"C:\Program Files\USBip\usbip.exe`\" port > D:\simple.txt 2>&1 & whoami /groups >> D:\simple.txt`\""
-          Start-Sleep 5
-          Get-Content D:\simple.txt -ErrorAction SilentlyContinue | Select-Object -First 30
+          Set-Content D:\simple.cmd '"C:\Program Files\USBip\usbip.exe" port > D:\simple.txt 2>&1', 'echo code %errorlevel% >> D:\simple.txt', 'whoami /groups | findstr /i "S-1-16 S-1-5-32-544" >> D:\simple.txt'
+          runas /trustlevel:0x20000 D:\simple.cmd
+          Start-Sleep 6
+          Get-Content D:\simple.txt

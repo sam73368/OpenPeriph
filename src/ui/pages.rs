@@ -1113,7 +1113,7 @@ impl App {
             dim(
                 ui,
                 format!(
-                    "OpenPeriph {}. Logiciel libre sous licence GPL-3.0-or-later : gratuit, sans publicité et sans compte. Les protocoles viennent des projets OpenRGB, OpenRazer, libratbag, apex-tux, Linux-Arctis-Manager, cameractrls, EarTrumpet et ZerkSense5 (manette, par florinp93).",
+                    "OpenPeriph {}. Logiciel libre sous licence GPL-3.0-or-later : gratuit, sans publicité et sans compte. Les protocoles viennent des projets OpenRGB, OpenRazer, libratbag, apex-tux, Linux-Arctis-Manager, cameractrls, EarTrumpet et ZerkSense5 (manette, par florinp93). Son de la manette : Opus (Xiph.Org).",
                     env!("CARGO_PKG_VERSION")
                 ),
             );
