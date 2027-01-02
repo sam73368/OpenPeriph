@@ -536,6 +536,9 @@ impl eframe::App for App {
         let before = s.cfg.clone();
 
         self.shortcuts(&ctx, s);
+        if std::mem::take(&mut s.pad_relance) {
+            self.restart_on("Pad");
+        }
         let cur = s.current();
         let look = if s.cfg.settings.live_accent && s.lights_on { crate::ambiances::tint(&s.cfg.profiles[cur].lighting) } else { None };
         follow(&ctx, look);

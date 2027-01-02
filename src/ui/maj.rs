@@ -54,7 +54,12 @@ impl App {
     }
 
     fn restart(&mut self) {
-        match update::restart() {
+        self.restart_on("");
+    }
+
+    /// Se relance et rouvre la même page.
+    pub(super) fn restart_on(&mut self, page: &str) {
+        match update::restart(page) {
             Ok(()) => (self.quit)(),
             Err(e) => self.say(format!("Redémarrage impossible : {e}. Ferme OpenPeriph puis rouvre-le.")),
         }

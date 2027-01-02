@@ -289,15 +289,16 @@ impl App {
                 ui.add(Label::new(t).wrap());
                 ui.horizontal_wrapped(|ui| {
                     if k == Souci::Cachee {
-                        if primary(ui, "Autoriser OpenPeriph").on_hover_text("Windows va demander ton accord. Rien d'autre ne change dans HidHide.").clicked() {
+                        if primary(ui, "Autoriser OpenPeriph").on_hover_text("Windows va demander ton accord, puis OpenPeriph se relance. Rien d'autre ne change dans HidHide.").clicked() {
                             self.later.push(Box::new(|sh| {
                                 std::thread::spawn(move || {
                                     let r = crate::platform::allow_pad();
+                                    let again = r.is_ok() && encore_cachee();
                                     let mut s = sh.lock();
                                     if let Err(e) = r {
                                         s.note(e);
                                     }
-                                    s.want_rescan = true;
+                                    (s.want_rescan, s.pad_relance) = (true, again);
                                 });
                             }));
                             self.say("Windows te demande ton accord");
@@ -490,7 +491,9 @@ impl App {
                 let hide = montrer.is_none();
                 let id = montrer.or_else(|| service::trouver(&key).and_then(|m| m.instance.clone()));
                 let r = id.ok_or("Windows ne donne pas le nom de la manette".to_string()).and_then(|i| crate::platform::hide_pad(&i, hide).map(|_| i));
+                let again = hide && r.is_ok() && encore_cachee();
                 let mut s = sh.lock();
+                s.pad_relance = again;
                 match r {
                     Ok(i) => s.cfg.pad_cachee = if hide { i } else { String::new() },
                     Err(e) => {
@@ -661,6 +664,13 @@ impl App {
             }
         });
     }
+}
+
+/// HidHide décide une seule fois pour chaque programme ouvert. S'il ne connaissait pas encore
+/// OpenPeriph, la manette reste cachée jusqu'à ce qu'il se relance.
+fn encore_cachee() -> bool {
+    std::thread::sleep(Duration::from_millis(300));
+    crate::platform::pad_souci() == Some(Souci::Cachee)
 }
 
 /// Ce que les jeux voient en ce moment, en une phrase.

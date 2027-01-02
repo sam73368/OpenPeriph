@@ -187,10 +187,10 @@ pub fn clean() {
 }
 
 /// Lance le programme installé ; il attend que celui-ci soit fermé.
-pub fn restart() -> Result<(), String> {
+pub fn restart(page: &str) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // Sous Linux, « current_exe » suit le fichier renommé ; sous Windows, le nom reste le bon.
-    std::process::Command::new(exe).arg("--apres-maj").spawn().map(|_| ()).map_err(|e| e.to_string())
+    std::process::Command::new(exe).arg("--apres-maj").env("OPENPERIPH_PAGE", page).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

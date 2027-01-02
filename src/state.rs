@@ -280,6 +280,8 @@ pub struct State {
     pub visible: bool,
     /// Une manette PS5 est là, mais un autre logiciel la garde pour lui.
     pub pad_souci: Option<crate::manette::Souci>,
+    /// HidHide vient d'accepter OpenPeriph, mais seulement à son prochain démarrage.
+    pub pad_relance: bool,
     /// Jeu en cours, pour les réglages de la manette : nom du programme.
     pub pad_jeu: Option<String>,
     /// Jeu dont la page Manette montre les réglages. Rien : tous les jeux.

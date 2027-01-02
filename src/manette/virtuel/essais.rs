@@ -628,13 +628,39 @@ mod reel {
         }
     }
 
-    /// Lancé par l'essai suivant, dans un programme à part.
+    /// Lancé par l'essai suivant, dans un programme à part que HidHide connaît.
     #[cfg(windows)]
     #[test]
     #[ignore]
-    fn souci_vu_d_un_autre() {
-        crate::platform::VRAIE.store(true, std::sync::atomic::Ordering::Relaxed);
-        println!("\nsouci : {:?}", crate::platform::pad_souci());
+    fn apres_la_relance() {
+        use crate::platform as w;
+        w::VRAIE.store(true, std::sync::atomic::Ordering::Relaxed);
+        let sh = crate::state::Shared::new(Default::default());
+        let mut moteur = crate::engine::Engine::start(sh.clone());
+        let la = || sh.lock().devices.iter().any(|d| d.desc.kind == crate::device::DeviceKind::Gamepad);
+        let mut ok = attends("après l'accord et la relance, la manette est là", || la() && w::pad_souci().is_none());
+        // La manette virtuelle, commandée par la simulée, comme pendant un jeu.
+        sh.lock().cfg.pad.virtuelle = Mode::Auto;
+        ok &= attends("manette virtuelle branchée, mode automatique", || super::super::statut() == super::super::Statut::Branchee(Mode::DualSense));
+        let jeu = || {
+            let api = hidapi::HidApi::new().ok()?;
+            let r = api.device_list().find(|d| d.vendor_id() == 0x054C && d.path().to_string_lossy().to_lowercase().contains("mi_03")).and_then(|d| d.open_device(&api).ok());
+            r
+        };
+        ok &= attends("le jeu voit la DualSense par câble", || jeu().is_some());
+        if let Some(d) = jeu() {
+            ok &= attends("le jeu reçoit le bouton croix", || {
+                let mut r = [0u8; 64];
+                d.read_timeout(&mut r, 100).is_ok_and(|n| n == 64) && r[8] & 0x20 != 0
+            });
+            let mut m = message();
+            (m[1 + 44], m[1 + 45], m[1 + 46]) = (70, 80, 90);
+            println!("  écriture du jeu : {:?}", d.write(&m));
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        println!("  {}", sh.lock().log.iter().cloned().collect::<Vec<_>>().join(" | "));
+        moteur.stop();
+        assert!(ok);
     }
 
     /// Le moteur entier d'OpenPeriph sur un vrai Windows, avec une DualSense Bluetooth simulée.
@@ -722,43 +748,21 @@ mod reel {
             ok &= cachee;
             if cachee {
                 ok &= attends("OpenPeriph le dit", || sh.lock().pad_souci == Some(Souci::Cachee) && la().is_none());
-                println!("  accord : {}", w::allow_pad_admin("oui"));
-                hh(&["--app-list"]);
-                println!("  ici, tout de suite : {:?}", w::pad_souci());
-                let neuf = Command::new(std::env::current_exe().unwrap()).args(["souci_vu_d_un_autre", "--ignored", "--nocapture"]).output().unwrap();
-                println!("  dans un programme neuf : {}", String::from_utf8_lossy(&neuf.stdout).lines().find(|l| l.contains("souci")).unwrap_or("?"));
-                hh(&["--cloak-off"]);
-                println!("  ici, sans le voile : {:?}", w::pad_souci());
-                hh(&["--cloak-on"]);
-                println!("  ici, voile remis : {:?}", w::pad_souci());
-                ok &= attends("« Autoriser » la fait revenir toute seule", || sh.lock().pad_souci.is_none() && la().is_some());
+                ok &= w::allow_pad_admin("oui");
+                // HidHide décide une fois pour toutes par programme : il faut se relancer.
+                println!("  ici, après l'accord : {:?}", w::pad_souci());
             }
         } else {
             println!("  – HidHide non vérifié ici");
         }
 
-        // La manette virtuelle, commandée par la simulée, comme pendant un jeu.
-        sh.lock().cfg.pad.virtuelle = Mode::Auto;
-        ok &= attends("manette virtuelle branchée, mode automatique", || super::super::statut() == super::super::Statut::Branchee(Mode::DualSense));
-        let jeu = || {
-            let api = hidapi::HidApi::new().ok()?;
-            let r = api.device_list().find(|d| d.vendor_id() == 0x054C && d.path().to_string_lossy().to_lowercase().contains("mi_03")).and_then(|d| d.open_device(&api).ok());
-            r
-        };
-        ok &= attends("le jeu voit la DualSense par câble", || jeu().is_some());
-        if let Some(d) = jeu() {
-            ok &= attends("le jeu reçoit le bouton croix", || {
-                let mut r = [0u8; 64];
-                d.read_timeout(&mut r, 100).is_ok_and(|n| n == 64) && r[8] & 0x20 != 0
-            });
-            sf.recu.lock().unwrap().clear();
-            let mut m = message();
-            (m[1 + 44], m[1 + 45], m[1 + 46]) = (70, 80, 90);
-            println!("  écriture du jeu : {:?}", d.write(&m));
-            ok &= attends("la couleur du jeu arrive à la manette sans fil", || vu(&|p| p[0] == 0x31 && p[4] & 4 != 0 && p[47..50] == [70, 80, 90]));
-        }
-        println!("  {}", sh.lock().log.iter().cloned().collect::<Vec<_>>().join(" | "));
         moteur.stop();
+        sf.recu.lock().unwrap().clear();
+        // OpenPeriph se relance, et tout recommence dans un programme neuf.
+        let neuf = Command::new(std::env::current_exe().unwrap()).args(["apres_la_relance", "--ignored", "--nocapture"]).output().unwrap();
+        println!("{}{}", String::from_utf8_lossy(&neuf.stdout), String::from_utf8_lossy(&neuf.stderr));
+        ok &= neuf.status.success();
+        ok &= attends("la couleur du jeu arrive à la manette sans fil", || vu(&|p| p[0] == 0x31 && p[4] & 4 != 0 && p[47..50] == [70, 80, 90]));
         fin.store(true, Relaxed);
         serveur.stop();
         assert!(ok);
