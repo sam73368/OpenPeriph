@@ -780,7 +780,7 @@ fn render_loop(shared: Shared) {
                 let k = drivers::key(v, p);
                 if v == 0x048D && !board || v == drivers::gpu::VID && !gpu {
                     drivers::Permit::Ignore
-                } else if approved.contains(&k) || trial.as_ref() == Some(&k) {
+                } else if v == crate::manette::SONY || approved.contains(&k) || trial.as_ref() == Some(&k) {
                     drivers::Permit::Use
                 } else {
                     drivers::Permit::Look
@@ -1431,12 +1431,20 @@ fn monitor_loop(shared: Shared) {
         let idle = platform::idle_seconds();
         let full = platform::fullscreen();
         let count = platform::hid_signature();
+        let souci = (tick % 4 == 0).then(platform::pad_souci);
 
         {
             let mut s = shared.lock();
             if count != hid {
                 hid = count;
                 s.want_rescan = true;
+            }
+            if let Some(n) = souci.filter(|n| *n != s.pad_souci) {
+                // Un autre logiciel vient de la rendre : elle se prend tout de suite.
+                if n.is_none() {
+                    s.want_rescan = true;
+                }
+                s.pad_souci = n;
             }
             if let Some(c) = conflicts {
                 s.conflicts = c;

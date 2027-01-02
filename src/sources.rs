@@ -46,7 +46,7 @@ pub struct Report {
 
 /// Hôtes à qui OpenPeriph parle, et rien d'autre.
 fn allowed(host: &str) -> bool {
-    matches!(host, "www.catalog.update.microsoft.com" | "www.nvidia.com" | "gfwsl.geforce.com" | "dsadata.intel.com" | "downloadmirror.intel.com" | "www.amd.com" | "download.windowsupdate.com")
+    matches!(host, "www.catalog.update.microsoft.com" | "www.nvidia.com" | "gfwsl.geforce.com" | "dsadata.intel.com" | "downloadmirror.intel.com" | "www.amd.com" | "www.pcgamingwiki.com" | "download.windowsupdate.com")
         || [".download.nvidia.com", ".windowsupdate.com", ".delivery.mp.microsoft.com"].iter().any(|s| host.strip_suffix(s).is_some_and(|h| !h.is_empty() && h.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')))
 }
 
@@ -144,7 +144,7 @@ fn plain(host: &str) -> Res<Http> {
 }
 
 /// Encode une valeur pour une adresse ou un formulaire.
-fn encode(t: &str) -> String {
+pub fn encode(t: &str) -> String {
     t.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 

@@ -71,15 +71,21 @@ const FINDS: &[(Page, &str, &str)] = &[
     (Page::Mouse, "Lumières du côté", "dpi témoins led g502 allumées"),
     (Page::Mouse, "Fréquence d'interrogation", "hz polling"),
     (Page::Mouse, "Boutons et DPI enregistrés dans la souris", "mémoire g502"),
-    (Page::Pad, "Lumières de la manette", "ps5 dualsense barre led joueur"),
+    (Page::PadLight, "Barre lumineuse", "manette ps5 dualsense led couleur arc-en-ciel respiration"),
+    (Page::PadLight, "Petits voyants", "manette ps5 led joueur micro"),
     (Page::Pad, "Mods de jeux (DSX)", "dualsensex gâchettes adaptatives"),
     (Page::Pad, "Laisser la manette au jeu", "ps5 pause"),
     (Page::Triggers, "Adoucir les gâchettes", "adaptatives ps5 résistance l2 r2"),
-    (Page::Triggers, "Vibrations", "haptique manette ps5 rumble"),
-    (Page::Triggers, "Vibrer avec le son", "haptique basses musique jeu"),
+    (Page::Triggers, "Prendre l'effet d'un jeu", "gâchettes capture"),
+    (Page::Triggers, "Tes effets", "gâchettes bibliothèque arc pistolet"),
+    (Page::PadHaptics, "Vibrations", "haptique manette ps5 rumble"),
+    (Page::PadHaptics, "Vibrer avec le son", "haptique basses musique jeu"),
     (Page::PadKeys, "Boutons de la manette", "remapper reprogrammer ps5 dualsense"),
-    (Page::PadKeys, "Pavé tactile en souris", "touchpad ps5"),
-    (Page::PadKeys, "Viser au gyroscope", "gyro mouvement ps5"),
+    (Page::PadTouch, "Pavé tactile en souris", "touchpad ps5"),
+    (Page::PadGyro, "Viser au gyroscope", "gyro mouvement ps5"),
+    (Page::PadSound, "Haut-parleur de la manette", "ps5 son volume casque"),
+    (Page::PadGames, "Tes jeux et leur manette", "ps5 par jeu steam réglages"),
+    (Page::PadTest, "Sticks", "manette dérive drift tester circularité"),
     (Page::PadGame, "Ce que les jeux voient", "manette virtuelle xbox 360 dualshock ps4 émuler xinput"),
     (Page::PadGame, "Cacher la vraie manette", "hidhide double entrée doublon ps5"),
     (Page::PadGame, "Le jeu choisit la lumière et les gâchettes", "ps5 dualsense adaptatives"),
@@ -183,10 +189,17 @@ impl Snap {
         c.routines.clone_from(&self.0.routines);
         c.oled.clone_from(&self.0.oled);
         c.pad.clone_from(&self.0.pad);
+        c.pad_effets.clone_from(&self.0.pad_effets);
+        // Seulement les réglages : la liste des jeux et leurs fiches vivent leur vie.
+        for j in &mut c.pad_jeux {
+            if let Some(old) = self.0.pad_jeux.iter().find(|x| x.exe == j.exe) {
+                j.reglages.clone_from(&old.reglages);
+            }
+        }
     }
 
     fn same(&self, c: &Config) -> bool {
-        self.0.profiles == c.profiles && self.0.active == c.active && self.0.effects == c.effects && self.0.macros == c.macros && self.0.alerts == c.alerts && self.0.routines == c.routines && self.0.oled == c.oled && self.0.pad == c.pad
+        self.0.profiles == c.profiles && self.0.active == c.active && self.0.effects == c.effects && self.0.macros == c.macros && self.0.alerts == c.alerts && self.0.routines == c.routines && self.0.oled == c.oled && self.0.pad == c.pad && self.0.pad_effets == c.pad_effets && c.pad_jeux.iter().all(|j| self.0.pad_jeux.iter().find(|x| x.exe == j.exe).is_none_or(|x| x.reglages == j.reglages))
     }
 }
 
@@ -338,8 +351,15 @@ impl App {
             Page::Mouse => "dpi sensibilité fréquence boutons g502",
             Page::Camera => "luminosité contraste zoom",
             Page::Pad => "ps5 dualsense playstation batterie",
-            Page::Triggers => "ps5 adaptatives dualsense haptique",
-            Page::PadKeys => "ps5 remapper gyro touchpad",
+            Page::Triggers => "ps5 adaptatives dualsense l2 r2",
+            Page::PadHaptics => "ps5 haptique manette rumble",
+            Page::PadLight => "manette ps5 dualsense led couleur",
+            Page::PadGyro => "manette ps5 viser mouvement",
+            Page::PadTouch => "manette ps5 touchpad souris",
+            Page::PadSound => "manette ps5 dualsense audio",
+            Page::PadGames => "manette ps5 profil jeu",
+            Page::PadTest => "ps5 dérive drift sticks",
+            Page::PadKeys => "manette ps5 remapper",
             Page::PadGame => "xbox 360 ps4 dualshock émuler usbip hidhide",
             Page::Colors => "lumière tapis casque carte mère éteindre un seul",
             Page::Info => "photo image modèle logo pilote identifiant",
@@ -544,7 +564,7 @@ mod tests {
     /// Un réglage renommé dans une page doit l'être aussi dans la recherche.
     #[test]
     fn chaque_reglage_cherche_existe() {
-        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs"), include_str!("souris.rs"), include_str!("manette.rs")].concat();
+        let src = [include_str!("pages.rs"), include_str!("casque.rs"), include_str!("extra.rs"), include_str!("touches.rs"), include_str!("alertes.rs"), include_str!("outils.rs"), include_str!("sante.rs"), include_str!("menage.rs"), include_str!("reseau.rs"), include_str!("maj.rs"), include_str!("appareil.rs"), include_str!("souris.rs"), include_str!("manette.rs"), include_str!("manette_pages.rs")].concat();
         for (p, name, _) in FINDS {
             let ok = src.lines().any(|l| l.contains(&format!("\"{name}\"")) && (l.contains("title(") || l.contains("switch(") || l.contains("setting(") || l.contains("for (")));
             assert!(ok, "« {name} » n'est plus dans la page {p:?}");

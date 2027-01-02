@@ -59,8 +59,8 @@ pub struct Profile {
     pub devices: BTreeMap<String, DeviceCfg>,
     /// Égaliseur intégré du casque.
     pub sound: crate::device::Sound,
-    /// Réglages de manette propres à ce profil. Absents : ceux de tous les profils.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Avant la 1.23 : passe aux jeux du profil à la lecture.
+    #[serde(skip_serializing)]
     pub pad: Option<Box<crate::manette::Reglages>>,
 }
 
@@ -323,8 +323,11 @@ pub struct Config {
     pub macros: Vec<crate::macros::Macro>,
     /// Effets composés, gardés pour resservir dans n'importe quel profil.
     pub effects: Vec<SavedEffect>,
-    /// Réglages de manette de tous les profils qui n'ont pas les leurs.
+    /// Réglages de manette de tous les jeux qui n'ont pas les leurs.
     pub pad: Box<crate::manette::Reglages>,
+    pub pad_jeux: Vec<crate::manette::jeux::Jeu>,
+    /// Effets de gâchette gardés.
+    pub pad_effets: Vec<crate::manette::Garde>,
     /// Écouter les mods faits pour DSX.
     pub dsx: bool,
     /// Nom Windows de la vraie manette, si HidHide la cache aux jeux.
@@ -362,9 +365,9 @@ impl SavedEffect {
 }
 
 impl Config {
-    /// Réglages de manette du profil `i`.
-    pub fn pad(&self, i: usize) -> &crate::manette::Reglages {
-        self.profiles.get(i).and_then(|p| p.pad.as_deref()).unwrap_or(&self.pad)
+    /// Réglages de manette en vigueur dans ce jeu, ou ceux de tous les jeux.
+    pub fn pad(&self, jeu: Option<&str>) -> &crate::manette::Reglages {
+        jeu.and_then(|e| self.pad_jeux.iter().find(|j| j.exe == e)).and_then(|j| j.reglages.as_deref()).unwrap_or(&self.pad)
     }
 
     /// Nom de profil libre : les macros et les routines s'y réfèrent, deux profils ne le partagent donc pas.
@@ -397,7 +400,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], pad: Default::default(), dsx: true, pad_cachee: String::new(), photos: BTreeMap::new() }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], pad: Default::default(), pad_jeux: vec![], pad_effets: vec![], dsx: true, pad_cachee: String::new(), photos: BTreeMap::new() }
     }
 }
 
@@ -450,10 +453,7 @@ impl Profile {
         p.apps.clear();
         p.sound.on = false;
         // Ni faire taper des touches à la manette.
-        p.pad.iter_mut().for_each(|r| {
-            r.liens.clear();
-            r.virtuelle = Default::default();
-        });
+        p.pad = None;
         p.devices.values_mut().for_each(|d| {
             (d.dpi, d.rate, d.step_button) = (None, None, None);
             d.steps.clear();
@@ -496,7 +496,21 @@ impl Config {
         self.routines.iter_mut().for_each(crate::routines::Routine::fix);
         self.photos.values_mut().for_each(crate::photos::Photo::fix);
         self.pad.fix();
-        self.profiles.iter_mut().filter_map(|p| p.pad.as_mut()).for_each(|p| p.fix());
+        // Avant la 1.23, un profil pouvait avoir ses réglages de manette : ils passent à ses jeux.
+        for p in &mut self.profiles {
+            let Some(r) = p.pad.take() else { continue };
+            for a in &p.apps {
+                let exe = a.to_lowercase();
+                if !self.pad_jeux.iter().any(|j| j.exe == exe) {
+                    self.pad_jeux.push(crate::manette::jeux::Jeu { nom: exe.trim_end_matches(".exe").into(), exe, reglages: Some(r.clone()), ..Default::default() });
+                }
+            }
+        }
+        self.pad_jeux.retain(|j| !j.exe.is_empty());
+        self.pad_jeux.truncate(300);
+        self.pad_jeux.iter_mut().filter_map(|j| j.reglages.as_mut()).for_each(|r| r.fix());
+        self.pad_effets.truncate(100);
+        self.pad_effets.iter_mut().for_each(|e| e.effet.fix());
         self.timer = self.timer.clamp(1, 600);
         self.oled.seconds = self.oled.seconds.clamp(3, 120);
         let n = &mut self.settings;
@@ -702,6 +716,15 @@ mod tests {
         assert_eq!(q.lighting, p.lighting);
         assert!(Profile::import("a = 1").is_err());
         assert!(Profile::import("pas du toml").is_err());
+    }
+
+    #[test]
+    fn manette_du_profil_passe_au_jeu() {
+        let c = Config::parse("[[profiles]]\nname = \"X\"\napps = [\"CS2.exe\"]\n[profiles.pad]\nadoucir = 4\n[pad]\nadoucir = 1\n").unwrap();
+        assert!(c.profiles[0].pad.is_none());
+        assert_eq!((c.pad(Some("cs2.exe")).adoucir, c.pad(Some("autre.exe")).adoucir, c.pad(None).adoucir), (4, 1, 1));
+        let again = Config::parse(&toml::to_string_pretty(&c).unwrap()).unwrap();
+        assert_eq!(again, c);
     }
 
     #[test]

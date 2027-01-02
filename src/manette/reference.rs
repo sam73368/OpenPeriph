@@ -22,7 +22,7 @@ fn gachettes() {
     let g = [Genre::Libre, Genre::Resistance, Genre::Pente, Genre::Detente, Genre::Arc, Genre::Vibration];
     for l in lignes("g") {
         let n: Vec<u8> = l[1..7].iter().map(|x| x.parse().unwrap()).collect();
-        let e = Effet { genre: g[n[0] as usize], debut: n[1], fin: n[2], force: n[3], force_fin: n[4], frequence: n[5] };
+        let e = Effet { genre: g[n[0] as usize], debut: n[1], fin: n[2], force: n[3], force_fin: n[4], frequence: n[5], brut: None };
         assert_eq!(e.encode().to_vec(), hex(l[7]), "{l:?}");
     }
 }

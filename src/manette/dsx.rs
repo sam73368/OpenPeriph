@@ -41,7 +41,7 @@ const CUSTOM: [u8; 17] = [0, 1, 0x21, 5, 0x25, 2, 0x22, 6, 0x26, 6, 0x26, 6, 0x2
 fn effect(mode: usize, a: &[i64]) -> Brut {
     let at = |i: usize| a.get(i).copied().unwrap_or(0).clamp(0, 255) as u8;
     let e = |genre, debut, fin, force: u8, force_fin, frequence| {
-        let mut f = Effet { genre, debut, fin, force, force_fin, frequence };
+        let mut f = Effet { genre, debut, fin, force, force_fin, frequence, brut: None };
         f.fix();
         f.encode()
     };

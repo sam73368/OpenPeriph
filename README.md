@@ -31,10 +31,10 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
   forme de leur famille. Ce sont des dessins originaux, sans logo de marque.
 - **Ta photo à la place du dessin :** prends ton appareil en photo, place les lumières dessus, et elles brillent en direct. Le fond uni
   s'efface tout seul. La photo reste sur ton PC.
-- **Tes appareils en vrai :** 462 modèles se montrent en photo, avec leurs zones RGB éclairées en direct. Les photos sont livrées avec
+- **Tes appareils en vrai :** 1 040 modèles, dont cartes mères et cartes graphiques, se montrent en photo, avec leurs zones RGB éclairées en direct. Les photos sont livrées avec
   l'appli ; elles ne sont pas sous licence GPL (voir `assets/photos/LISEZMOI.md`).
 - **20 ambiances en un clic**, plus « Surprends-moi », qui en invente une nouvelle à chaque fois. La fenêtre s'accorde aux lumières.
-- **Six sections, un seul menu :** Bureau, Lumières, Son, Automatismes, Mon PC et Réglages (Ctrl + 1 à 6, onglets avec Ctrl + Tab). Un clic déplie, le suivant replie, et le menu se réduit aux icônes. Les boutons de côté de la souris, ou Alt + flèches, reviennent à la page précédente.
+- **Sept sections, un seul menu :** Bureau, Lumières, Manette, Son, Automatismes, Mon PC et Réglages (Ctrl + 1 à 7, onglets avec Ctrl + Tab). Un clic déplie, le suivant replie, et le menu se réduit aux icônes. Les boutons de côté de la souris, ou Alt + flèches, reviennent à la page précédente.
 - **Recherche (Ctrl + K) et annulation (Ctrl + Z) :** tape « aurore », « dpi 1600 », « minuteur 10 » ou le nom d'un réglage : la page s'ouvre dessus.
 - **Éclairage :** 24 effets, synchronisés sur tout le bureau. Chaque appareil peut garder ses propres couleurs, ou rester éteint. Jusqu'à 6 calques, chacun sur une
   partie du bureau ou quelques touches. Effets partageables par fichier. Mode nuit.
@@ -43,7 +43,7 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Souris :** DPI, tes propres paliers sur le bouton de DPI, petites lumières du côté, fréquence, et boutons enregistrés dans la mémoire de la souris (avec copie de sécurité).
 - **Manette PlayStation 5 (DualSense et Edge), par câble ou en Bluetooth :** barre lumineuse synchronisée avec tout le bureau, voyants de joueur et du micro,
   gâchettes adaptatives (8 effets réglables), vibrations tirées du son du jeu, boutons changés en touches, clics ou commandes, pavé tactile en souris,
-  visée au gyroscope, batterie, mods DSX, et réglages différents par jeu. Pas encore essayé sur une vraie manette.
+  visée au gyroscope, batterie, mods DSX, test complet, et réglages différents par jeu. Simulé de bout en bout sur un vrai Windows, pas encore essayé sur une vraie manette.
 - **Manette virtuelle, si tu l'actives :** les jeux voient une DualSense branchée par câble (gâchettes, vibrations fines, haut-parleur et micro, même en Bluetooth),
   une DualShock 4 ou une manette Xbox 360. Un bouton peut alors en devenir un autre, et le gyroscope bouger le stick droit. Il faut le pilote libre
   [usbip-win2](https://github.com/vadimgrn/usbip-win2), et [HidHide](https://github.com/nefarius/HidHide) pour cacher la vraie manette : OpenPeriph ne les contient pas
@@ -130,7 +130,8 @@ lumières des écrans et des portables d'autres marques.
 ## Précautions
 
 - **Rien n'est envoyé sans accord.** Au premier lancement, OpenPeriph regarde seulement. Chaque appareil passe
-  par un essai de 6 secondes, et n'est géré qu'ensuite si tu confirmes.
+  par un essai de 6 secondes, et n'est géré qu'ensuite si tu confirmes. Exception : une manette PS5 sert tout de suite, car rien
+  de ce qu'elle reçoit n'est gardé une fois éteinte.
 - **Garde-fou (`guard.rs`).** Chaque message doit figurer dans une liste courte de commandes sans mémoire
   permanente, et être déclaré par l'appareil dans son descripteur HID. Sinon, il est bloqué.
 
@@ -139,6 +140,9 @@ lumières des écrans et des portables d'autres marques.
   puis n'écrit que dans ses registres de couleur : ni ventilateurs, ni fréquences, ni tensions.
 - Une souris Razer garde le DPI et la fréquence que tu choisis. OpenPeriph les envoie seulement quand tu les changes,
   une fois le geste terminé, et jamais si la souris a déjà la bonne valeur.
+- Manette cachée par HidHide (ZerkSense5 le fait) : OpenPeriph le dit, et s'ajoute aux programmes autorisés seulement si tu cliques.
+- Mode automatique de la manette : OpenPeriph demande à pcgamingwiki.com ce que chaque jeu sait faire, une fois par mois. Seul le nom ou le
+  numéro Steam du jeu est envoyé.
 - Manette virtuelle : éteinte tant que tu ne la choisis pas. Sa prise n'écoute que sur ton ordinateur (`127.0.0.1`), jamais sur le réseau.
   Les installateurs d'usbip-win2 et de HidHide viennent de GitHub ; leur empreinte et leur signature sont vérifiées, puis ils s'ouvrent devant toi.
   Un jeu ne peut pas écrire dans la mémoire de la manette par ce chemin.

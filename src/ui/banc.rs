@@ -202,6 +202,19 @@ fn full(b: &mut Bench) {
     let l = s.cfg.profiles[0].lighting.clone();
     s.cfg.effects.push(crate::config::SavedEffect { effect_name: long.into(), lighting: l });
     s.devices[1].desc.name = "Logitech G502 X PLUS LIGHTSPEED Wireless Gaming Mouse".into();
+    // Une manette en direct, trois jeux et des effets gardés.
+    let pad = crate::manette::pilote::simulated(0x0CE6);
+    s.devices.push(view(pad.desc().clone()));
+    Box::leak(Box::new(pad));
+    use crate::manette::{gachettes, jeux, virtuel, Garde, Reglages};
+    s.cfg.pad.virtuelle = virtuel::Mode::Auto;
+    s.cfg.pad.gauche = gachettes::PRETS[5].1;
+    s.cfg.pad.droite = gachettes::Effet::capture(gachettes::PRETS[2].1.encode()).unwrap();
+    s.cfg.pad_effets = vec![Garde { nom: "Mitraillette du samedi".into(), effet: s.cfg.pad.droite }, Garde { nom: "Arc".into(), effet: gachettes::PRETS[4].1 }];
+    let j = |exe: &str, nom: &str, own: bool| jeux::Jeu { exe: exe.into(), nom: nom.into(), reglages: own.then(|| Box::new(Reglages::default())), fiche: own.then(|| jeux::Fiche { page: nom.into(), dualsense: true, gachettes: true, vibrations: true, ..Default::default() }), ..Default::default() };
+    s.cfg.pad_jeux = vec![j("cyberpunk2077.exe", "Cyberpunk 2077", true), j("g.exe", "Marvel's Guardians of the Galaxy, édition de luxe", true), j("hk.exe", "Hollow Knight", false)];
+    s.pad_jeu = Some("g.exe".into());
+    s.pad_portee = s.pad_jeu.clone();
     s.devices[2].error = Some("L'appareil ne répond plus depuis dix secondes. Débranche-le, rebranche-le, puis cherche à nouveau.".into());
 }
 

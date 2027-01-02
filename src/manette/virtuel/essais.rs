@@ -571,4 +571,179 @@ mod reel {
         }
         assert!(ok);
     }
+
+    /// Une DualSense en Bluetooth, telle que Windows la montre : mêmes messages, même liste.
+    #[cfg(windows)]
+    struct SansFil {
+        recu: Mutex<Vec<Vec<u8>>>,
+    }
+
+    #[cfg(windows)]
+    const SF_RAPPORT: &[u8] = &[
+        0x05, 0x01, 0x09, 0x05, 0xA1, 0x01, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x85, 0x01, 0x09, 0x30, 0x09, 0x31, 0x95, 0x09, 0x81, 0x02, 0x06, 0x00, 0xFF, 0x85, 0x31, 0x09, 0x31, 0x95, 0x4D,
+        0x91, 0x02, 0x09, 0x3B, 0x95, 0x4D, 0x81, 0x02, 0x85, 0x32, 0x09, 0x32, 0x95, 0x8D, 0x91, 0x02, 0x85, 0x39, 0x09, 0x39, 0x96, 0x22, 0x02, 0x91, 0x02, 0x85, 0x05, 0x09, 0x33, 0x95, 0x28, 0xB1,
+        0x02, 0x85, 0x09, 0x09, 0x24, 0x95, 0x13, 0xB1, 0x02, 0x85, 0x20, 0x09, 0x26, 0x95, 0x3F, 0xB1, 0x02, 0xC0,
+    ];
+    #[cfg(windows)]
+    const SF_CONFIG: &[u8] = &[
+        9, 2, 41, 0, 1, 1, 0, 0xC0, 250, 9, 4, 0, 0, 2, 3, 0, 0, 0, 9, 0x21, 0x11, 1, 0, 1, 0x22, SF_RAPPORT.len() as u8, 0, 7, 5, 0x84, 3, 64, 0, 4, 7, 5, 3, 3, 64, 0, 4,
+    ];
+
+    #[cfg(windows)]
+    impl super::super::usbip::Appareil for SansFil {
+        fn ids(&self) -> [u16; 3] {
+            [0x054C, 0x0CE6, 0x0100]
+        }
+        fn interfaces(&self) -> &'static [[u8; 3]] {
+            &[[3, 0, 0]]
+        }
+        fn controle(&self, s: &[u8; 8], data: &[u8]) -> Option<Vec<u8>> {
+            let v = u16::from_le_bytes([s[2], s[3]]);
+            match (s[0], s[1], v >> 8, v as u8) {
+                (0x80, 6, 1, _) => {
+                    let mut d = super::super::descripteurs::DS_APPAREIL.to_vec();
+                    // Appareil simple, sans numéro de série.
+                    (d[4], d[5], d[6], d[16]) = (0, 0, 0, 0);
+                    Some(d)
+                }
+                (0x80, 6, 2, _) => Some(SF_CONFIG.to_vec()),
+                (0x80, 6, 3, 0) => Some(vec![4, 3, 9, 4]),
+                (0x80, 6, 3, _) => Some([&[2 + 2 * 9, 3][..], &"DualSense".encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>()].concat()),
+                (0x81, 6, 0x22, _) => Some(SF_RAPPORT.to_vec()),
+                (0x81, 6, 0x21, _) => Some(SF_CONFIG[18..27].to_vec()),
+                (0x80, 0, ..) => Some(vec![1, 0]),
+                (0x81, 0, ..) => Some(vec![0, 0]),
+                (0x80, 8, ..) => Some(vec![1]),
+                (0xA1, 1, 3, id) => Some(std::iter::once(id).chain((0..match id { 5 => 40, 9 => 19, _ => 63 }).map(|i| i as u8 + 1)).collect()),
+                (0x21, 9, ..) => {
+                    self.recu.lock().unwrap().push(data.to_vec());
+                    Some(vec![])
+                }
+                (0x00 | 0x01 | 0x21, ..) => Some(vec![]),
+                _ => None,
+            }
+        }
+        fn sortie(&self, _: u8, data: &[u8]) {
+            self.recu.lock().unwrap().push(data.to_vec());
+        }
+    }
+
+    /// Le moteur entier d'OpenPeriph sur un vrai Windows, avec une DualSense Bluetooth simulée.
+    /// Elle est trouvée, réglée, cachée par HidHide, retrouvée, puis montrée aux jeux par câble.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn reel_windows_moteur() {
+        use crate::manette::{gachettes::Genre, service, Barre, Souci};
+        use crate::platform as w;
+        use std::process::Command;
+        use std::sync::atomic::Ordering::Relaxed;
+        let tirer = |o| super::super::installer::chercher(o).unwrap();
+        if w::usbip_exe().is_none() {
+            println!("{:?}", Command::new(tirer(super::super::installer::Outil::Usbip)).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL"]).status());
+        }
+        if !w::hidhide_ready() {
+            println!("HidHide : {:?}", Command::new(tirer(super::super::installer::Outil::HidHide)).args(["/exenoui", "/qn", "/norestart"]).status());
+        }
+        let hidhide = attends("HidHide installé", w::hidhide_ready);
+        w::VRAIE.store(true, Relaxed);
+        let exe = w::usbip_exe().expect("usbip-win2 installé");
+        let sf = Arc::new(SansFil { recu: Default::default() });
+        let serveur = super::super::usbip::Serveur::start(sf.clone(), 3240).unwrap();
+        let etat = Arc::new(Mutex::new(entree::repos()));
+        let fin = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        {
+            let (serveur, etat, fin) = (serveur.clone(), etat.clone(), fin.clone());
+            std::thread::spawn(move || {
+                while !fin.load(Relaxed) {
+                    let mut p = vec![0x31, 1];
+                    p.extend(*etat.lock().unwrap());
+                    p.resize(78, 0);
+                    serveur.entree(4, &p);
+                    std::thread::sleep(Duration::from_millis(4));
+                }
+            });
+        }
+        println!("branchement : {:?}", w::usbip_attach(&exe, serveur.port, false));
+        let mut ok = attends("branchée", || serveur.branchee());
+        println!("souci avant : {:?}", w::pad_souci());
+
+        let sh = crate::state::Shared::new(Default::default());
+        {
+            let mut s = sh.lock();
+            s.cfg.pad.barre = Barre::Fixe;
+            s.cfg.pad.couleur = Rgb::new(10, 200, 30);
+            s.cfg.pad.droite.genre = Genre::Resistance;
+        }
+        let mut moteur = crate::engine::Engine::start(sh.clone());
+        let la = || sh.lock().devices.iter().find(|d| d.desc.kind == crate::device::DeviceKind::Gamepad).map(|d| d.desc.key.clone());
+        ok &= attends("trouvée par OpenPeriph, sans essai préalable", || la().is_some());
+        println!("  {:?} ; à essayer : {}", la(), sh.lock().pending.len());
+        println!("  {}", sh.lock().log.iter().cloned().collect::<Vec<_>>().join(" | "));
+        let vu = |f: &dyn Fn(&[u8]) -> bool| sf.recu.lock().unwrap().iter().any(|p| f(p));
+        let juste = |p: &[u8]| {
+            let n = p.len() - 4;
+            etat::crc(0xEADA_2D49, &p[..n]).to_le_bytes() == p[n..]
+        };
+        ok &= attends("couleur choisie reçue", || vu(&|p| p[0] == 0x31 && p.len() == 78 && p[4] & 4 != 0 && p[47..50] == [10, 200, 30] && juste(p)));
+        ok &= attends("gâchette réglée reçue", || vu(&|p| p[0] == 0x31 && p[3] & 4 != 0 && p[13] == 0x21));
+        entree::presser(&mut etat.lock().unwrap(), Bouton::Croix.mask(), 0, 0);
+        ok &= attends("bouton croix vu dans la page Manette", || la().and_then(|k| service::vue(&k)).is_some_and(|v| !v.cable && entree::lire(&v.etat) == Bouton::Croix.mask()));
+        if let Some(m) = la().and_then(|k| service::trouver(&k)) {
+            m.secouer(255, 0);
+            ok &= attends("vibration reçue", || vu(&|p| p[0] == 0x32 && p.len() == 142 && p[10..138].iter().any(|b| *b != 0) && juste(p)));
+            m.sonner();
+            ok &= attends("notes du haut-parleur reçues", || vu(&|p| p[0] == 0x39 && p.len() == 547 && juste(p)));
+            std::thread::sleep(Duration::from_secs(2));
+            println!("  débit : {} messages par seconde, instance {:?}", m.vue().debit, m.instance);
+        }
+
+        // HidHide la cache, comme le fait ZerkSense5.
+        let inst = la().and_then(|k| service::trouver(&k)).and_then(|m| m.instance.clone());
+        if let (true, Some(cli), Some(i)) = (hidhide, w::hidhide_cli(), &inst) {
+            let hh = |a: &[&str]| {
+                let o = Command::new(&cli).args(a).output().unwrap();
+                println!("  HidHideCLI {a:?} : {:?} {}{}", o.status.code(), String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+            };
+            hh(&["--dev-hide", i]);
+            hh(&["--cloak-on"]);
+            hh(&["--app-list"]);
+            sh.lock().want_rescan = true;
+            let cachee = attends("cachée par HidHide", || w::pad_souci() == Some(Souci::Cachee));
+            ok &= cachee;
+            if cachee {
+                ok &= attends("OpenPeriph le dit", || sh.lock().pad_souci == Some(Souci::Cachee) && la().is_none());
+                ok &= w::allow_pad_admin("oui");
+                ok &= attends("« Autoriser » la fait revenir toute seule", || sh.lock().pad_souci.is_none() && la().is_some());
+            }
+        } else {
+            println!("  – HidHide non vérifié ici");
+        }
+
+        // La manette virtuelle, commandée par la simulée, comme pendant un jeu.
+        sh.lock().cfg.pad.virtuelle = Mode::Auto;
+        ok &= attends("manette virtuelle branchée, mode automatique", || super::super::statut() == super::super::Statut::Branchee(Mode::DualSense));
+        let jeu = || {
+            let api = hidapi::HidApi::new().ok()?;
+            let r = api.device_list().find(|d| d.vendor_id() == 0x054C && d.path().to_string_lossy().to_lowercase().contains("mi_03")).and_then(|d| d.open_device(&api).ok());
+            r
+        };
+        ok &= attends("le jeu voit la DualSense par câble", || jeu().is_some());
+        if let Some(d) = jeu() {
+            ok &= attends("le jeu reçoit le bouton croix", || {
+                let mut r = [0u8; 64];
+                d.read_timeout(&mut r, 100).is_ok_and(|n| n == 64) && r[8] & 0x20 != 0
+            });
+            sf.recu.lock().unwrap().clear();
+            let mut m = message();
+            (m[1 + 44], m[1 + 45], m[1 + 46]) = (70, 80, 90);
+            println!("  écriture du jeu : {:?}", d.write(&m));
+            ok &= attends("la couleur du jeu arrive à la manette sans fil", || vu(&|p| p[0] == 0x31 && p[4] & 4 != 0 && p[47..50] == [70, 80, 90]));
+        }
+        println!("  {}", sh.lock().log.iter().cloned().collect::<Vec<_>>().join(" | "));
+        moteur.stop();
+        fin.store(true, Relaxed);
+        serveur.stop();
+        assert!(ok);
+    }
 }

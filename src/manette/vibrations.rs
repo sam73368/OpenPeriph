@@ -9,10 +9,12 @@ const DECIM: usize = AUDIO / RATE;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
-    #[default]
     Non,
-    /// Seulement le jeu au premier plan.
+    /// Le jeu au premier plan, tant qu'il ne joue pas ses propres vibrations.
+    #[default]
     Jeu,
+    /// Le jeu au premier plan, même par-dessus ses propres vibrations.
+    Toujours,
     /// Tout ce que joue le PC.
     Tout,
 }
@@ -37,7 +39,7 @@ pub struct Son {
 
 impl Default for Son {
     fn default() -> Self {
-        Self { source: Source::Non, force: 100, grave: 120, seuil: 5, douceur: 80, chocs: false, complet: false }
+        Self { source: Source::Jeu, force: 100, grave: 120, seuil: 5, douceur: 80, chocs: false, complet: false }
     }
 }
 

@@ -19,6 +19,8 @@ pub enum Genre {
     Vibration,
     Galop,
     Mitraillette,
+    /// Tel qu'un jeu ou un mod l'a envoyé.
+    Jeu,
 }
 
 impl Genre {
@@ -32,10 +34,13 @@ impl Genre {
         (Genre::Galop, "Galop", "Deux coups rapprochés, puis une pause."),
         (Genre::Mitraillette, "Mitraillette", "Deux forces qui alternent très vite."),
     ];
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|g| g.0 == self).map_or("Effet d'un jeu", |g| g.1)
+    }
     /// Cet effet se sert-il de : fin, force de fin, fréquence.
     pub fn uses(self) -> (bool, bool, bool) {
         match self {
-            Genre::Libre | Genre::Resistance => (false, false, false),
+            Genre::Libre | Genre::Resistance | Genre::Jeu => (false, false, false),
             Genre::Pente | Genre::Arc => (true, true, false),
             Genre::Detente => (true, false, false),
             Genre::Vibration => (false, false, true),
@@ -57,18 +62,21 @@ pub struct Effet {
     pub force_fin: u8,
     /// En hertz.
     pub frequence: u8,
+    /// Message d'origine d'un effet pris à un jeu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brut: Option<Brut>,
 }
 
 impl Default for Effet {
     fn default() -> Self {
-        Self { genre: Genre::Libre, debut: 2, fin: 6, force: 5, force_fin: 8, frequence: 30 }
+        Self { genre: Genre::Libre, debut: 2, fin: 6, force: 5, force_fin: 8, frequence: 30, brut: None }
     }
 }
 
 /// Effets prêts à l'emploi.
 pub const PRETS: [(&str, Effet); 8] = {
     const fn e(genre: Genre, debut: u8, fin: u8, force: u8, force_fin: u8, frequence: u8) -> Effet {
-        Effet { genre, debut, fin, force, force_fin, frequence }
+        Effet { genre, debut, fin, force, force_fin, frequence, brut: None }
     }
     [
         ("Accélérateur", e(Genre::Pente, 0, 9, 1, 4, 30)),
@@ -108,6 +116,11 @@ pub fn entre(mode: u8, debut: u8, fin: u8, reste: &[u8]) -> Brut {
 
 pub const LIBRE: Brut = [5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
+/// Modes que les jeux emploient. Les autres servent au réglage d'usine : jamais envoyés.
+pub fn connu(b: &Brut) -> bool {
+    matches!(b[0], 0 | 1 | 2 | 5 | 6 | 0x21 | 0x22 | 0x23 | 0x25 | 0x26 | 0x27)
+}
+
 impl Effet {
     pub fn fix(&mut self) {
         self.debut = self.debut.min(9);
@@ -115,6 +128,15 @@ impl Effet {
         self.force = self.force.clamp(1, 8);
         self.force_fin = self.force_fin.clamp(1, 8);
         self.frequence = self.frequence.max(1);
+        self.brut = self.brut.filter(|b| self.genre == Genre::Jeu && connu(b));
+        if self.genre == Genre::Jeu && self.brut.is_none() {
+            self.genre = Genre::Libre;
+        }
+    }
+
+    /// Un effet pris à un jeu. Rien si la gâchette était libre.
+    pub fn capture(b: Brut) -> Option<Self> {
+        (connu(&b) && !matches!(b[0], 0 | 5)).then(|| Self { genre: Genre::Jeu, brut: Some(b), ..Default::default() })
     }
 
     pub fn encode(&self) -> Brut {
@@ -122,6 +144,7 @@ impl Effet {
         let t = self.force_fin.clamp(1, 8);
         match self.genre {
             Genre::Libre => LIBRE,
+            Genre::Jeu => self.brut.filter(connu).unwrap_or(LIBRE),
             Genre::Resistance | Genre::Pente => zones(0x21, self.curve()),
             Genre::Detente => {
                 let a = self.debut.clamp(2, 7);
@@ -141,12 +164,27 @@ impl Effet {
 
     /// Force à chaque cran, pour le dessin.
     pub fn curve(&self) -> [u8; 10] {
+        if let (Genre::Jeu, Some(b)) = (self.genre, self.brut) {
+            let on = u16::from_le_bytes([b[1], b[2]]);
+            return match b[0] {
+                0x21 | 0x26 => {
+                    let v = u32::from_le_bytes([b[3], b[4], b[5], b[6]]);
+                    std::array::from_fn(|i| if on >> i & 1 != 0 { (v >> (3 * i) & 7) as u8 + 1 } else { 0 })
+                }
+                0x22 | 0x23 | 0x25 | 0x27 => {
+                    let (a, z) = (on.trailing_zeros(), 15 - on.leading_zeros().min(15));
+                    std::array::from_fn(|i| if (a..=z).contains(&(i as u32)) { (b[3] & 7) + 1 } else { 0 })
+                }
+                // Anciens modes : début et force sur 255.
+                _ => std::array::from_fn(|i| if i * 255 / 10 >= b[1] as usize { (b[if b[0] == 1 { 2 } else { 3 }] / 32).max(1) } else { 0 }),
+            };
+        }
         let s = self.force.clamp(1, 8);
         let t = self.force_fin.clamp(1, 8);
         std::array::from_fn(|i| {
             let i = i as u8;
             match self.genre {
-                Genre::Libre => 0,
+                Genre::Libre | Genre::Jeu => 0,
                 Genre::Resistance | Genre::Vibration => if i >= self.debut.min(9) { s } else { 0 },
                 Genre::Pente => {
                     let a = self.debut.min(8);
@@ -168,6 +206,7 @@ impl Effet {
         let (a, b, s, t) = (self.debut * 10, self.fin * 10, self.force, self.force_fin);
         match self.genre {
             Genre::Libre => "Libre".into(),
+            Genre::Jeu => format!("Pris à un jeu : {}", self.brut.map_or("rien", |b| describe(&b)).to_lowercase()),
             Genre::Resistance => format!("Résistance dès {a} %, force {s}"),
             Genre::Pente => format!("Pente de {a} à {b} %, force {s} à {t}"),
             Genre::Detente => format!("Détente de {a} à {b} %, force {s}"),
@@ -200,20 +239,37 @@ mod tests {
     /// Octets attendus : sortie de TriggerEffect.Encode de ZerkSense5 pour les mêmes réglages.
     #[test]
     fn octets_des_effets() {
-        let e = |genre, debut, fin, force, force_fin, frequence| Effet { genre, debut, fin, force, force_fin, frequence }.encode();
+        let e = |genre, debut, fin, force, force_fin, frequence| Effet { genre, debut, fin, force, force_fin, frequence, brut: None }.encode();
         assert_eq!(e(Genre::Resistance, 2, 0, 5, 0, 0), [0x21, 0xFC, 0x03, 0x00, 0x49, 0x92, 0x24, 0, 0, 0, 0]);
         assert_eq!(e(Genre::Detente, 2, 6, 5, 0, 0), [0x25, 0x44, 0, 4, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(e(Genre::Arc, 1, 7, 5, 8, 0), [0x22, 0x82, 0, 0x3C, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(e(Genre::Vibration, 9, 0, 8, 0, 30), [0x26, 0, 2, 0, 0, 0, 0x38, 0, 0, 30, 0]);
         assert_eq!(e(Genre::Libre, 0, 0, 0, 0, 0), LIBRE);
-        assert_eq!(Effet { genre: Genre::Pente, debut: 2, fin: 6, force: 1, force_fin: 8, frequence: 0 }.curve(), [0, 0, 1, 3, 4, 6, 8, 8, 8, 8]);
+        assert_eq!(Effet { genre: Genre::Pente, debut: 2, fin: 6, force: 1, force_fin: 8, frequence: 0, brut: None }.curve(), [0, 0, 1, 3, 4, 6, 8, 8, 8, 8]);
+    }
+
+    #[test]
+    fn effet_pris_a_un_jeu() {
+        let f = Effet { genre: Genre::Detente, debut: 2, fin: 6, force: 5, ..Default::default() };
+        let c = Effet::capture(f.encode()).unwrap();
+        assert_eq!((c.encode(), c.curve()), (f.encode(), f.curve()));
+        let p = Effet { genre: Genre::Pente, debut: 2, fin: 6, force: 1, force_fin: 8, ..Default::default() };
+        assert_eq!(Effet::capture(p.encode()).unwrap().curve(), p.curve());
+        assert!(Effet::capture(LIBRE).is_none());
+        // Un fichier modifié ne peut pas faire passer un message inconnu.
+        let mut x = Effet { genre: Genre::Jeu, brut: Some([0xFC; 11]), ..Default::default() };
+        assert_eq!(x.encode(), LIBRE);
+        x.fix();
+        assert_eq!((x.genre, x.brut), (Genre::Libre, None));
+        let t = toml::to_string(&c).unwrap();
+        assert_eq!(toml::from_str::<Effet>(&t).unwrap(), c, "{t}");
     }
 
     #[test]
     fn jamais_de_valeur_folle() {
         for (genre, ..) in Genre::ALL {
             for v in [0u8, 1, 9, 200, 255] {
-                let mut f = Effet { genre, debut: v, fin: v, force: v, force_fin: v, frequence: v };
+                let mut f = Effet { genre, debut: v, fin: v, force: v, force_fin: v, frequence: v, brut: None };
                 f.fix();
                 let e = f.encode();
                 assert!(e[2] <= 3, "{genre:?} {v} {e:?}");

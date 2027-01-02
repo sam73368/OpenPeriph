@@ -7,6 +7,7 @@ mod extra;
 mod icons;
 mod loupe;
 mod manette;
+mod manette_pages;
 mod alertes;
 mod appareil;
 mod atelier;
@@ -52,6 +53,14 @@ pub enum Page {
     PadKeys,
     /// Ce que les jeux voient : manette virtuelle.
     PadGame,
+    PadHaptics,
+    PadLight,
+    PadGyro,
+    PadTouch,
+    PadSound,
+    /// Réglages de manette de chaque jeu.
+    PadGames,
+    PadTest,
     Camera,
     Audio,
     Pc,
@@ -81,7 +90,8 @@ pub enum Page {
     Help,
 }
 
-const ALL_PAGES: [Page; 32] = [
+const ALL_PAGES: [Page; 39] = [
+    Page::PadHaptics, Page::PadLight, Page::PadGyro, Page::PadTouch, Page::PadSound, Page::PadGames, Page::PadTest,
     Page::Pad, Page::Triggers, Page::PadKeys, Page::PadGame,
     Page::Clean, Page::Health, Page::Screens, Page::Usb,
     Page::Software, Page::Tests, Page::Routines, Page::Games, Page::Remote,
@@ -101,7 +111,7 @@ pub struct App {
     compose: bool,
     search: Option<recherche::Search>,
     /// Section ouverte du menu, et celles qui sont dépliées.
-    fold: (usize, [bool; 6]),
+    fold: (usize, [bool; 7]),
     /// Pages visitées, avant et après celle-ci.
     past: Vec<barre::Spot>,
     next: Vec<barre::Spot>,
@@ -239,7 +249,7 @@ impl App {
             last_page: page,
             compose: std::env::var_os("OPENPERIPH_COMPOSER").is_some(),
             search: None,
-            fold: (usize::MAX, [false; 6]),
+            fold: (usize::MAX, [false; 7]),
             past: vec![],
             next: vec![],
             here: barre::Spot::at(page),
@@ -452,13 +462,14 @@ impl App {
     /// Y a-t-il un message à montrer au-dessus du bureau ?
     fn has_banner(&self, s: &State) -> bool {
         use crate::update::Status;
-        matches!(s.update, Status::Available(_) | Status::Ready(_)) || s.health.warn.is_some() || s.closing.is_some() || (!s.conflicts.is_empty() && s.cfg.settings.warn_conflicts && !self.dismissed_conflict)
+        matches!(s.update, Status::Available(_) | Status::Ready(_)) || s.health.warn.is_some() || s.pad_souci.is_some() || s.closing.is_some() || (!s.conflicts.is_empty() && s.cfg.settings.warn_conflicts && !self.dismissed_conflict)
     }
 
     fn banners(&mut self, ui: &mut Ui, s: &mut State) {
         self.update_banner(ui, s);
         self.health_banner(ui, s);
         self.conflict_banner(ui, s);
+        self.souci_banner(ui, s);
     }
 }
 
@@ -578,10 +589,7 @@ impl eframe::App for App {
                                 Page::Oled => self.oled(ui, s),
                                 Page::Mouse => self.mouse(ui, s),
                                 Page::Headset => self.headset(ui, s),
-                                Page::Pad => self.pad(ui, s),
-                                Page::Triggers => self.triggers(ui, s),
-                                Page::PadKeys => self.pad_keys(ui, s),
-                                Page::PadGame => self.pad_game(ui, s),
+                                Page::Pad | Page::PadGame | Page::Triggers | Page::PadHaptics | Page::PadLight | Page::PadGyro | Page::PadTouch | Page::PadKeys | Page::PadSound | Page::PadGames | Page::PadTest => self.pad_page(ui, s),
                                 Page::Camera => self.camera(ui, s),
                                 Page::Audio => self.audio(ui, s),
                                 Page::Pc => self.pc(ui, s),
@@ -637,7 +645,7 @@ impl eframe::App for App {
         }
         self.jumped = false;
         if shown {
-            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Pad | Page::Triggers | Page::PadKeys | Page::PadGame | Page::Colors | Page::Info | Page::Keys | Page::Tests) || self.media.preview.load(Relaxed);
+            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Colors | Page::Info | Page::Keys | Page::Tests) || manette::is_pad(self.page) || self.media.preview.load(Relaxed);
             let ms = if live {
                 33
             } else if matches!(self.page, Page::Audio | Page::Oled) {

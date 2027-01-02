@@ -32,7 +32,14 @@ jobs:
           foreach ($r in "HKLM:", "HKCU:") { foreach ($k in "microphone", "microphone\NonPackaged") {
             New-Item -Force "$r\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" | Out-Null
             Set-ItemProperty "$r\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" Value Allow } }
-      - run: cargo test --release --locked reel_windows -- --ignored --nocapture
+      - run: cargo test --release --locked reel_windows -- --exact manette::virtuel::essais::reel::reel_windows --ignored --nocapture
+      # Le moteur entier, avec une DualSense Bluetooth simulée, HidHide, puis la manette virtuelle.
+      - if: always()
+        run: cargo test --release --locked reel_windows_moteur -- --ignored --nocapture
+      # Un site extérieur : sa réponse renseigne, mais ne bloque pas.
+      - if: always()
+        continue-on-error: true
+        run: cargo test --release --locked reel_pcgamingwiki -- --ignored --nocapture
       # Un utilisateur ordinaire peut-il parler au pilote, sans la demande d'administrateur ?
       - if: always()
         run: |

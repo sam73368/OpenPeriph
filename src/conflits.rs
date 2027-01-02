@@ -52,6 +52,10 @@ pub const APPS: [App; 17] = [
 ];
 
 impl App {
+    /// Un logiciel de manette ?
+    pub fn pad(&self) -> bool {
+        self.vendors == [crate::manette::SONY]
+    }
     /// `exe` et `path` en minuscules.
     fn owns(&self, exe: &str, path: &str) -> bool {
         self.detect.contains(&exe) || self.also.contains(&exe) || (!self.folder.is_empty() && path.contains(self.folder))

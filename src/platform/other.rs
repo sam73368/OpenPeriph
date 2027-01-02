@@ -479,6 +479,24 @@ pub fn usbip_detach(_n: u32) {}
 pub fn hidhide_ready() -> bool {
     std::env::var_os("OPENPERIPH_PILOTES").is_some()
 }
+pub fn exe_path(_pid: u32) -> Option<String> {
+    None
+}
+/// Variable d'essai : « cachee » ou « prise ».
+pub fn pad_souci() -> Option<crate::manette::Souci> {
+    use crate::manette::Souci;
+    match std::env::var("OPENPERIPH_SOUCI").ok()?.as_str() {
+        "cachee" => Some(Souci::Cachee),
+        "prise" => Some(Souci::Prise),
+        _ => None,
+    }
+}
+pub fn allow_pad() -> Result<(), String> {
+    Err("disponible seulement sous Windows".into())
+}
+pub fn allow_pad_admin(_: &str) -> bool {
+    false
+}
 pub fn instance(_path: &str) -> Option<String> {
     None
 }

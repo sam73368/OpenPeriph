@@ -214,7 +214,7 @@ fn exe_name(pid: u32) -> Option<String> {
     exe_path(pid)?.rsplit('\\').next().map(str::to_string)
 }
 
-fn exe_path(pid: u32) -> Option<String> {
+pub fn exe_path(pid: u32) -> Option<String> {
     if pid == 0 {
         return None;
     }

@@ -1,4 +1,4 @@
-//! Le menu de gauche : six sections, une seule dépliée à la fois. Sur une petite fenêtre,
+//! Le menu de gauche : sept sections, une seule dépliée à la fois. Sur une petite fenêtre,
 //! ou à la demande, il se réduit aux icônes et les onglets passent en haut de la page.
 
 use super::*;
@@ -13,19 +13,22 @@ pub struct Section {
     pub pages: &'static [Entry],
 }
 
-pub const SECTIONS: [Section; 6] = [
+pub const SECTIONS: [Section; 7] = [
     Section { name: "Bureau", icon: icons::KEYBOARD, pages: &[(Page::Home, "")] },
     Section { name: "Lumières", icon: icons::PALETTE, pages: &[(Page::Lights, "")] },
+    // Toujours là, même sans manette : elle se règle avant d'être branchée.
+    Section { name: "Manette", icon: icons::GAMEPAD_2, pages: &super::manette::PAGES },
     Section { name: "Son", icon: icons::VOLUME_2, pages: &[(Page::Audio, "")] },
     Section { name: "Automatismes", icon: icons::ZAP, pages: &[(Page::Routines, "Routines"), (Page::Keys, "Touches et macros"), (Page::Profiles, "Profils"), (Page::Alerts, "Minuteur et alertes"), (Page::Games, "Jeux en direct")] },
     Section { name: "Mon PC", icon: icons::CPU, pages: &[(Page::Pc, "Vue d'ensemble"), (Page::Health, "Santé"), (Page::Drivers, "Pilotes"), (Page::Software, "Logiciels"), (Page::Clean, "Ménage"), (Page::Usb, "Prises USB"), (Page::Tests, "Tests")] },
     Section { name: "Réglages", icon: icons::SETTINGS, pages: &[(Page::Settings, "Préférences"), (Page::Remote, "Télécommande"), (Page::Catalog, "Appareils compatibles"), (Page::Help, "Diagnostic")] },
 ];
 const DESK: usize = 0;
-const PC: usize = 4;
+const PC: usize = 5;
+const PAD: usize = 2;
 
 /// Pages rangées sous un appareil du bureau (voir appareil.rs).
-pub const DEVICE: &[Entry] = &[(Page::Keyboard, "Couleurs du clavier"), (Page::Oled, "Petit écran du clavier"), (Page::Mouse, "Souris"), (Page::Headset, "Casque"), (Page::Pad, "Manette"), (Page::Triggers, "Gâchettes et vibrations"), (Page::PadKeys, "Boutons de la manette"), (Page::PadGame, "Manette virtuelle"), (Page::Colors, "Couleurs d'un appareil"), (Page::Info, "Fiche et photo d'un appareil"), (Page::Camera, "Webcam"), (Page::Screens, "Écrans"), (Page::Net, "Maison")];
+pub const DEVICE: &[Entry] = &[(Page::Keyboard, "Couleurs du clavier"), (Page::Oled, "Petit écran du clavier"), (Page::Mouse, "Souris"), (Page::Headset, "Casque"), (Page::Colors, "Couleurs d'un appareil"), (Page::Info, "Fiche et photo d'un appareil"), (Page::Camera, "Webcam"), (Page::Screens, "Écrans"), (Page::Net, "Maison")];
 
 /// Sur le bureau sans être dessinés dessus.
 pub const APART: [(Page, &str, &str); 3] = [(Page::Camera, "Webcam", icons::CAMERA), (Page::Screens, "Écrans", icons::MONITOR), (Page::Net, "Maison", icons::HOUSE_WIFI)];
@@ -239,6 +242,7 @@ impl App {
         // Replié, la section dit elle-même ce qui l'attend.
         let n = match i {
             DESK => s.pending.len() + s.devices.iter().filter(|d| d.error.is_some()).count(),
+            PAD => s.pad_souci.is_some() as usize,
             PC => t.pages.iter().filter_map(|p| status(p.0, s)).map(|x| x.2).sum(),
             _ => 0,
         };
@@ -439,7 +443,8 @@ impl App {
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             self.back_button(ui);
-            ui.label(RichText::new(if rail || name.is_empty() { t.name } else { name }).font(display(30.0)));
+            // La vue d'ensemble d'une section porte le nom de la section.
+            ui.label(RichText::new(if rail || name.is_empty() || self.page == Page::Pad { t.name } else { name }).font(display(30.0)));
         });
         if rail && t.pages.len() > 1 {
             self.tabs_row(ui, t.pages);

@@ -4,12 +4,15 @@ use super::dsx::{self, Ordre};
 use super::lien::{Manette, Vue};
 use super::touches::Sortie;
 use super::vibrations::{Ecoute, Source};
-use super::Reglages;
+use super::virtuel::Mode;
+use super::{jeux, Barre, Reglages};
 use crate::state::Shared;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
+/// Force du son du moment, pour la barre lumineuse.
+static NIVEAU: AtomicU32 = AtomicU32::new(0);
 static MANETTES: Mutex<Vec<Weak<Manette>>> = Mutex::new(vec![]);
 /// Programme écouté : 0 rien, 1 tout le PC, sinon son numéro.
 static ECOUTE: AtomicU32 = AtomicU32::new(0);
@@ -80,6 +83,8 @@ pub fn run(shared: Shared) {
     }
     let mut reglages: Arc<Reglages> = Arc::default();
     let mut jeu = 0u32;
+    let mut exe: Option<String> = None;
+    let mut essais: std::collections::HashMap<String, Instant> = Default::default();
     let mut jeu_mod = 0u32;
     let mut ticks = 0u32;
     while !quit() {
@@ -91,26 +96,40 @@ pub fn run(shared: Shared) {
             std::thread::sleep(Duration::from_millis(200));
             continue;
         }
-        let (essai, muet) = {
-            let s = shared.lock();
-            let r = s.cfg.pad(s.current());
+        let (essai, muet, allume, cachee) = {
+            let mut s = shared.lock();
+            if s.pad_jeu != exe {
+                s.pad_jeu.clone_from(&exe);
+            }
+            let r = s.cfg.pad(exe.as_deref());
             if *r != *reglages {
                 reglages = Arc::new(r.clone());
             }
             DSX.store(s.cfg.dsx, Relaxed);
-            (s.trial.as_ref().filter(|t| t.until.is_some()).map(|t| t.key.clone()), s.mic_muted)
+            (s.trial.as_ref().filter(|t| t.until.is_some()).map(|t| t.key.clone()), s.mic_muted, s.lights_on && !s.idle && !s.gone(), list[0].instance.as_ref().is_some_and(|i| *i == s.cfg.pad_cachee))
         };
-        super::virtuel::vouloir(if essai.is_some() { super::virtuel::Mode::Non } else { reglages.virtuelle });
+        let mode = match reglages.virtuelle {
+            _ if essai.is_some() => Mode::Non,
+            Mode::Auto => auto(&shared, exe.as_deref(), list[0].cable && !cachee),
+            m => m,
+        };
+        super::virtuel::vouloir(mode);
+        let niveau = f32::from_bits(NIVEAU.load(Relaxed));
         for m in &list {
             m.regler(&reglages, essai.as_deref() != Some(crate::drivers::base(&m.key)), muet);
+            m.peindre(allume, niveau);
         }
         // Le jeu au premier plan, gardé tant qu'il est ouvert.
         ticks += 1;
         if ticks % 12 == 1 {
-            if crate::platform::fullscreen() {
-                jeu = crate::platform::foreground_pid();
+            let pid = if crate::platform::fullscreen() { crate::platform::foreground_pid() } else { 0 };
+            let vu = (pid != 0 && pid != jeu).then(|| crate::platform::exe_path(pid)).flatten().filter(|c| jeux::possible(&nom(c)));
+            if let Some(c) = vu {
+                jeu = pid;
+                exe = entrer(&shared, &c);
             } else if jeu != 0 && !crate::platform::pid_alive(jeu) {
                 jeu = 0;
+                exe = None;
                 // Le jeu est fermé : la lumière et les gâchettes reviennent aux réglages.
                 list.iter().for_each(|m| m.rendre_jeu());
             }
@@ -127,10 +146,18 @@ pub fn run(shared: Shared) {
         }
         let want = match reglages.son.source {
             _ if reglages.laisser || essai.is_some() => 0,
-            Source::Non => 0,
             Source::Tout => 1,
-            Source::Jeu => jeu,
+            Source::Jeu | Source::Toujours => jeu,
+            Source::Non => 0,
         };
+        // La barre peut suivre le son sans que les poignées vibrent.
+        let want = if want == 0 && reglages.barre == Barre::Son && allume && !reglages.laisser { jeu.max(1) } else { want };
+        if want == 0 {
+            NIVEAU.store(0, Relaxed);
+        }
+        if let Some(e) = exe.as_deref().filter(|_| reglages.virtuelle == Mode::Auto) {
+            renseigner(&shared, e, &mut essais);
+        }
         SON.lock().unwrap().clone_from(&Some(reglages.son));
         ECOUTE.store(want, Relaxed);
         for m in &list {
@@ -147,6 +174,66 @@ pub fn run(shared: Shared) {
             }
         }
     }
+}
+
+fn nom(chemin: &str) -> String {
+    chemin.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase()
+}
+
+/// Un programme passe en plein écran. Rend son nom ; un jeu de boutique est retenu de lui-même.
+fn entrer(shared: &Shared, chemin: &str) -> Option<String> {
+    let e = nom(chemin);
+    let connu = shared.lock().cfg.pad_jeux.iter().any(|j| j.exe == e);
+    // Lire les fiches de Steam peut prendre un moment : sans garder le verrou.
+    let neuf = (!connu && jeux::est_un_jeu(chemin)).then(|| jeux::identifier(chemin));
+    let mut s = shared.lock();
+    if let Some(j) = neuf {
+        s.cfg.pad_jeux.push(j);
+    }
+    if let Some(j) = s.cfg.pad_jeux.iter_mut().find(|j| j.exe == e) {
+        j.vu = crate::sante::now();
+    }
+    Some(e)
+}
+
+/// Ce que « Automatique » montre au jeu en cours.
+fn auto(shared: &Shared, exe: Option<&str>, cable: bool) -> Mode {
+    let m = exe.and_then(|e| shared.lock().cfg.pad_jeux.iter().find(|j| j.exe == e).and_then(|j| j.fiche.as_ref()).map(|f| f.conseil())).unwrap_or(Mode::DualSense);
+    // Déjà branchée par câble, la vraie manette est la meilleure DualSense.
+    if cable && m == Mode::DualSense { Mode::Non } else { m }
+}
+
+const MOIS: u64 = 30 * 24 * 3600;
+
+/// Cherche une fois la fiche du jeu, à part. Un échec attend dix minutes avant un autre essai.
+fn renseigner(shared: &Shared, exe: &str, essais: &mut std::collections::HashMap<String, Instant>) {
+    let Some(j) = shared.lock().cfg.pad_jeux.iter().find(|j| j.exe == exe).cloned() else { return };
+    let now = crate::sante::now();
+    if j.fiche.as_ref().is_some_and(|f| now.saturating_sub(f.lue) < MOIS) || essais.get(exe).is_some_and(|t| t.elapsed() < Duration::from_secs(600)) {
+        return;
+    }
+    essais.insert(exe.into(), Instant::now());
+    chercher(shared.clone(), j);
+}
+
+/// Demande à PCGamingWiki ce que le jeu sait faire.
+pub fn chercher(shared: Shared, j: jeux::Jeu) {
+    std::thread::spawn(move || {
+        let mut w = crate::sources::Web::default();
+        let r = jeux::chercher(&j, &mut |u| w.fetch("GET", u, ""));
+        let mut s = shared.lock();
+        match r {
+            Ok(mut f) => {
+                f.lue = crate::sante::now();
+                if let Some(x) = s.cfg.pad_jeux.iter_mut().find(|x| x.exe == j.exe) {
+                    x.fiche = Some(f);
+                }
+            }
+            Err(e) => {
+                s.note(format!("PCGamingWiki, {} : {e}", j.nom));
+            }
+        }
+    });
 }
 
 static SON: Mutex<Option<super::vibrations::Son>> = Mutex::new(None);
@@ -173,7 +260,10 @@ fn ecouter(quit: &dyn Fn() -> bool) {
             let Some(r) = *SON.lock().unwrap() else { return };
             out.clear();
             e.feed(s, &r, &mut out);
-            toutes().iter().for_each(|m| m.nourrir(&out));
+            NIVEAU.store(e.level.to_bits(), Relaxed);
+            if r.source != Source::Non {
+                toutes().iter().for_each(|m| m.nourrir(&out));
+            }
         });
         *SON_ERREUR.lock().unwrap() = r.err();
         if SON_ERREUR.lock().unwrap().is_some() {
@@ -242,12 +332,35 @@ fn appliquer(l: &[Ordre]) {
         let mut x = m.mods.lock().unwrap();
         for o in l {
             match *o {
-                Ordre::Gachette(i, e) => x.gachettes[i] = Some(e),
+                Ordre::Gachette(i, e) => {
+                    x.gachettes[i] = Some(e);
+                    m.retient(i, e);
+                }
                 Ordre::Couleur(c) => x.couleur = Some(c),
                 Ordre::Joueurs(p) => x.joueurs = Some(p),
                 Ordre::Micro(v) => x.micro = Some(v),
                 Ordre::Rendre => *x = Default::default(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_jeu_entre_et_choisit_sa_manette() {
+        let sh = Shared::new(Default::default());
+        // Un navigateur en plein écran n'est pas retenu, mais un jeu de Steam oui.
+        assert_eq!(entrer(&sh, r"C:\Jeux\Doom.exe").as_deref(), Some("doom.exe"));
+        assert!(sh.lock().cfg.pad_jeux.is_empty());
+        let e = entrer(&sh, r"D:\Steam\steamapps\common\Hades\x64\Hades.exe");
+        entrer(&sh, r"D:\Steam\steamapps\common\Hades\x64\Hades.exe");
+        assert_eq!(sh.lock().cfg.pad_jeux.iter().map(|j| (j.nom.clone(), j.vu > 0)).collect::<Vec<_>>(), [("Hades".to_string(), true)]);
+        let e = e.as_deref();
+        assert_eq!((auto(&sh, e, false), auto(&sh, None, false), auto(&sh, e, true)), (Mode::DualSense, Mode::DualSense, Mode::Non));
+        sh.lock().cfg.pad_jeux[0].fiche = Some(jeux::Fiche { page: "Hades".into(), manette: true, ..Default::default() });
+        assert_eq!((auto(&sh, e, false), auto(&sh, e, true)), (Mode::Xbox360, Mode::Xbox360));
     }
 }

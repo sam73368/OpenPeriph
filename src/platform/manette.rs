@@ -376,7 +376,7 @@ pub fn usbip_detach(n: u32) {
     }
 }
 
-fn hidhide_cli() -> Option<std::path::PathBuf> {
+pub fn hidhide_cli() -> Option<std::path::PathBuf> {
     let d = [
         super::win::reg_values(HKEY_LOCAL_MACHINE, r"SOFTWARE\Nefarius Software Solutions e.U.\HidHide").into_iter().find(|x| x.0.eq_ignore_ascii_case("Path")).map(|x| x.1.trim().into()),
         installed_in(&|n| n == "HidHide"),
@@ -410,6 +410,71 @@ pub fn hide_pad(instance: &str, hide: bool) -> std::result::Result<(), String> {
     }
 }
 
+/// Chemins des vraies manettes PS5 que Windows voit, même celles qu'on ne peut pas ouvrir.
+fn pads() -> Vec<String> {
+    const HID: GUID = GUID::from_u128(0x4D1E55B2_F16F_11CF_88CB_001111000030);
+    let mut n = 0;
+    let mut b;
+    unsafe {
+        // La liste peut grandir entre les deux appels.
+        loop {
+            if CM_Get_Device_Interface_List_SizeW(&mut n, &HID, PCWSTR::null(), CM_GET_DEVICE_INTERFACE_LIST_PRESENT) != CR_SUCCESS {
+                return vec![];
+            }
+            b = vec![0u16; n as usize + 64];
+            match CM_Get_Device_Interface_ListW(&HID, PCWSTR::null(), &mut b, CM_GET_DEVICE_INTERFACE_LIST_PRESENT) {
+                CR_SUCCESS => break,
+                CR_BUFFER_SMALL => continue,
+                _ => return vec![],
+            }
+        }
+    }
+    b.split(|c| *c == 0).filter(|s| !s.is_empty()).map(String::from_utf16_lossy).filter(|p| is_pad(p) && !virtual_device(p)).collect()
+}
+
+/// Par câble : « vid_054c&pid_0ce6 ». En Bluetooth : « vid&0002054c_pid&0ce6 ».
+fn is_pad(path: &str) -> bool {
+    let p = path.to_lowercase();
+    (p.contains("vid_054c&pid_") || p.contains("vid&0002054c_pid&")) && crate::manette::MODELES.iter().any(|m| p.contains(&format!("{:04x}", m.0)))
+}
+
+/// Une vraie manette est là, mais aucun programme comme le nôtre ne peut l'ouvrir.
+pub fn pad_souci() -> Option<crate::manette::Souci> {
+    use crate::manette::Souci;
+    use windows::Win32::Storage::FileSystem::*;
+    let l = pads();
+    let mut r = None;
+    for p in &l {
+        let h = HSTRING::from(p.as_str());
+        match unsafe { CreateFileW(&h, GENERIC_READ.0 | GENERIC_WRITE.0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) } {
+            Ok(f) => {
+                let _ = unsafe { CloseHandle(f) };
+                // Une manette ouverte suffit : il n'y a rien à signaler.
+                return None;
+            }
+            Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() && hidhide_ready() => r = Some(Souci::Cachee),
+            Err(e) if e.code() == ERROR_ACCESS_DENIED.to_hresult() || e.code() == ERROR_SHARING_VIOLATION.to_hresult() => r = r.or(Some(Souci::Prise)),
+            // Débranchée à l'instant, ou pas encore prête.
+            Err(_) => {}
+        }
+    }
+    r
+}
+
+/// Ajoute OpenPeriph aux programmes que HidHide laisse voir les manettes cachées. Windows demande l'accord.
+pub fn allow_pad() -> std::result::Result<(), String> {
+    match super::win::run_as_admin_for("--autoriser oui", 45_000)? {
+        Some(0) => Ok(()),
+        _ => Err("HidHide n'a pas accepté. S'il vient d'être installé, redémarre Windows.".into()),
+    }
+}
+
+/// Partie lancée en administrateur.
+pub fn allow_pad_admin(_: &str) -> bool {
+    let (Some(cli), Ok(me)) = (hidhide_cli(), std::env::current_exe()) else { return false };
+    outil(&cli, &["--app-reg", &me.to_string_lossy()]).0 == 0
+}
+
 /// Partie lancée en administrateur.
 pub fn hide_pad_admin(instance: &str, hide: bool) -> bool {
     let (Some(cli), true, Ok(me)) = (hidhide_cli(), good_instance(instance), std::env::current_exe()) else { return false };
@@ -419,8 +484,16 @@ pub fn hide_pad_admin(instance: &str, hide: bool) -> bool {
     outil(&cli, &["--app-reg", &me.to_string_lossy()]).0 == 0 && outil(&cli, &["--dev-hide", instance]).0 == 0 && outil(&cli, &["--cloak-on"]).0 == 0
 }
 
+/// Essais : une manette sans interfaces multiples, branchée par usbip-win2, compte comme vraie.
+#[cfg(test)]
+pub static VRAIE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// L'appareil est-il une manette virtuelle, et non une vraie ? OpenPeriph ne doit pas se commander lui-même.
 pub fn virtual_device(path: &str) -> bool {
+    #[cfg(test)]
+    if VRAIE.load(std::sync::atomic::Ordering::Relaxed) && !path.to_lowercase().contains("&mi_") {
+        return false;
+    }
     let Some(mut node) = node_of(path) else { return false };
     unsafe {
         for _ in 0..8 {
@@ -461,6 +534,9 @@ mod tests {
         }
         assert!(good_instance(r"HID\{00001124-0000-1000-8000-00805f9b34fb}_VID&0002054c_PID&0ce6\8&1f2b3c&0&0000"));
         assert!(refused("error: Access is denied.") && !refused("error: device not found"));
+        assert!(is_pad(r"\\?\HID#VID_054C&PID_0CE6&MI_03#9&1a&0&0000#{4d1e55b2}") && is_pad(r"\\?\hid#{00001124-0000-1000-8000-00805f9b34fb}_vid&0002054c_pid&0df2#8&1#{4d1e}"));
+        assert!(!is_pad(r"\\?\HID#VID_046D&PID_0CE6#1") && !is_pad(r"\\?\HID#VID_054C&PID_05C4#1"));
+        println!("manettes : {:?}, souci : {:?}", pads(), pad_souci());
         println!("usbip : {:?}, hidhide : {}", usbip_exe(), hidhide_ready());
         assert!(pad_speaker("n'importe quoi", &|| false, &mut |_, _| false).is_err());
         println!("bluetooth : {:?}", bluetooth_off(0));

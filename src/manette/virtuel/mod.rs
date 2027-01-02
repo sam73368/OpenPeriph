@@ -26,14 +26,17 @@ use std::time::{Duration, Instant};
 pub enum Mode {
     #[default]
     Non,
+    /// Choisie pour chaque jeu, d'après PCGamingWiki.
+    Auto,
     DualSense,
     DualShock4,
     Xbox360,
 }
 
 impl Mode {
-    pub const ALL: [(Mode, &'static str, &'static str); 4] = [
-        (Mode::Non, "Aucune", "Les jeux voient la vraie manette, comme d'habitude."),
+    pub const ALL: [(Mode, &'static str, &'static str); 5] = [
+        (Mode::Auto, "Automatique", "OpenPeriph choisit pour chaque jeu, d'après PCGamingWiki : DualSense, DualShock 4 ou Xbox 360."),
+        (Mode::Non, "La vraie manette", "Rien de plus : les jeux la voient telle qu'elle est branchée."),
         (Mode::DualSense, "DualSense par câble", "Pour les jeux qui gèrent la manette PS5 : gâchettes, vibrations fines, haut-parleur et micro, même en Bluetooth."),
         (Mode::DualShock4, "DualShock 4", "Pour les jeux qui ne connaissent que la manette PS4 : gyroscope, pavé tactile, lumière et vibrations."),
         (Mode::Xbox360, "Xbox 360", "Pour presque tous les jeux, même anciens. Sans gyroscope ni pavé tactile."),
@@ -146,7 +149,7 @@ pub(super) fn run(quit: &dyn Fn() -> bool) {
             (refuse, pilote.1) = (None, None);
         }
         // Les outils s'installent pendant qu'OpenPeriph tourne.
-        if pilote.1.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) && !quit() && !super::service::toutes().is_empty() {
+        if pilote.1.is_none_or(|t| t.elapsed() > Duration::from_secs(if super::service::toutes().is_empty() { 20 } else { 5 })) && !quit() {
             pilote = (crate::platform::usbip_exe(), Some(Instant::now()));
             *OUTILS.lock().unwrap() = Some((pilote.0.is_some(), crate::platform::hidhide_ready()));
         }
