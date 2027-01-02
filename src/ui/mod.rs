@@ -50,6 +50,8 @@ pub enum Page {
     Pad,
     Triggers,
     PadKeys,
+    /// Ce que les jeux voient : manette virtuelle.
+    PadGame,
     Camera,
     Audio,
     Pc,
@@ -79,8 +81,8 @@ pub enum Page {
     Help,
 }
 
-const ALL_PAGES: [Page; 31] = [
-    Page::Pad, Page::Triggers, Page::PadKeys,
+const ALL_PAGES: [Page; 32] = [
+    Page::Pad, Page::Triggers, Page::PadKeys, Page::PadGame,
     Page::Clean, Page::Health, Page::Screens, Page::Usb,
     Page::Software, Page::Tests, Page::Routines, Page::Games, Page::Remote,
     Page::Home, Page::Lights, Page::Keyboard, Page::Oled, Page::Mouse, Page::Headset, Page::Camera, Page::Audio,
@@ -579,6 +581,7 @@ impl eframe::App for App {
                                 Page::Pad => self.pad(ui, s),
                                 Page::Triggers => self.triggers(ui, s),
                                 Page::PadKeys => self.pad_keys(ui, s),
+                                Page::PadGame => self.pad_game(ui, s),
                                 Page::Camera => self.camera(ui, s),
                                 Page::Audio => self.audio(ui, s),
                                 Page::Pc => self.pc(ui, s),
@@ -634,7 +637,7 @@ impl eframe::App for App {
         }
         self.jumped = false;
         if shown {
-            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Pad | Page::Triggers | Page::PadKeys | Page::Colors | Page::Info | Page::Keys | Page::Tests) || self.media.preview.load(Relaxed);
+            let live = matches!(self.page, Page::Home | Page::Lights | Page::Keyboard | Page::Mouse | Page::Headset | Page::Pad | Page::Triggers | Page::PadKeys | Page::PadGame | Page::Colors | Page::Info | Page::Keys | Page::Tests) || self.media.preview.load(Relaxed);
             let ms = if live {
                 33
             } else if matches!(self.page, Page::Audio | Page::Oled) {

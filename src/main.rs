@@ -75,6 +75,13 @@ fn main() {
         let what = std::env::args().skip_while(|a| a != "--retour").nth(1).unwrap_or_default();
         std::process::exit(pilotes::Back::parse(&what).map_or(pilotes::NOT_FOUND, |b| platform::driver_back(&b)) as i32);
     }
+    // Relancé en administrateur pour la manette virtuelle : brancher, cacher ou montrer la vraie.
+    for (a, f) in [("--brancher", platform::usbip_admin as fn(&str) -> bool), ("--cacher", |p| platform::hide_pad_admin(p, true)), ("--montrer", |p| platform::hide_pad_admin(p, false))] {
+        if arg(a) {
+            let what = std::env::args().skip_while(|x| x != a).nth(1).unwrap_or_default();
+            std::process::exit(!f(&what) as i32);
+        }
+    }
     // Après une mise à jour, l'ancien OpenPeriph est encore en train de se fermer.
     if !platform::single_instance(arg("--apres-maj")) {
         return;

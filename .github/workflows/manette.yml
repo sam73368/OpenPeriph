@@ -1,0 +1,43 @@
+# Branche les manettes virtuelles à de vrais systèmes, avec leurs propres pilotes. Seule la manette est fausse.
+name: Manettes virtuelles
+on:
+  push:
+    branches: ["**"]
+    paths: ["src/manette/**", "src/platform/manette.rs", ".github/workflows/manette.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          # Le nom de certains paquets change avec le noyau : ceux qui manquent sont passés.
+          for p in linux-tools-common linux-tools-$(uname -r) usbip linux-modules-extra-$(uname -r) hwdata alsa-utils libudev-dev libusb-1.0-0-dev pkg-config libasound2-dev libxdo-dev libgtk-3-dev; do sudo apt-get install -qqy $p > /dev/null 2>&1 || echo "pas de paquet $p"; done
+          apt-cache search "modules.*$(uname -r)"; usbip version
+          for m in vhci-hcd hid-playstation xpad snd-usb-audio evdev; do sudo modprobe $m || echo "pas de module $m"; done
+          lsmod | grep -E "vhci|playstation|xpad|snd_usb"
+      - run: |
+          E=$(cargo test --locked --no-run 2>&1 | tee /dev/stderr | sed -n 's/.*(\(.*\))$/\1/p' | tail -1)
+          sudo "$E" reel_linux --ignored --nocapture
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      # Windows Server coupe le micro des programmes : on l'autorise, comme sur un PC.
+      - run: |
+          foreach ($r in "HKLM:", "HKCU:") { foreach ($k in "microphone", "microphone\NonPackaged") {
+            New-Item -Force "$r\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" | Out-Null
+            Set-ItemProperty "$r\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$k" Value Allow } }
+      - run: cargo test --release --locked reel_windows -- --ignored --nocapture
+      # Un utilisateur ordinaire peut-il parler au pilote, sans la demande d'administrateur ?
+      - if: always()
+        run: |
+          $mdp = ConvertTo-SecureString "Essai-$(Get-Random)aA!" -AsPlainText -Force
+          New-LocalUser simple -Password $mdp | Out-Null
+          $qui = New-Object System.Management.Automation.PSCredential "$env:COMPUTERNAME\simple", $mdp
+          $p = Start-Process "C:\Program Files\USBip\usbip.exe" port -Credential $qui -WorkingDirectory C:\Users\Public -Wait -PassThru -RedirectStandardError erreur.txt -RedirectStandardOutput sortie.txt
+          "code $($p.ExitCode)"; Get-Content erreur.txt, sortie.txt

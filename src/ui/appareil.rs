@@ -17,7 +17,7 @@ const KEYBOARD: &[Tab] = &[(Page::Keyboard, "Couleurs"), (Page::Keys, "Touches e
 const KEYBOARD_SCREEN: &[Tab] = &[(Page::Keyboard, "Couleurs"), (Page::Keys, "Touches et macros"), (Page::Oled, "Petit écran"), (Page::Info, "Fiche et photo")];
 const MOUSE: &[Tab] = &[(Page::Mouse, "Sensibilité et boutons"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
 const HEADSET: &[Tab] = &[(Page::Headset, "Son"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
-const PAD: &[Tab] = &[(Page::Pad, "En direct"), (Page::Triggers, "Gâchettes et vibrations"), (Page::PadKeys, "Boutons et gyroscope"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
+const PAD: &[Tab] = &[(Page::Pad, "En direct"), (Page::Triggers, "Gâchettes et vibrations"), (Page::PadKeys, "Boutons et gyroscope"), (Page::PadGame, "Dans les jeux"), (Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
 const OTHER: &[Tab] = &[(Page::Colors, "Couleurs"), (Page::Info, "Fiche et photo")];
 
 /// Onglets d'un appareil. Le premier est celui qui s'ouvre au clic.
@@ -39,7 +39,7 @@ fn kind_of(p: Page) -> Option<DeviceKind> {
         Page::Keyboard | Page::Keys | Page::Oled => Some(DeviceKind::Keyboard),
         Page::Mouse => Some(DeviceKind::Mouse),
         Page::Headset => Some(DeviceKind::Headset),
-        Page::Pad | Page::Triggers | Page::PadKeys => Some(DeviceKind::Gamepad),
+        Page::Pad | Page::Triggers | Page::PadKeys | Page::PadGame => Some(DeviceKind::Gamepad),
         _ => None,
     }
 }
@@ -71,7 +71,7 @@ pub(super) fn short(v: &DevView) -> &str {
 impl App {
     /// Pages qui appartiennent toujours à un appareil, et celles qu'on a ouvertes depuis lui.
     pub(super) fn in_device(&self) -> bool {
-        matches!(self.page, Page::Keyboard | Page::Oled | Page::Mouse | Page::Colors | Page::Info | Page::Headset | Page::Pad | Page::Triggers | Page::PadKeys | Page::Camera | Page::Screens | Page::Net) || self.hub && self.page == Page::Keys
+        matches!(self.page, Page::Keyboard | Page::Oled | Page::Mouse | Page::Colors | Page::Info | Page::Headset | Page::Pad | Page::Triggers | Page::PadKeys | Page::PadGame | Page::Camera | Page::Screens | Page::Net) || self.hub && self.page == Page::Keys
     }
 
     /// Webcam, écrans et maison : sur le bureau, mais sans fiche d'appareil.

@@ -1,6 +1,6 @@
 [package]
 name = "openperiph"
-version = "1.21.0"
+version = "1.22.0"
 edition = "2021"
 description = "OpenPeriph : contrôle unifié des périphériques PC"
 license = "GPL-3.0-or-later"
@@ -22,6 +22,7 @@ embedded-graphics = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 flate2 = "1"
 qrcode = { version = "0.14", default-features = false }
+unsafe-libopus = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62"

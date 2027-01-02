@@ -18,3 +18,8 @@ Format : `= appareil`, `# étape`, puis `w` (écriture) ou `f` (« feature »), 
 
 `dualsense.txt` vient du vrai code de ZerkSense5 (`outils/banc_dualsense`) : gâchettes (`g`), mods DSX (`d`), messages
 Bluetooth (`b`, `v`), boutons (`l`), vibrations tirées du son (`h`) et gyroscope (`y`).
+
+`manettes_virtuelles.txt` vient du vrai serveur USB/IP de ZerkSense5 (`outils/banc_usb`), questionné comme le ferait Windows :
+`q` question de contrôle (demande, données, taille, code, réponse), `e` état de la manette et message lu, `s` message d'un jeu ;
+puis ce que la vraie manette reçoit (`t`, `j`, `m`, `c`, `n`, `o`). À la fin, messages de son (`p`, `v`, `u`) et changement de cadence (`r`).
+`.github/workflows/manette.yml` branche aussi les manettes virtuelles à de vrais Windows et Linux.

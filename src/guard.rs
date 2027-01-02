@@ -99,8 +99,8 @@ pub fn allowed(vid: u16, way: Way, d: &[u8], unlocked: bool) -> bool {
         },
         // Corsair, ASUS… : voir les pilotes par fichier, comparés octet par octet.
         // Gigabyte : 5E (enregistrer), 47 (persistance), 33 et 34 (calibration) sont absents
-        // DualSense : état (câble, Bluetooth) et vibrations. Aucun message de configuration.
-        (0x054C, Write) => matches!((d[0], d.len()), (2, 48) | (0x31, 78) | (0x32, 142)),
+        // DualSense : état (câble, Bluetooth), vibrations et son. Aucun message de configuration.
+        (0x054C, Write) => matches!((d[0], d.len()), (2, 48) | (0x31, 78) | (0x32, 142) | (0x39, 547)),
         (0x048D, Feature) => d[0] == 0xCC && matches!((d[1], d[2]), (0x20..=0x28, _) | (0x31 | 0x32 | 0x48 | 0x60, 0)),
         _ => false,
     }

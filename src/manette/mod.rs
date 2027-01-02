@@ -2,7 +2,7 @@
 //! gyroscope, batterie et mods DSX. Porté de ZerkSense5 (MIT, florinp93).
 //!
 //! Rien n'est écrit dans la mémoire de la manette. Le garde-fou ne laisse passer que les
-//! messages d'état et de vibrations.
+//! messages d'état, de vibrations et de son.
 
 pub mod dsx;
 pub mod entree;
@@ -14,6 +14,7 @@ pub mod pilote;
 pub mod service;
 pub mod touches;
 pub mod vibrations;
+pub mod virtuel;
 #[cfg(test)]
 mod reference;
 
@@ -94,6 +95,21 @@ pub struct Reglages {
     pub pave: touches::Pave,
     pub visee: gyro::Visee,
     pub liens: Vec<touches::Lien>,
+    /// Ce que les jeux voient à la place de la vraie manette.
+    pub virtuelle: virtuel::Mode,
+    /// Le jeu peut prendre la lumière et les gâchettes (manette virtuelle).
+    pub au_jeu: bool,
+    /// Les gâchettes tremblent avec les moteurs (manette virtuelle).
+    pub recul: Recul,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Recul {
+    #[default]
+    Non,
+    Deux,
+    Droite,
 }
 
 impl Default for Reglages {
@@ -111,6 +127,9 @@ impl Default for Reglages {
             pave: Default::default(),
             visee: Default::default(),
             liens: vec![],
+            virtuelle: Default::default(),
+            au_jeu: true,
+            recul: Recul::Non,
         }
     }
 }

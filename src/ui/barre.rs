@@ -25,7 +25,7 @@ const DESK: usize = 0;
 const PC: usize = 4;
 
 /// Pages rangées sous un appareil du bureau (voir appareil.rs).
-pub const DEVICE: &[Entry] = &[(Page::Keyboard, "Couleurs du clavier"), (Page::Oled, "Petit écran du clavier"), (Page::Mouse, "Souris"), (Page::Headset, "Casque"), (Page::Pad, "Manette"), (Page::Triggers, "Gâchettes et vibrations"), (Page::PadKeys, "Boutons de la manette"), (Page::Colors, "Couleurs d'un appareil"), (Page::Info, "Fiche et photo d'un appareil"), (Page::Camera, "Webcam"), (Page::Screens, "Écrans"), (Page::Net, "Maison")];
+pub const DEVICE: &[Entry] = &[(Page::Keyboard, "Couleurs du clavier"), (Page::Oled, "Petit écran du clavier"), (Page::Mouse, "Souris"), (Page::Headset, "Casque"), (Page::Pad, "Manette"), (Page::Triggers, "Gâchettes et vibrations"), (Page::PadKeys, "Boutons de la manette"), (Page::PadGame, "Manette virtuelle"), (Page::Colors, "Couleurs d'un appareil"), (Page::Info, "Fiche et photo d'un appareil"), (Page::Camera, "Webcam"), (Page::Screens, "Écrans"), (Page::Net, "Maison")];
 
 /// Sur le bureau sans être dessinés dessus.
 pub const APART: [(Page, &str, &str); 3] = [(Page::Camera, "Webcam", icons::CAMERA), (Page::Screens, "Écrans", icons::MONITOR), (Page::Net, "Maison", icons::HOUSE_WIFI)];

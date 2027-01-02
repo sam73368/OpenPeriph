@@ -44,6 +44,10 @@ toute l'application avec des appareils fictifs, sans rien envoyer au matériel.
 - **Manette PlayStation 5 (DualSense et Edge), par câble ou en Bluetooth :** barre lumineuse synchronisée avec tout le bureau, voyants de joueur et du micro,
   gâchettes adaptatives (8 effets réglables), vibrations tirées du son du jeu, boutons changés en touches, clics ou commandes, pavé tactile en souris,
   visée au gyroscope, batterie, mods DSX, et réglages différents par jeu. Pas encore essayé sur une vraie manette.
+- **Manette virtuelle, si tu l'actives :** les jeux voient une DualSense branchée par câble (gâchettes, vibrations fines, haut-parleur et micro, même en Bluetooth),
+  une DualShock 4 ou une manette Xbox 360. Un bouton peut alors en devenir un autre, et le gyroscope bouger le stick droit. Il faut le pilote libre
+  [usbip-win2](https://github.com/vadimgrn/usbip-win2), et [HidHide](https://github.com/nefarius/HidHide) pour cacher la vraie manette : OpenPeriph ne les contient pas
+  et ne les télécharge, depuis leur page officielle, que si tu cliques.
 - **Loupe :** Ctrl + molette agrandit la photo du clavier pour peindre une touche ou changer son rôle.
 - **Carte mère Gigabyte :** reconnue par son modèle exact, avec ses vraies zones RGB Fusion 2 (361 modèles).
 - **Carte graphique NVIDIA :** lumières de 339 modèles ASUS, Colorful, EVGA, Gainward, Gigabyte, MSI, Palit, PNY et ZOTAC, reconnues par leurs identifiants exacts. Pas encore essayé sur une vraie carte.
@@ -135,6 +139,9 @@ lumières des écrans et des portables d'autres marques.
   puis n'écrit que dans ses registres de couleur : ni ventilateurs, ni fréquences, ni tensions.
 - Une souris Razer garde le DPI et la fréquence que tu choisis. OpenPeriph les envoie seulement quand tu les changes,
   une fois le geste terminé, et jamais si la souris a déjà la bonne valeur.
+- Manette virtuelle : éteinte tant que tu ne la choisis pas. Sa prise n'écoute que sur ton ordinateur (`127.0.0.1`), jamais sur le réseau.
+  Les installateurs d'usbip-win2 et de HidHide viennent de GitHub ; leur empreinte et leur signature sont vérifiées, puis ils s'ouvrent devant toi.
+  Un jeu ne peut pas écrire dans la mémoire de la manette par ce chemin.
 - Pont Hue : la clé et l'empreinte du certificat restent dans `%APPDATA%\OpenPeriph`. Un autre appareil à la même
   adresse est refusé. À la fermeture, chaque lampe retrouve son état.
 - La mémoire de la souris n'est écrite que sur demande confirmée, après une copie de l'ancien contenu
@@ -165,7 +172,7 @@ lumières des écrans et des portables d'autres marques.
 
 1. Mettre le projet dans un dépôt GitHub **public** (sans compte, OpenPeriph ne peut pas lire un dépôt privé).
 2. Changer `version` dans `Cargo.toml` et les trois numéros dans `installateur/openperiph.nsi`, puis lancer `cargo check` pour `Cargo.lock`.
-3. Pousser une étiquette du même numéro : `git tag v1.21.0 && git push origin v1.21.0`. Ou, sur GitHub, créer une version
+3. Pousser une étiquette du même numéro : `git tag v1.22.0 && git push origin v1.22.0`. Ou, sur GitHub, créer une version
    avec cette étiquette en cochant « pre-release » : les fichiers s'y ajoutent tout seuls, puis elle devient la dernière.
 
 GitHub compile, teste, puis publie `OpenPeriph.exe` et `OpenPeriph-Installation.exe`. Une copie compilée là-bas sait où chercher
@@ -232,6 +239,7 @@ src/
   drivers/           logitech.rs, steelseries.rs, gigabyte.rs, gpu/, razer/, lamparray.rs (norme),
                      fichier.rs (pilotes par fichier), reseau.rs (WLED, Hue, Govee)
   manette/           DualSense : messages, gâchettes, vibrations, boutons, gyroscope, mods DSX
+  manette/virtuel/   manettes virtuelles : prise USB/IP locale, trois appareils, son Opus
   platform/          win.rs, materiel.rs, manette.rs et lire.rs (Windows), other.rs (développement sous Linux)
   ui/                mod.rs, barre.rs (navigation), bureau.rs (accueil et ambiances), appareil.rs (page d'un appareil), catalogue.rs, recherche.rs, pages.rs, atelier.rs (calques), touches.rs, alertes.rs, maj.rs, casque.rs, extra.rs,
                      reseau.rs, draw.rs, widgets.rs
@@ -258,6 +266,7 @@ qui s'appuie sur [OpenRazer](https://openrazer.github.io), et de
 Images des appareils : rendus 3D originaux (`assets/rendu`).
 Webcams : [cameractrls](https://github.com/soyersoyer/cameractrls) (GPL-3.0), lente, open-360-link et meet4k. Son par application : [EarTrumpet](https://github.com/File-New-Project/EarTrumpet) (MIT).
 Manette : port en Rust de [ZerkSense5](https://github.com/florinp93/ZerkSense5) (florinp93, MIT, texte dans `assets/ZerkSense5-LICENCE.txt`),
-qui s'appuie sur [DS5Dongle](https://github.com/awalol/DS5Dongle) (awalol).
+qui s'appuie sur [DS5Dongle](https://github.com/awalol/DS5Dongle) (awalol) et [GP2040-CE](https://github.com/OpenStickCommunity/GP2040-CE).
+Son de la manette : Opus, en Rust par [unsafe-libopus](https://crates.io/crates/unsafe-libopus) (BSD, texte dans `assets/Opus-LICENCE.txt`).
 Carte mère : pilote OpenRGB de jackun et megadjc. Cartes graphiques : pilotes et accès NVAPI d'OpenRGB. Écran OLED : protocole documenté par apex-tux.
 Polices : Bricolage Grotesque, Inter et JetBrains Mono (OFL 1.1). Icônes : Lucide (ISC).

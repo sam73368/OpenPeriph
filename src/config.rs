@@ -327,6 +327,8 @@ pub struct Config {
     pub pad: Box<crate::manette::Reglages>,
     /// Écouter les mods faits pour DSX.
     pub dsx: bool,
+    /// Nom Windows de la vraie manette, si HidHide la cache aux jeux.
+    pub pad_cachee: String,
     /// Photos que l'utilisateur a prises de ses appareils.
     pub photos: BTreeMap<String, crate::photos::Photo>,
 }
@@ -395,7 +397,7 @@ impl Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], pad: Default::default(), dsx: true, photos: BTreeMap::new() }
+        Self { active: 0, settings: Settings::default(), profiles: starter_profiles(), cameras: BTreeMap::new(), color_order: BTreeMap::new(), oled: Oled::default(), hotkeys: default_hotkeys(), approved: vec![], sound_tried: false, connected: vec![], alerts: vec![crate::alerts::Alert::new(crate::alerts::When::Minuteur)], games: Default::default(), remote: Default::default(), health: Default::default(), app_outputs: BTreeMap::new(), routines: vec![], colors_from: Default::default(), timer: 25, macros: vec![], effects: vec![], pad: Default::default(), dsx: true, pad_cachee: String::new(), photos: BTreeMap::new() }
     }
 }
 
@@ -448,7 +450,10 @@ impl Profile {
         p.apps.clear();
         p.sound.on = false;
         // Ni faire taper des touches à la manette.
-        p.pad.iter_mut().for_each(|r| r.liens.clear());
+        p.pad.iter_mut().for_each(|r| {
+            r.liens.clear();
+            r.virtuelle = Default::default();
+        });
         p.devices.values_mut().for_each(|d| {
             (d.dpi, d.rate, d.step_button) = (None, None, None);
             d.steps.clear();

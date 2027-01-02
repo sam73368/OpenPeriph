@@ -100,7 +100,7 @@ impl Device for DualSense {
         Some(format!("{}, {} messages par seconde, batterie {} %", if v.cable { "par câble" } else { "en Bluetooth" }, v.debit, s.batterie))
     }
     fn trace(&self) -> Option<String> {
-        Some(format!("dernier état : {:02X?}", &self.m.vue().etat[..entree::LEN]))
+        Some(format!("dernier état : {:02X?}\nmanette virtuelle : {:?}", &self.m.vue().etat[..entree::LEN], super::virtuel::statut()))
     }
     fn release(&mut self) {
         self.m.close();
