@@ -177,7 +177,8 @@ pub(super) fn run(quit: &dyn Fn() -> bool) {
         }
         let Some(m) = m.filter(|_| cur.is_none()) else {
             if cur.is_none() {
-                dire(Statut::Arret);
+                let demo = mode != Mode::Non && !super::service::toutes().is_empty();
+                dire(if demo { Statut::Branchee(mode) } else { Statut::Arret });
                 refuse = None;
             }
             continue;

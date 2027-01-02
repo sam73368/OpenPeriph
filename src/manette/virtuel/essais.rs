@@ -495,6 +495,21 @@ mod reel {
                     let mut s = [0u8; 16];
                     (f(0, &mut s) == 0).then_some(s)
                 };
+                // Windows Server n'a pas toujours le pilote Xbox de Windows 10 et 11.
+                std::thread::sleep(Duration::from_secs(5));
+                println!("  {}", ps("Get-ChildItem C:\\Windows\\INF\\xusb*.inf, C:\\Windows\\System32\\xinput*.dll, C:\\Windows\\System32\\drivers\\xusb*.sys -ErrorAction SilentlyContinue | % FullName; Get-PnpDevice -PresentOnly | ? InstanceId -match 'VID_045E' | fl Status,Class,FriendlyName,InstanceId,Problem,Service; Get-PnpDevice -PresentOnly | ? InstanceId -match 'VID_045E' | Get-PnpDeviceProperty -KeyName DEVPKEY_Device_HardwareIds,DEVPKEY_Device_CompatibleIds,DEVPKEY_Device_ProblemStatus | % { $_.Data }"));
+                let pilote = std::path::Path::new(r"C:\Windows\INF\xusb22.inf").exists();
+                if !pilote {
+                    println!("  – pas de pilote Xbox dans ce Windows : XInput non vérifié ici");
+                    if let Ok(Some(n)) = n {
+                        w::usbip_detach(n);
+                    }
+                    ok &= attends("débranchée", || !p.branche());
+                    p.stop();
+                    *b.m.virtuelle.lock().unwrap() = None;
+                    b.m.close();
+                    continue;
+                }
                 ok &= attends("vue par XInput", || lire().is_some());
                 entree::presser(&mut b.etat.lock().unwrap(), Bouton::Croix.mask(), 0, 0);
                 ok &= attends("bouton A reçu", || lire().is_some_and(|s| s[5] & 0x10 != 0));

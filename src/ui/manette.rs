@@ -608,14 +608,18 @@ impl App {
             ui.add_space(4.0);
             for (m, n, help) in virtuel::Mode::ALL {
                 let r = ui.horizontal(|ui| {
-                    ui.set_min_height(34.0);
+                    ui.set_min_height(28.0);
                     let r = ui.radio(mode == m, RichText::new(n).font(semi(14.5)));
                     r.clicked()
                 });
                 if r.inner {
                     cfg(s).virtuelle = m;
                 }
-                ui.indent(n, |ui| dim(ui, help));
+                ui.horizontal_top(|ui| {
+                    ui.add_space(18.0);
+                    dim(ui, help);
+                });
+                ui.add_space(4.0);
             }
             if v.cable && mode == virtuel::Mode::DualSense {
                 dim(ui, "Ta manette est déjà branchée par câble : ce mode ne sert alors qu'à changer ses boutons.");
@@ -665,7 +669,9 @@ impl App {
         card(ui, |ui| {
             title(ui, "Ce que le jeu peut faire");
             let c = cfg(s);
-            switch(ui, &mut c.au_jeu, "Le jeu choisit la lumière et les gâchettes", "Dès qu'il les utilise, il passe avant tes réglages. Ils reviennent quand tu fermes le jeu.");
+            if mode != virtuel::Mode::Xbox360 {
+                switch(ui, &mut c.au_jeu, "Le jeu choisit la lumière et les gâchettes", "Dès qu'il les utilise, il passe avant tes réglages. Ils reviennent quand tu fermes le jeu.");
+            }
             let now: Vec<&str> = ["la lumière", "les gâchettes", "les vibrations"].into_iter().zip(v.au_jeu).filter(|x| x.1).map(|x| x.0).collect();
             if !now.is_empty() {
                 ui.label(RichText::new(format!("En ce moment, le jeu commande {}.", now.join(" et "))).color(GOOD));

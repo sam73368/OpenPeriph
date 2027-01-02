@@ -19,11 +19,18 @@ jobs:
           apt-cache search "modules.*$(uname -r)"; usbip version
           for m in vhci-hcd hid-playstation xpad snd-usb-audio evdev; do sudo modprobe $m || echo "pas de module $m"; done
           lsmod | grep -E "vhci|playstation|xpad|snd_usb"
-      - run: cargo test --locked --no-run
-      - run: sudo -E env "PATH=$PATH" cargo test --locked reel_linux -- --ignored --nocapture
+      - run: |
+          E=$(cargo test --locked --no-run 2>&1 | tee /dev/stderr | sed -n 's/.*(\(.*\))$/\1/p' | tail -1)
+          sudo "$E" reel_linux --ignored --nocapture
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: cargo test --release --locked reel_windows -- --ignored --nocapture
+      # Un utilisateur ordinaire peut-il brancher sans la demande d'administrateur ?
+      - if: always()
+        run: |
+          runas /trustlevel:0x20000 "cmd /c `\"`\"C:\Program Files\USBip\usbip.exe`\" port > D:\simple.txt 2>&1 & whoami /groups >> D:\simple.txt`\""
+          Start-Sleep 5
+          Get-Content D:\simple.txt -ErrorAction SilentlyContinue | Select-Object -First 30

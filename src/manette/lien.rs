@@ -1010,6 +1010,84 @@ mod tests {
     }
 
     #[test]
+    fn le_jeu_prend_puis_rend() {
+        let (m, log, _) = ouvrir(false);
+        let vu = |f: &dyn Fn(&[u8]) -> bool| lock(&log).iter().any(|p| f(p));
+        let gauche = |p: &[u8]| p[0] == 0x31 && p[3] & 8 != 0;
+        let mut r = Reglages::default();
+        r.gauche.genre = Genre::Resistance;
+        m.regler(&Arc::new(r.clone()), true, false);
+        wait(|| vu(&|p| gauche(p) && p[24] == 0x21));
+        // Un « relâche » du jeu avant tout vrai effet ne prend pas la gâchette.
+        m.jeu(Etat::default().trigger(0, &LIBRE));
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(m.vue().au_jeu, [false; 3]);
+        lock(&log).clear();
+        let arc = gachettes::Effet { genre: Genre::Vibration, ..Default::default() }.encode();
+        m.jeu(Etat::default().trigger(0, &arc).color(Rgb::new(1, 2, 3)).players(4).mic_light(1));
+        wait(|| vu(&|p| gauche(p) && p[24] == 0x26 && p[3 + 43] == 4) && vu(&|p| p[4] & 4 != 0 && p[47..50] == [1, 2, 3]));
+        assert_eq!(m.vue().au_jeu, [true, true, false]);
+        // Le bureau continue d'envoyer sa couleur : celle du jeu reste.
+        m.colorer(Rgb::new(99, 0, 0), false).unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(!vu(&|p| p[47] == 99));
+        // Réglage « le jeu choisit » coupé : tout de suite la main à l'utilisateur.
+        r.au_jeu = false;
+        lock(&log).clear();
+        m.regler(&Arc::new(r.clone()), true, false);
+        wait(|| vu(&|p| gauche(p) && p[24] == 0x21));
+        r.au_jeu = true;
+        m.regler(&Arc::new(r.clone()), true, false);
+        wait(|| vu(&|p| gauche(p) && p[24] == 0x26));
+        lock(&log).clear();
+        m.rendre_jeu();
+        wait(|| vu(&|p| gauche(p) && p[24] == 0x21 && p[46] == 0));
+        // Moteurs d'une manette Xbox : vibrations fines, et gâchettes si demandé.
+        r.recul = Recul::Droite;
+        m.regler(&Arc::new(r.clone()), true, false);
+        m.moteurs(255, 0);
+        wait(|| vu(&|p| p[0] == 0x32 && p[10..138].iter().any(|b| *b != 0)) && vu(&|p| p[0] == 0x31 && p[3] & 4 != 0 && p[13] == 0x26 && p[24] == 0x21));
+        lock(&log).clear();
+        m.moteurs(0, 0);
+        wait(|| vu(&|p| p[0] == 0x31 && p[13] == 5));
+        m.close();
+    }
+
+    #[test]
+    fn haut_parleur_et_micro() {
+        let (m, log, _) = ouvrir(false);
+        m.regler(&Arc::default(), true, false);
+        m.haut_parleur(true);
+        m.micro(true);
+        let mut t = 0f32;
+        // Une seconde de son, au rythme de Windows.
+        for _ in 0..100 {
+            let s: Vec<[f32; 4]> = (0..480)
+                .map(|_| {
+                    t += 1.0 / 48_000.0;
+                    let (a, b) = ((t * 2764.0).sin() * 0.5, (t * 377.0).sin());
+                    [a, a, b, b]
+                })
+                .collect();
+            m.joue(&s);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let l = lock(&log).clone();
+        let son: Vec<_> = l.iter().filter(|p| p[0] == 0x39).collect();
+        assert!((38..=50).contains(&son.len()), "{}", son.len());
+        assert!(son.iter().all(|p| p.len() == 547 && p[4] == 0x7F && p[140] == 0xD3));
+        assert!(son.iter().filter(|p| p[12..140].iter().any(|b| (*b as i8).abs() > 100)).count() > 35);
+        assert!(l.iter().any(|p| p[0] == 0x32 && p[3] == 1 && p[4] == 3));
+        // Le micro : une trame qui ne se décode pas ne casse rien.
+        m.entend(&[0xFF; son::MICRO]);
+        m.parle(&mut [0; 48]);
+        m.haut_parleur(false);
+        m.micro(false);
+        wait(|| lock(&log).iter().any(|p| p[0] == 0x32 && p[3] == 1 && p[4] == 2));
+        m.close();
+    }
+
+    #[test]
     fn vibre_puis_se_tait() {
         let (m, log, _) = ouvrir(false);
         m.regler(&Arc::default(), true, false);
