@@ -88,6 +88,27 @@ impl Cadence {
     }
 }
 
+/// Paquets comme ceux du micro de la manette : une note à 440 Hz, pour les essais.
+#[cfg(test)]
+pub fn note(trames: usize) -> Vec<Vec<u8>> {
+    unsafe {
+        let mut e = 0;
+        let p = o::opus_encoder_create(48_000, 1, o::OPUS_APPLICATION_RESTRICTED_LOWDELAY, &mut e);
+        o::opus_encoder_ctl!(p, o::OPUS_SET_BITRATE_REQUEST, (MICRO * 800) as i32);
+        o::opus_encoder_ctl!(p, o::OPUS_SET_VBR_REQUEST, 0i32);
+        let v = (0..trames)
+            .map(|t| {
+                let s: Vec<f32> = (0..N).map(|i| ((t * N + i) as f32 * 0.057_596).sin() * 0.5).collect();
+                let mut b = vec![0; MICRO];
+                assert_eq!(o::opus_encode_float(p, s.as_ptr(), N as i32, b.as_mut_ptr(), MICRO as i32), MICRO as i32);
+                b
+            })
+            .collect();
+        o::opus_encoder_destroy(p);
+        v
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

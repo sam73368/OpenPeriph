@@ -453,7 +453,7 @@ impl Manette {
     }
 
     /// Un paquet du micro de la manette.
-    fn entend(&self, b: &[u8]) {
+    pub(super) fn entend(&self, b: &[u8]) {
         let mut s = lock(&self.son);
         if !s.parle {
             return;
@@ -1080,7 +1080,17 @@ mod tests {
         assert!(l.iter().any(|p| p[0] == 0x32 && p[3] == 1 && p[4] == 3));
         // Le micro : une trame qui ne se décode pas ne casse rien.
         m.entend(&[0xFF; son::MICRO]);
-        m.parle(&mut [0; 48]);
+        m.micro(false);
+        m.micro(true);
+        let mut v = vec![];
+        for p in son::note(50) {
+            m.entend(&p);
+            let mut b = [0i16; 480];
+            m.parle(&mut b);
+            v.extend(b);
+        }
+        let rms = (v[4800..].iter().map(|x| (*x as f64 / 32768.0).powi(2)).sum::<f64>() / (v.len() - 4800) as f64).sqrt();
+        assert!((rms - 0.354).abs() < 0.03, "{rms}");
         m.haut_parleur(false);
         m.micro(false);
         wait(|| lock(&log).iter().any(|p| p[0] == 0x32 && p[3] == 1 && p[4] == 2));

@@ -542,6 +542,22 @@ mod reel {
                         });
                         println!("  son : {r:?}");
                         ok &= attends("vibrations du son arrivées à la manette", || b.vu(|p| p[0] == 0x39 && p[12..140].iter().any(|b| *b != 0)));
+                        // Le micro de la manette virtuelle est le seul micro de cette machine.
+                        let fin = std::sync::atomic::AtomicBool::new(false);
+                        let mut entendu = 0f32;
+                        std::thread::scope(|s| {
+                            s.spawn(|| {
+                                for p in super::super::son::note(400) {
+                                    b.m.entend(&p);
+                                    std::thread::sleep(Duration::from_millis(10));
+                                }
+                                fin.store(true, std::sync::atomic::Ordering::Relaxed);
+                            });
+                            let r = w::listen(true, &|| !fin.load(std::sync::atomic::Ordering::Relaxed), &mut |s, _| entendu = s.iter().fold(entendu, |a, v| a.max(v.abs())));
+                            println!("  micro : {r:?}, niveau {entendu}");
+                        });
+                        ok &= entendu > 0.2;
+                        ok &= attends("micro ouvert puis fermé", || b.vu(|p| p[0] == 0x32 && p[3] == 1 && p[4] == 3) && b.vu(|p| p[0] == 0x32 && p[3] == 1 && p[4] == 2));
                     }
                 }
             }
