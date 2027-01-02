@@ -9,7 +9,8 @@ use crate::manette::gyro::{Axe, Mode, Quand};
 use crate::manette::lien::{courant_texte, Vue};
 use crate::manette::touches::{Fait, Lien};
 use crate::manette::vibrations::Source;
-use crate::manette::{service, Barre, Joueurs, Reglages, Voyant};
+use crate::manette::virtuel::{self, installer, installer::{Etape, Outil}, Statut};
+use crate::manette::{service, Barre, Joueurs, Recul, Reglages, Voyant};
 
 /// Ce que la page garde d'une image à l'autre.
 #[derive(Default)]
@@ -302,6 +303,8 @@ impl App {
         title(ui, ["Gâchette gauche (L2)", "Gâchette droite (R2)"][side]);
         if let Some(d) = v.gachettes_mod[side] {
             ui.label(RichText::new(format!("Un mod la commande : {d}")).color(GOOD));
+        } else if v.au_jeu[1] && cfg(s).au_jeu {
+            ui.label(RichText::new("Le jeu la commande en ce moment.").color(GOOD));
         }
         let pull = v.etat[4 + side] as f32 / 255.0;
         let other = *cfg(s).effet(1 - side);
@@ -387,9 +390,10 @@ impl App {
             title(ui, "Viser au gyroscope");
             dim(ui, "Bouge la manette pour viser finement, comme avec une souris. Utile dans les jeux de tir qui acceptent souris et manette ensemble.");
             ui.add_space(4.0);
+            let virt = cfg(s).virtuelle != virtuel::Mode::Non;
             let c = &mut cfg(s).visee;
             let mut on = c.mode != Mode::Non;
-            switch(ui, &mut on, "Viser en bougeant la manette", "");
+            switch(ui, &mut on, "Viser en bougeant la manette", if virt { "" } else { "Bouge la souris. Avec une manette virtuelle, le stick droit est aussi possible." });
             c.mode = match (on, c.mode) {
                 (false, _) => Mode::Non,
                 (true, Mode::Non) => Mode::Souris,
@@ -397,6 +401,17 @@ impl App {
             };
             if !on {
                 return;
+            }
+            if virt {
+                ligne(ui, "Bouge", |ui| {
+                    for (k, t) in [(Mode::Souris, "La souris"), (Mode::Stick, "Le stick droit")] {
+                        if pill(ui, c.mode == k, t).clicked() {
+                            c.mode = k;
+                        }
+                    }
+                });
+            } else if c.mode == Mode::Stick {
+                ui.label(RichText::new("Réglé sur le stick droit : il faut une manette virtuelle, dans « Dans les jeux ».").color(WARN));
             }
             ligne(ui, "Quand", |ui| {
                 for (k, t) in [(Quand::Tenu, "Bouton tenu"), (Quand::SaufTenu, "Sauf bouton tenu"), (Quand::Bascule, "Un appui, puis un autre"), (Quand::Toujours, "Toujours")] {
@@ -421,7 +436,8 @@ impl App {
             switch(ui, &mut c.inverse, "Inverser haut et bas", "");
             dim(ui, if v.visee { "Visée active en ce moment." } else { "Visée en pause en ce moment." });
         });
-        dim(ui, "Ces touches marchent aussi dans les jeux. Le jeu voit encore le vrai bouton en même temps. En ligne, certains anti-triche n'aiment pas les touches simulées : vérifie les règles de ton jeu.");
+        let seen = if cfg(s).virtuelle == virtuel::Mode::Non { "Le jeu voit encore le vrai bouton en même temps." } else { "Avec la manette virtuelle, le jeu ne voit plus le vrai bouton, sauf si tu le demandes." };
+        dim(ui, format!("Ces touches marchent aussi dans les jeux. {seen} En ligne, certains anti-triche n'aiment pas les touches simulées : vérifie les règles de ton jeu."));
     }
 
     /// Boutons qui font autre chose.
@@ -495,13 +511,17 @@ impl App {
     }
 
     fn link_editor(&mut self, ui: &mut Ui, s: &mut State, i: usize) {
-        let kinds: [(&str, Fait); 6] = [
+        let virt = cfg(s).virtuelle != virtuel::Mode::Non;
+        let edge = self.selected.starts_with("054c:0df2");
+        let kinds: [(&str, Fait); 8] = [
             ("Touche du clavier", Fait::Touche { mods: 0, vk: 0 }),
             ("Souris", Fait::Souris { bouton: 1 }),
             ("Molette", Fait::Molette { haut: true }),
             ("Commande", Fait::Commande { action: HotAction::Lumieres }),
             ("Pavé en souris", Fait::PaveSouris),
             ("Éteindre la manette", Fait::Eteindre),
+            ("Autre bouton", Fait::Bouton { bouton: Bouton::Croix }),
+            ("Rien", Fait::Rien),
         ];
         let same = |a: &Fait, b: &Fait| std::mem::discriminant(a) == std::mem::discriminant(b);
         Frame::new().fill(Color32::from_black_alpha(60)).corner_radius(12).inner_margin(Margin::same(14)).show(ui, |ui| {
@@ -510,6 +530,10 @@ impl App {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for (n, f) in kinds {
                     let on = same(&cfg(s).liens[i].fait, &f);
+                    // Seule une manette virtuelle peut changer ce que le jeu reçoit.
+                    if matches!(f, Fait::Bouton { .. } | Fait::Rien) && !virt && !on {
+                        continue;
+                    }
                     if pill(ui, on, n).clicked() && !on {
                         self.stop_capture(s);
                         cfg(s).liens[i].fait = f;
@@ -555,11 +579,193 @@ impl App {
                     });
                     cfg(s).liens[i].fait = Fait::Commande { action };
                 }
+                Fait::Bouton { mut bouton } => {
+                    choisir(ui, &format!("autre{i}"), &mut bouton, edge);
+                    cfg(s).liens[i].fait = Fait::Bouton { bouton };
+                }
+                _ => {}
+            }
+            match l.fait {
+                Fait::Bouton { .. } | Fait::Rien if !virt => {
+                    ui.label(RichText::new("En pause : il faut une manette virtuelle, dans « Dans les jeux ».").color(WARN));
+                }
+                Fait::Bouton { .. } | Fait::Rien => {}
+                _ if virt => switch(ui, &mut cfg(s).liens[i].garde, "Le jeu reçoit aussi ce bouton", ""),
                 _ => {}
             }
         });
         ui.add_space(4.0);
     }
+
+    /// Ce que les jeux voient à la place de la vraie manette.
+    pub(super) fn pad_game(&mut self, ui: &mut Ui, s: &mut State) {
+        let Some(v) = self.pad_view(ui, s, 250.0) else { return };
+        self.pad_scope(ui, s);
+        let mode = cfg(s).virtuelle;
+        card(ui, |ui| {
+            title(ui, "Ce que les jeux voient");
+            dim(ui, "OpenPeriph peut brancher une manette virtuelle que ta manette commande. Les jeux croient alors voir un modèle qu'ils connaissent, branché par câble.");
+            ui.add_space(4.0);
+            for (m, n, help) in virtuel::Mode::ALL {
+                let r = ui.horizontal(|ui| {
+                    ui.set_min_height(34.0);
+                    let r = ui.radio(mode == m, RichText::new(n).font(semi(14.5)));
+                    r.clicked()
+                });
+                if r.inner {
+                    cfg(s).virtuelle = m;
+                }
+                ui.indent(n, |ui| dim(ui, help));
+            }
+            if v.cable && mode == virtuel::Mode::DualSense {
+                dim(ui, "Ta manette est déjà branchée par câble : ce mode ne sert alors qu'à changer ses boutons.");
+            }
+        });
+        if mode == virtuel::Mode::Non {
+            return;
+        }
+        if virtuel::present(Outil::Usbip) != Some(true) {
+            self.pad_driver(ui);
+            return;
+        }
+        card(ui, |ui| {
+            let (c, t) = match virtuel::statut() {
+                Statut::Branchee(m) => (GOOD, format!("{} : branchée. Windows et les jeux la voient.", m.name())),
+                Statut::Branchement | Statut::Arret => (DIM, "Branchement…".into()),
+                Statut::SansPilote => (WARN, "Le pilote usbip-win2 manque.".into()),
+                Statut::Accord => (WARN, "Windows demande ton accord pour brancher la manette virtuelle.".into()),
+                Statut::Erreur(e) => (WARN, e),
+            };
+            title(ui, "État");
+            ui.add(Label::new(RichText::new(t).color(c)).wrap());
+            ui.horizontal_wrapped(|ui| {
+                match virtuel::statut() {
+                    Statut::Accord => {
+                        if ui.button("Donner l'accord").clicked() {
+                            virtuel::reessayer();
+                        }
+                    }
+                    Statut::Erreur(_) => {
+                        if ui.button("Réessayer").clicked() {
+                            virtuel::reessayer();
+                        }
+                    }
+                    Statut::Branchee(_) => {
+                        if ui.button("Vérifier dans Windows").on_hover_text("Ouvre le petit panneau de Windows qui liste et teste les manettes").clicked() {
+                            if let Err(e) = crate::platform::launch("joy.cpl") {
+                                s.note(e);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        });
+        self.pad_hide(ui, s, &v);
+        card(ui, |ui| {
+            title(ui, "Ce que le jeu peut faire");
+            let c = cfg(s);
+            switch(ui, &mut c.au_jeu, "Le jeu choisit la lumière et les gâchettes", "Dès qu'il les utilise, il passe avant tes réglages. Ils reviennent quand tu fermes le jeu.");
+            let now: Vec<&str> = ["la lumière", "les gâchettes", "les vibrations"].into_iter().zip(v.au_jeu).filter(|x| x.1).map(|x| x.0).collect();
+            if !now.is_empty() {
+                ui.label(RichText::new(format!("En ce moment, le jeu commande {}.", now.join(" et "))).color(GOOD));
+            }
+            if mode != virtuel::Mode::DualSense {
+                ligne(ui, "Gâchettes qui tremblent avec les vibrations", |ui| {
+                    for (r, t) in [(Recul::Non, "Non"), (Recul::Deux, "Les deux"), (Recul::Droite, "Seulement la droite")] {
+                        if pill(ui, c.recul == r, t).clicked() {
+                            c.recul = r;
+                        }
+                    }
+                });
+            }
+        });
+        dim(ui, "Ferme le jeu avant de changer de modèle. Certains anti-triche refusent les manettes virtuelles en ligne.");
+    }
+
+    /// Le pilote n'est pas là : dire ce que c'est, et l'installer si l'utilisateur le veut.
+    fn pad_driver(&mut self, ui: &mut Ui) {
+        card(ui, |ui| {
+            title(ui, "Il manque un pilote gratuit");
+            if virtuel::present(Outil::Usbip).is_none() {
+                dim(ui, "Recherche du pilote…");
+                return;
+            }
+            ui.add(Label::new("La manette virtuelle se branche grâce à usbip-win2, un pilote libre et signé. OpenPeriph ne contient aucun pilote : il télécharge l'installateur officiel sur GitHub, le vérifie, puis l'ouvre.").wrap());
+            ui.add_space(4.0);
+            for t in [
+                "Pendant l'installation, tout l'USB se coupe quelques secondes : clavier, souris et clés comprises. Termine d'abord tes copies de fichiers.",
+                "Windows demande ensuite un redémarrage.",
+                "Son auteur conseille de créer un point de restauration avant. C'est un pilote : un défaut peut faire planter Windows.",
+                "Pour l'enlever : Paramètres de Windows, Applications, USBip.",
+            ] {
+                ui.horizontal_top(|ui| {
+                    ui.label(RichText::new("•").color(DIM));
+                    dim(ui, t);
+                });
+            }
+            ui.add_space(6.0);
+            outil(ui, Outil::Usbip);
+        });
+    }
+
+    /// Cacher la vraie manette aux jeux, avec HidHide.
+    fn pad_hide(&mut self, ui: &mut Ui, s: &mut State, v: &Vue) {
+        card(ui, |ui| {
+            title(ui, "Cacher la vraie manette");
+            dim(ui, "Sans ça, un jeu peut voir deux manettes : la vraie et la virtuelle, et chaque bouton compte alors double.");
+            ui.add_space(4.0);
+            if virtuel::present(Outil::HidHide) != Some(true) {
+                dim(ui, "HidHide, un autre pilote libre et signé, s'en charge. Il demande un redémarrage après l'installation.");
+                ui.add_space(4.0);
+                outil(ui, Outil::HidHide);
+                return;
+            }
+            let hidden = !s.cfg.pad_cachee.is_empty();
+            if hidden {
+                ui.label(RichText::new("Cachée : seul OpenPeriph la voit.").color(GOOD));
+                dim(ui, "Si OpenPeriph est fermé, les jeux ne voient plus aucune manette. Remontre-la avant de le désinstaller.");
+            }
+            ui.add_space(4.0);
+            if icon_button(ui, if hidden { icons::EYE } else { icons::EYE_OFF }, if hidden { "Remontrer la manette" } else { "Cacher aux jeux" }).on_hover_text("Windows va demander ton accord").clicked() {
+                let (key, old) = (v.key.clone(), s.cfg.pad_cachee.clone());
+                self.later.push(Box::new(move |sh| {
+                    let id = if hidden { Some(old) } else { service::trouver(&key).and_then(|m| crate::platform::instance(&m.chemin)) };
+                    let r = id.ok_or("Windows ne donne pas le nom de la manette".to_string()).and_then(|i| crate::platform::hide_pad(&i, !hidden).map(|_| i));
+                    let mut s = sh.lock();
+                    match r {
+                        Ok(i) => s.cfg.pad_cachee = if hidden { String::new() } else { i },
+                        Err(e) => {
+                            s.note(e);
+                        }
+                    }
+                }));
+            }
+        });
+    }
+}
+
+/// Bouton d'installation, et où elle en est.
+fn outil(ui: &mut Ui, o: Outil) {
+    match installer::etape() {
+        Etape::Telecharge(x, p) if x == o => {
+            ui.add(ProgressBar::new(p).desired_width(280.0).text(format!("Téléchargement de {}…", o.name())));
+            return;
+        }
+        Etape::Ouvert(x) if x == o => {
+            ui.label(RichText::new("L'installateur est ouvert. Suis ses étapes, puis redémarre Windows s'il le demande.").color(GOOD));
+        }
+        Etape::Erreur(x, e) if x == o => {
+            ui.add(Label::new(RichText::new(format!("Ça n'a pas marché : {e}")).color(WARN)).wrap());
+        }
+        _ => {}
+    }
+    ui.horizontal_wrapped(|ui| {
+        if icon_button(ui, icons::DOWNLOAD, &format!("Télécharger et installer {}", o.name())).clicked() {
+            installer::lancer(o);
+        }
+        ui.hyperlink_to("Page officielle", format!("https://github.com/{}", o.depot()));
+    });
 }
 
 fn choisir(ui: &mut Ui, id: &str, b: &mut Bouton, edge: bool) {

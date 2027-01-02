@@ -307,8 +307,8 @@ fn program_files() -> std::path::PathBuf {
 /// Dossier d'installation noté par Windows pour un programme.
 fn installed_in(ok: &dyn Fn(&str) -> bool) -> Option<std::path::PathBuf> {
     for root in [r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"] {
-        for k in super::materiel::reg_keys(HKEY_LOCAL_MACHINE, root) {
-            let l = super::materiel::reg_values(HKEY_LOCAL_MACHINE, &format!(r"{root}\{k}"));
+        for k in super::win::reg_keys(HKEY_LOCAL_MACHINE, root) {
+            let l = super::win::reg_values(HKEY_LOCAL_MACHINE, &format!(r"{root}\{k}"));
             let get = |n: &str| l.iter().find(|x| x.0.eq_ignore_ascii_case(n)).map(|x| x.1.trim().to_string()).filter(|x| !x.is_empty());
             if get("DisplayName").is_some_and(|n| ok(&n)) {
                 return get("InstallLocation").or(get("Inno Setup: App Path")).map(Into::into);
@@ -378,7 +378,7 @@ pub fn usbip_detach(n: u32) {
 
 fn hidhide_cli() -> Option<std::path::PathBuf> {
     let d = [
-        super::materiel::reg_values(HKEY_LOCAL_MACHINE, r"SOFTWARE\Nefarius Software Solutions e.U.\HidHide").into_iter().find(|x| x.0.eq_ignore_ascii_case("Path")).map(|x| x.1.trim().into()),
+        super::win::reg_values(HKEY_LOCAL_MACHINE, r"SOFTWARE\Nefarius Software Solutions e.U.\HidHide").into_iter().find(|x| x.0.eq_ignore_ascii_case("Path")).map(|x| x.1.trim().into()),
         installed_in(&|n| n == "HidHide"),
         Some(program_files().join(r"Nefarius Software Solutions\HidHide")),
     ];

@@ -14,7 +14,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -qy linux-modules-extra-$(uname -r) linux-tools-common linux-tools-$(uname -r) hwdata alsa-utils libudev-dev libusb-1.0-0-dev pkg-config libasound2-dev libgtk-3-dev libxdo-dev || true
+          # Le nom de certains paquets change avec le noyau : ceux qui manquent sont passés.
+          for p in linux-tools-common linux-tools-$(uname -r) usbip linux-modules-extra-$(uname -r) hwdata alsa-utils libudev-dev libusb-1.0-0-dev pkg-config libasound2-dev libxdo-dev libgtk-3-dev; do sudo apt-get install -qqy $p > /dev/null 2>&1 || echo "pas de paquet $p"; done
+          apt-cache search "modules.*$(uname -r)"; usbip version
           for m in vhci-hcd hid-playstation xpad snd-usb-audio evdev; do sudo modprobe $m || echo "pas de module $m"; done
           lsmod | grep -E "vhci|playstation|xpad|snd_usb"
       - run: cargo test --locked --no-run

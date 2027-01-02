@@ -90,6 +90,14 @@ pub enum Statut {
     Erreur(String),
 }
 
+/// Pilotes présents sur ce PC : usbip-win2, HidHide.
+static OUTILS: Mutex<Option<(bool, bool)>> = Mutex::new(None);
+
+/// Vrai si l'outil est installé. `None` : pas encore regardé.
+pub fn present(o: installer::Outil) -> Option<bool> {
+    OUTILS.lock().unwrap().map(|(a, b)| if o == installer::Outil::Usbip { a } else { b })
+}
+
 static STATUT: Mutex<Statut> = Mutex::new(Statut::Arret);
 static VOULU: Mutex<(Mode, bool)> = Mutex::new((Mode::Non, false));
 
@@ -124,7 +132,7 @@ pub(super) fn run(quit: &dyn Fn() -> bool) {
     LANCE.store(true, Relaxed);
     let mut cur: Option<(Arc<Manette>, Arc<Pont>, Option<u32>)> = None;
     let mut refuse: Option<(String, Mode)> = None;
-    let mut pilote = (None, Instant::now() - Duration::from_secs(60));
+    let mut pilote: (Option<std::path::PathBuf>, Option<Instant>) = (None, None);
     let mut depuis = Instant::now();
     loop {
         std::thread::sleep(Duration::from_millis(150));
@@ -135,7 +143,12 @@ pub(super) fn run(quit: &dyn Fn() -> bool) {
         // Sans chemin, c'est une manette du mode démo.
         let m = super::service::toutes().into_iter().find(|m| !m.chemin.is_empty()).filter(|_| !quit() && mode != Mode::Non);
         if encore {
-            (refuse, pilote.0) = (None, None);
+            (refuse, pilote.1) = (None, None);
+        }
+        // Les outils s'installent pendant qu'OpenPeriph tourne.
+        if pilote.1.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) && !quit() && !super::service::toutes().is_empty() {
+            pilote = (crate::platform::usbip_exe(), Some(Instant::now()));
+            *OUTILS.lock().unwrap() = Some((pilote.0.is_some(), crate::platform::hidhide_ready()));
         }
         // Rien ne va plus avec l'ancienne : on la débranche proprement.
         if let Some((old, p, port)) = &cur {
@@ -171,9 +184,6 @@ pub(super) fn run(quit: &dyn Fn() -> bool) {
         };
         if refuse.as_ref() == Some(&(m.key.clone(), mode)) {
             continue;
-        }
-        if pilote.0.is_none() && pilote.1.elapsed() > Duration::from_secs(5) || encore {
-            pilote = (crate::platform::usbip_exe(), Instant::now());
         }
         let Some(exe) = pilote.0.clone() else {
             dire(Statut::SansPilote);

@@ -1,7 +1,7 @@
 //! Un faux Windows se branche sur la prise. Ses questions, et les réponses attendues, viennent du
 //! vrai serveur de ZerkSense5 (outils/banc_usb).
 
-use super::appareils::{self, Manette as _, Vraie};
+use super::appareils::{self, Vraie};
 use super::{usbip::Serveur, Mode};
 use crate::color::Rgb;
 use crate::manette::etat::{self, Etat};
@@ -321,7 +321,7 @@ fn son_cadence_et_annulation() {
 /// La vraie chaîne, sauf la manette : un système branche la manette virtuelle avec ses propres pilotes.
 /// Demande usbip (Linux, en root) ou usbip-win2 (Windows). Lancé par .github/workflows/manette.yml.
 mod reel {
-    use super::super::{Pont, Vraie};
+    use super::super::Pont;
     use super::*;
     use crate::guard::{Guard, Rules};
     use crate::manette::entree::{self, Bouton, Brut};
@@ -428,6 +428,16 @@ mod reel {
                 std::fs::write(format!("/dev/{h}"), message()).unwrap();
                 ok &= attends("couleur et gâchette du jeu arrivées à la manette", || b.couleur_recue());
                 println!("  {}", sh("cat /proc/asound/cards"));
+                // Certains noyaux de serveur n'ont pas de pilote de son USB.
+                if !std::path::Path::new("/sys/module/snd_usb_audio").exists() {
+                    println!("  – pas de son USB dans ce noyau : non vérifié ici");
+                    sh("usbip detach -p 0");
+                    ok &= attends("débranchée", || !p.branche());
+                    p.stop();
+                    *b.m.virtuelle.lock().unwrap() = None;
+                    b.m.close();
+                    continue;
+                }
                 let c = sh("grep -il 'dualsense\\|wireless' /proc/asound/card*/stream0 | head -1").split('/').nth(3).unwrap_or("card0").replace("card", "");
                 println!("  {}", sh(&format!("cat /proc/asound/card{c}/stream0")));
                 let s: Vec<u8> = (0..96_000).flat_map(|i| [(i as f32 * 0.0576).sin() * 0.5, (i as f32 * 0.05).sin() * 0.5, (i as f32 * 0.02).sin() * 0.8, (i as f32 * 0.01).sin() * 0.8]).flat_map(|v| ((v * 32767.0) as i16).to_le_bytes()).collect();

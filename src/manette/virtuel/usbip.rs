@@ -157,7 +157,6 @@ impl Serveur {
 /// Une demande de Windows.
 struct Urb {
     seq: u32,
-    ep: u32,
     entree: bool,
     len: usize,
     data: Vec<u8>,
@@ -274,7 +273,7 @@ impl Session {
         } else {
             None
         };
-        let u = Arc::new(Urb { seq: be(h, 4), ep, entree, len, data, iso, prise: AtomicBool::new(false) });
+        let u = Arc::new(Urb { seq: be(h, 4), entree, len, data, iso, prise: AtomicBool::new(false) });
         lock(&self.demandes).insert(u.seq, u.clone());
         if ep == 0 {
             let _ = self.controles.send((u, h[40..48].try_into().unwrap()));
